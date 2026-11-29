@@ -17,7 +17,7 @@ from ._common import ServerData
 
 class SpotifyBase:
     bot: Client
-    randomvote: Task  # votes.py
+    randomvote: Task  # daily.py
 
     if TYPE_CHECKING:
         # __init__.py

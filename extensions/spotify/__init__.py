@@ -4,7 +4,8 @@ Permet l'ajout, la suppression et le vote de morceaux dans des playlists
 Spotify partagées par serveur.
 
 The class is assembled as a mixin composition so that each concern lives in
-its own module (``playlist``, ``votes``). Shared data classes, constants, and
+its own module (``playlist``, ``daily``, ``proposals``, ``reminders``,
+``member``). Shared data classes, constants, and
 embed builders are in :mod:`._common`. OAuth re-authorization moved to the
 Web UI dashboard (``src/webui/routes/spotify.py``).
 """
@@ -21,14 +22,23 @@ from src.core import logging as logutil
 from src.core.logging import log_failure
 
 from ._common import SERVERS, ServerData
+from .daily import DailyVoteMixin
 from .member import MemberMixin
 from .playlist import PlaylistMixin
-from .votes import VotesMixin
+from .proposals import ProposalsMixin
+from .reminders import VoteRemindersMixin
 
 logger = logutil.init_logger(__name__)
 
 
-class SpotifyExtension(Extension, PlaylistMixin, VotesMixin, MemberMixin):
+class SpotifyExtension(
+    Extension,
+    PlaylistMixin,
+    DailyVoteMixin,
+    ProposalsMixin,
+    VoteRemindersMixin,
+    MemberMixin,
+):
     """Discord extension combining playlist and vote behaviours."""
 
     MODULE_KEYS = ("moduleSpotify",)
@@ -51,6 +61,15 @@ class SpotifyExtension(Extension, PlaylistMixin, VotesMixin, MemberMixin):
                 await self.ensure_state(server)
             except Exception as e:
                 log_failure(logger, "Spotify state of guild %s not loaded: %s", server.guild_id, e)
+                continue
+            # Polls posted before the prefixed buttons (P48) get them, once.
+            try:
+                await self.upgrade_daily_vote_buttons(server)
+                await self.upgrade_proposal_buttons(server)
+            except Exception as e:
+                log_failure(
+                    logger, "Spotify vote buttons of %s not upgraded: %s", server.guild_id, e
+                )
         for task in (
             self.check_playlist_changes,
             self.randomvote,

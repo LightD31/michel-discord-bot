@@ -32,7 +32,7 @@ def votes_module(store_config):
     store_config({"config": {}, "servers": {}})
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
-    return importlib.import_module("extensions.spotify.votes")
+    return importlib.import_module("extensions.spotify.reminders")
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def server_due(remind_time, user_ids):
 def mixin(votes_module):
     saved = []
 
-    class Ext(votes_module.VotesMixin):
+    class Ext(votes_module.VoteRemindersMixin):
         bot = None
 
         async def save_reminders(self, server):
@@ -117,7 +117,7 @@ async def test_a_reminder_cannot_be_set_without_a_daily_vote(votes_module):
     server.daily_vote = False
     ext = mixin(votes_module)
     ext.get_server = lambda guild_id: server
-    await run(votes_module.VotesMixin.setreminder, ext, ctx, heure=20, minute=0)
+    await run(votes_module.VoteRemindersMixin.setreminder, ext, ctx, heure=20, minute=0)
     assert "pas de vote quotidien" in ctx.last and "tableau de bord" in ctx.last
     assert all(not ids for ids in server.reminders.values())  # nobody was added
     assert ext.saved == []

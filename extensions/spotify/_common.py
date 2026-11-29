@@ -9,6 +9,7 @@ import asyncio
 import io
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -16,7 +17,7 @@ from typing import Any
 
 import interactions
 
-from features.spotify import SpotifyRepository
+from features.spotify import SpotifyRepository, VoteCooldown
 from features.spotify import search as track_search
 from features.spotify.votes import tally_add_votes
 from src.core import clock
@@ -164,6 +165,21 @@ SPOTIFY = ModuleConfig("moduleSpotify")
 # the dev-only command is simply not registered.
 DEV_GUILD = str(global_config().get("discord", {}).get("devGuildId") or "").strip() or None
 COOLDOWN_TIME = 1
+# Mongo-backed per-user cooldown shared by the daily poll's and the proposals'
+# buttons. TTL indexes auto-expire entries.
+vote_cooldown = VoteCooldown(COOLDOWN_TIME)
+TOO_FAST = "Doucement : attends une seconde avant de voter à nouveau."
+
+
+def has_legacy_ids(message: Any, legacy: Callable[[str], bool] | frozenset[str]) -> bool:
+    """Whether a button of *message* has an id from before the prefixed ones (P48)."""
+    match = legacy.__contains__ if isinstance(legacy, frozenset) else legacy
+    return any(
+        match(str(getattr(component, "custom_id", "") or ""))
+        for row in getattr(message, "components", None) or []
+        for component in getattr(row, "components", None) or []
+    )
+
 
 # ``spotify_for(guild_id)`` (``src.integrations.spotify``) is the server's own
 # account, every spotipy call on a worker thread — always

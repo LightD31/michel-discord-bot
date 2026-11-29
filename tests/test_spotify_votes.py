@@ -78,11 +78,11 @@ def test_the_add_poll_closes_on_the_first_full_hour_a_day_later(now, deadline):
 
 @pytest.fixture
 def votes_mod(store_config):
-    """The extension's votes module, imported against a minimal config."""
+    """The extension's daily vote module, imported against a minimal config."""
     store_config({"config": {}, "servers": {}})
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
-    yield importlib.import_module("extensions.spotify.votes")
+    yield importlib.import_module("extensions.spotify.daily")
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
 
@@ -103,7 +103,7 @@ async def test_no_poll_opens_once_every_track_was_voted_on(votes_mod):
         saved.append(dict(server.vote_infos))
 
     harness = SimpleNamespace(save_voteinfos=save_voteinfos)
-    harness._forget_daily_vote = lambda server: votes_mod.VotesMixin._forget_daily_vote(
+    harness._forget_daily_vote = lambda server: votes_mod.DailyVoteMixin._forget_daily_vote(
         harness, server
     )
     server = SimpleNamespace(
@@ -113,7 +113,7 @@ async def test_no_poll_opens_once_every_track_was_voted_on(votes_mod):
         daily_vote=True,
     )
 
-    await votes_mod.VotesMixin._start_new_vote(harness, server)
+    await votes_mod.DailyVoteMixin._start_new_vote(harness, server)
 
     assert saved == [
         {"message_id": None, "track_id": None, "extensions": 0, "reminder_message_id": None}
@@ -163,7 +163,7 @@ async def test_closing_the_daily_vote(votes_mod, monkeypatch, outcome, state):
     )
     tally = tally_daily_votes({"1": "supprimer"}, {})
 
-    await votes_mod.VotesMixin._close_daily_vote(
+    await votes_mod.DailyVoteMixin._close_daily_vote(
         harness, server, object(), "t", {}, {}, tally, outcome
     )
 
@@ -176,7 +176,7 @@ CLOSED = {"message_id": None, "track_id": None, "extensions": 0, "reminder_messa
 
 
 def daily_harness(votes_mod, *, song, start_fails=False, daily_vote=True, spotify=None):
-    """A VotesMixin stand-in around one guild whose daily vote is due (B07)."""
+    """A DailyVoteMixin stand-in around one guild whose daily vote is due (B07)."""
     events: list = []
 
     class Message:
@@ -224,7 +224,7 @@ def daily_harness(votes_mod, *, song, start_fails=False, daily_vote=True, spotif
         _close_daily_vote=close,
         _delete_low_vote_reminder=nothing,
     )
-    harness._forget_daily_vote = lambda server: votes_mod.VotesMixin._forget_daily_vote(
+    harness._forget_daily_vote = lambda server: votes_mod.DailyVoteMixin._forget_daily_vote(
         harness, server
     )
     server = SimpleNamespace(
@@ -250,7 +250,7 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
     )
 
     with pytest.raises(RuntimeError):
-        await votes_mod.VotesMixin._randomvote_for_server(harness, server)
+        await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
 
     assert events == ["unpin", "close", ("saved", CLOSED), "start"]
 
@@ -258,7 +258,7 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
 async def test_a_vote_whose_song_is_gone_opens_the_next_one(votes_mod):
     harness, server, events = daily_harness(votes_mod, song=None)
 
-    await votes_mod.VotesMixin._randomvote_for_server(harness, server)
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
 
     assert events == [("saved", CLOSED), "start"]
 
@@ -292,9 +292,11 @@ async def test_a_vote_on_a_poll_whose_record_is_gone_says_it_is_over(votes_mod, 
     harness = SimpleNamespace(get_server=lambda gid: server, ensure_state=ensure_state)
     poll = FakeMessage(9, content="", embeds=[card("moduleSpotify", title="Vote")])
     channel = guild.add_channel(FakeChannel(10))
-    ctx = FakeCtx(FakeMember(guild=guild), channel, message=poll, custom_id="conserver")
+    ctx = FakeCtx(
+        FakeMember(guild=guild), channel, message=poll, custom_id="spotify_vote:conserver"
+    )
 
-    await votes_mod.VotesMixin.on_component.callback(harness, SimpleNamespace(ctx=ctx))
+    await votes_mod.DailyVoteMixin.on_daily_vote.callback(harness, ctx)
 
     assert len(ctx.replies) == 1 and ctx.replies[0].get("ephemeral")
     assert "terminé" in str(ctx.replies[0])
@@ -304,7 +306,7 @@ async def test_without_a_daily_vote_none_opens(votes_mod):
     """P28: ``voteEnabled`` off and no vote open: the daily run does nothing."""
     harness, server, events = daily_harness(votes_mod, song={"added_by": "1"}, daily_vote=False)
     server.vote_infos = {"message_id": None, "track_id": None}
-    await votes_mod.VotesMixin._randomvote_for_server(harness, server)
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
     assert events == []
 
 
@@ -316,7 +318,7 @@ async def test_switched_off_the_open_vote_ends_and_no_other_opens(votes_mod):
             raise AssertionError("no track is drawn without a daily vote")
 
     server = SimpleNamespace(guild_id="1", repo=Repo(), vote_infos={}, daily_vote=False)
-    await votes_mod.VotesMixin._start_new_vote(SimpleNamespace(), server)
+    await votes_mod.DailyVoteMixin._start_new_vote(SimpleNamespace(), server)
 
 
 @pytest.mark.parametrize(("stored", "expected"), [({"voteEnabled": True}, True), ({}, False)])
