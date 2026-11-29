@@ -80,6 +80,12 @@ from src.webui.routes import (
     me as me_routes,
 )
 from src.webui.routes import (
+    me_modules as me_modules_routes,
+)
+from src.webui.routes import (
+    me_tricount as me_tricount_routes,
+)
+from src.webui.routes import (
     members as members_routes,
 )
 from src.webui.routes import (
@@ -252,6 +258,8 @@ def create_app(bot=None, bot_loop=None) -> FastAPI:
     app.include_router(health_routes.create_router(ctx))
     app.include_router(overview_routes.create_router(ctx))
     app.include_router(me_routes.create_router(ctx))
+    app.include_router(me_modules_routes.create_router(ctx))
+    app.include_router(me_tricount_routes.create_router(ctx))
     app.include_router(onboarding_routes.create_router(ctx))
     app.include_router(config_history_routes.create_router(ctx))
     app.include_router(checks_routes.create_router(ctx))

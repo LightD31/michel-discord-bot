@@ -168,10 +168,7 @@ class RemindersMixin(ZuniversBase):
             if ninja is None:
                 ninja = True
 
-        today = clock.local_now().date()
-        remind_time = clock.at_local(today, heure, minute)
-        if remind_time <= clock.now():
-            remind_time = clock.at_local(today + timedelta(days=1), heure, minute)
+        remind_time = clock.next_at_local(heure, minute)
 
         user_id = str(ctx.author.id)
         state = await self._state(guild_id_of(ctx))

@@ -94,6 +94,17 @@ class SuggestionsRepository(GuildRepository):
         return [self._doc_to_suggestion(d) for d in await cursor.to_list()]
 
     @translates_db_errors
+    async def list_by_author(self, author_id: str, limit: int) -> builtins.list[Suggestion]:
+        """The newest *limit* suggestions *author_id* made (« Mon espace », P47)."""
+        cursor = (
+            self._col()
+            .find({"author_id": str(author_id)})
+            .sort("created_at", pymongo.DESCENDING)
+            .limit(limit)
+        )
+        return [self._doc_to_suggestion(d) for d in await cursor.to_list()]
+
+    @translates_db_errors
     async def decide(
         self,
         sugg_id: int,

@@ -80,6 +80,18 @@ async def test_suggestions_are_listed_newest_first_and_by_status(mongo):
     assert (await repo.get(second.id)).message_id == "555"
 
 
+async def test_a_members_own_suggestions_newest_first(mongo):
+    """« Mon espace » (P47): only the member's, newest first, up to the limit."""
+    repo = SuggestionsRepository(mongo.guild_id)
+    a = await new_suggestion(repo, "a")
+    await new_suggestion(repo, "b", author_id="4")
+    c = await new_suggestion(repo, "c")
+    d = await new_suggestion(repo, "d")
+    assert [s.id for s in await repo.list_by_author("3", 10)] == [d.id, c.id, a.id]
+    assert [s.id for s in await repo.list_by_author("3", 2)] == [d.id, c.id]
+    assert await repo.list_by_author("5", 10) == []
+
+
 async def test_two_moderators_deciding_at_once_decide_once(mongo):
     """Two clicks on ✅ / ❌ at the same moment: one decision, the other told it's taken."""
     repo = SuggestionsRepository(mongo.guild_id)

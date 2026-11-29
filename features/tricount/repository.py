@@ -131,12 +131,20 @@ class TricountRepository(GuildRepository):
         return await self._col(EXPENSES_COLLECTION).find_one({"_id": parsed, "group_id": group_id})
 
     @translates_db_errors
-    async def update_expense_fields(self, expense_id: str | ObjectId, fields: dict) -> bool:
-        """``$set`` the given fields on an expense; ``False`` if it matched nothing."""
+    async def update_expense_fields(
+        self, expense_id: str | ObjectId, fields: dict, group_id: ObjectId | None = None
+    ) -> bool:
+        """``$set`` the given fields on an expense (of *group_id*, when given).
+
+        ``False`` if it matched nothing.
+        """
         parsed = _as_object_id(expense_id)
         if parsed is None:
             return False
-        result = await self._col(EXPENSES_COLLECTION).update_one({"_id": parsed}, {"$set": fields})
+        query: dict[str, Any] = {"_id": parsed}
+        if group_id is not None:
+            query["group_id"] = group_id
+        result = await self._col(EXPENSES_COLLECTION).update_one(query, {"$set": fields})
         return result.matched_count > 0
 
     @translates_db_errors
@@ -217,6 +225,16 @@ class TricountRepository(GuildRepository):
         if group_name:
             query["group_name"] = group_name
         return await self._col(RECURRING_COLLECTION).find(query).sort("next_run", 1).to_list()
+
+    @translates_db_errors
+    async def list_group_recurring(self, group_id: ObjectId) -> list[dict]:
+        """The group's active recurring templates, soonest ``next_run`` first (P47)."""
+        return (
+            await self._col(RECURRING_COLLECTION)
+            .find({"group_id": group_id, "active": True})
+            .sort("next_run", 1)
+            .to_list()
+        )
 
     @translates_db_errors
     async def list_due_recurring(self, now: datetime) -> list[dict]:

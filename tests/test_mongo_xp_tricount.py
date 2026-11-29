@@ -158,6 +158,10 @@ async def test_an_expense_id_from_another_group_or_malformed_is_not_found(mongo)
     assert await repo.update_expense_fields("not-an-id", {"amount": 1}) is False
     assert await repo.update_expense_fields(str(ObjectId()), {"amount": 1}) is False
     assert (await repo.find_expense_in_group(stored["_id"], gid))["amount"] == 12.5
+    # Given its group (P47), the update matches only there.
+    assert await repo.update_expense_fields(stored["_id"], {"amount": 3}, other) is False
+    assert await repo.update_expense_fields(stored["_id"], {"amount": 3}, gid) is True
+    assert (await repo.find_expense_in_group(stored["_id"], gid))["amount"] == 3
 
 
 async def test_recurring_expenses_are_due_stopped_and_rescheduled(mongo):
@@ -213,6 +217,30 @@ async def test_a_member_leaving_stops_the_recurrences_they_pay_or_added(mongo):
     assert await repo.find_active_recurring(added) is None
     assert await repo.find_active_recurring(others) is not None
     assert await repo.find_active_recurring(elsewhere) is not None
+
+
+async def test_a_groups_active_recurrences_soonest_first(mongo):
+    """« Mon espace » (P47): every member's in the group, stopped ones left out."""
+    repo = TricountRepository(mongo.guild_id)
+    gid, other = await new_group(repo), await new_group(repo, "autre")
+    now = datetime(2026, 3, 10)
+
+    def recurrence(group, added_by, days):
+        return repo.add_recurring(
+            {
+                "group_id": group,
+                "added_by": added_by,
+                "active": True,
+                "next_run": now + timedelta(days=days),
+            }
+        )
+
+    later = await recurrence(gid, 1, 5)
+    sooner = await recurrence(gid, 2, 1)
+    stopped = await recurrence(gid, 1, 2)
+    await recurrence(other, 1, 1)
+    assert await repo.stop_recurring(stopped)
+    assert [r["_id"] for r in await repo.list_group_recurring(gid)] == [sooner, later]
 
 
 async def test_an_expense_is_deleted_only_from_its_group(mongo):

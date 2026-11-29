@@ -470,10 +470,7 @@ class VotesMixin(SpotifyBase):
         await self.ensure_state(server)
         if str(ctx.channel_id) == str(server.channel_id):
             logger.info("%s a ajouté un rappel à %s:%s", ctx.user.display_name, heure, minute)
-            today = clock.local_now().date()
-            remind_time = clock.at_local(today, int(heure), int(minute))
-            if remind_time <= clock.now():
-                remind_time = clock.at_local(today + timedelta(days=1), int(heure), int(minute))
+            remind_time = clock.next_at_local(int(heure), int(minute))
             if remind_time not in server.reminders:
                 server.reminders[remind_time] = set()
             server.reminders[remind_time].add(ctx.user.id)

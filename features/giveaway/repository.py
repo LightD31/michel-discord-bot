@@ -65,6 +65,25 @@ class GiveawayRepository(GuildRepository):
         return [self._doc_to_giveaway(d) for d in await cursor.to_list()]
 
     @translates_db_errors
+    async def list_for_member(self, user_id: str, limit: int) -> list[Giveaway]:
+        """The open giveaways *user_id* entered and the ones they won, newest end first.
+
+        For « Mon espace » (P47); a cancelled giveaway is in neither.
+        """
+        cursor = (
+            self._col()
+            .find(
+                {
+                    "cancelled": False,
+                    "$or": [{"drawn": False, "entrants": user_id}, {"winners": user_id}],
+                }
+            )
+            .sort("ends_at", -1)
+            .limit(limit)
+        )
+        return [self._doc_to_giveaway(d) for d in await cursor.to_list()]
+
+    @translates_db_errors
     async def list_due(self, now: datetime) -> list[Giveaway]:
         cursor = self._col().find({"drawn": False, "cancelled": False, "ends_at": {"$lte": now}})
         return [self._doc_to_giveaway(d) for d in await cursor.to_list()]

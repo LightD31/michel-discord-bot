@@ -64,4 +64,22 @@ def local_step(moment: datetime, step: timedelta) -> datetime:
     return wall.replace(tzinfo=LOCAL_TZ).astimezone(UTC)
 
 
-__all__ = ["LOCAL_TZ", "as_utc", "at_local", "local_now", "local_step", "now", "to_local"]
+def next_at_local(hour: int, minute: int) -> datetime:
+    """The next time the wall clock reads *hour*:*minute*: today, or tomorrow once past."""
+    today = local_now().date()
+    moment = at_local(today, hour, minute)
+    if moment <= now():
+        moment = at_local(today + timedelta(days=1), hour, minute)
+    return moment
+
+
+__all__ = [
+    "LOCAL_TZ",
+    "as_utc",
+    "at_local",
+    "local_now",
+    "local_step",
+    "next_at_local",
+    "now",
+    "to_local",
+]

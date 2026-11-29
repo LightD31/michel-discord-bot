@@ -53,6 +53,8 @@ import './pages/home.js';
 import './pages/links.js';
 import './pages/logs.js';
 import './pages/me.js';
+import './pages/me-modules.js';
+import './pages/me-tricount.js';
 import './pages/module.js';
 import './pages/onboarding.js';
 import './features/achievements.js';
