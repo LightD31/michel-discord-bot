@@ -10,6 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from features.vlrgg.matching import match_id_of, same_team_name, team_side
+from features.vlrgg.summary import maps_in_play_order
 from src.core.text import format_discord_timestamp
 
 
@@ -315,7 +316,7 @@ def enrich_match_from_details(
 
     # Stocker les scores par map pour l'affichage (en respectant l'ordre)
     maps_summary = []
-    for m in details.get("maps", []):
+    for m in maps_in_play_order(details):
         map_name = m.get("map_name", m.get("map", ""))
         if not map_name or map_name.lower() in ("tbd", "n/a"):
             continue
