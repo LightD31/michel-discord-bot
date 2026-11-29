@@ -109,3 +109,21 @@ def test_the_list_writes_dates_in_french_unless_told_otherwise():
     locale = BirthdayConfig.model_fields["birthdayGuildLocale"].default
     pattern = strip_year_from_format(str(get_date_format("long", locale=locale)))
     assert format_date(date(1990, 3, 5), pattern, locale=locale) == "5 mars"
+
+
+def test_the_next_birthdays_start_today_and_wrap_into_next_year():
+    from datetime import date, datetime
+
+    from features.birthday import BirthdayEntry
+    from features.birthday.dates import next_birthday, upcoming
+
+    def entry(user, month, day, year=1990):
+        return BirthdayEntry(user=user, date=datetime(year, month, day), timezone="Europe/Paris")
+
+    today = date(2026, 11, 29)
+    assert next_birthday(datetime(1990, 11, 29), today) == today
+    assert next_birthday(datetime(1990, 1, 5), today) == date(2027, 1, 5)
+    # 29 February: 1 March in a common year.
+    assert next_birthday(datetime(2000, 2, 29), today) == date(2027, 3, 1)
+    entries = [entry(1, 1, 5), entry(2, 12, 24), entry(3, 11, 29), entry(4, 6, 1)]
+    assert [e.user for e, _ in upcoming(entries, today, 3)] == [3, 2, 1]

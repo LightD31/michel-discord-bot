@@ -339,6 +339,21 @@ class WebUIContext:
             if section in getattr(ext, "GLOBAL_SECTIONS", ())
         ]
 
+    def extension_method(self, module_key: str, name: str) -> Any:
+        """The bound method *name* of the loaded extension declaring *module_key*, or None.
+
+        For a dashboard action whose state lives in the extension itself (the
+        Zevent tracker's caches): the route calls it through ``call_bot``
+        without importing the extension. Anything else the route needs goes
+        in ``src/discord_ext/``.
+        """
+        for ext in self._loaded_extensions():
+            if module_key in declared_modules(ext):
+                method = getattr(ext, name, None)
+                if callable(method):
+                    return method
+        return None
+
     def module_extension_map(self, *, on_save: bool = False) -> dict[str, list[str]]:
         """Map each module key to the loaded extensions that declare it in ``MODULE_KEYS``.
 

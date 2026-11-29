@@ -255,7 +255,7 @@ async def test_finishing_closes_only_the_guild_it_is_run_in(ext, finishing):
     assert finishing["synced"] == [("2", True)]
     assert finishing["edited"] == ["message-2"]
     assert ext.guilds["2"].guild_id == "2"
-    assert ctx.replies == ["Embed final créé avec succès"]
+    assert ctx.replies == ["✅ Récapitulatif final publié."]
 
 
 async def test_finishing_is_refused_where_the_module_is_off(ext, finishing):

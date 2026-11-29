@@ -20,6 +20,7 @@ from src.discord_ext.messages import (
     member_of,
     module_off,
     send_error,
+    send_success,
 )
 from src.discord_ext.scopes import guild_scopes
 
@@ -44,24 +45,30 @@ class CommandsMixin(ZeventBase):
         if not member_of(ctx).has_permission(Permissions.MANAGE_GUILD):
             await ctx.send("Il faut la permission « Gérer le serveur ».", ephemeral=True)
             return
-        settings = ZEVENT.get(guild_id_of(ctx))
+        problem = await self.publish_final_recap(guild_id_of(ctx))
+        if problem:
+            await send_error(ctx, problem)
+        else:
+            await send_success(ctx, "Récapitulatif final publié.")
+
+    async def publish_final_recap(self, guild_id: str) -> str | None:
+        """Freeze *guild_id*'s tracker with the final recap; None when done, else why not.
+
+        Shared by ``/zevent-fin`` and the module page's « Publier le récapitulatif
+        final » (P44), which reaches it through ``WebUIContext.extension_method``.
+        """
+        settings = ZEVENT.get(guild_id)
         if not settings:
-            await send_error(ctx, module_off("Zevent"))
-            return
+            return module_off("Zevent")
         if not API_URL:
-            await ctx.send(
-                "L'API Zevent n'est pas configurée (section globale Zevent).", ephemeral=True
+            return (
+                "L'API Zevent n'est pas configurée : renseigne-la dans la section globale Zevent."
             )
-            return
-        guild_id = guild_id_of(ctx)
         guild = self.guilds.setdefault(guild_id, ZeventGuild(guild_id))
         try:
             data = await fetch(API_URL, return_type="json")
             if not data or not self._validate_api_data(data, "zevent"):
-                await ctx.send(
-                    "Erreur: Impossible de récupérer les données du Zevent", ephemeral=True
-                )
-                return
+                return "Les données du Zevent sont illisibles pour le moment : réessaie plus tard."
 
             total_amount = self._safe_get_data(
                 data, ["donationAmount", "formatted"], "Données indisponibles"
@@ -95,16 +102,15 @@ class CommandsMixin(ZeventBase):
             )
 
             message = await self.messages.get(guild_id, settings)
-            if message:
-                await edit_message_if_changed(
-                    message,
-                    components=embeds_to_v2(embeds),
-                    flags=MessageFlags.IS_COMPONENTS_V2,
-                    logger=logger,
-                )
-                await ctx.send("Embed final créé avec succès", ephemeral=True)
-            else:
-                await ctx.send("Erreur: Message non trouvé", ephemeral=True)
+            if not message:
+                return "Le message de suivi est introuvable : choisis son salon dans les réglages."
+            await edit_message_if_changed(
+                message,
+                components=embeds_to_v2(embeds),
+                flags=MessageFlags.IS_COMPONENTS_V2,
+                logger=logger,
+            )
+            return None
         except Exception as e:
-            log_failure(logger, f"Error in zevent_finish command: {e}")
-            await ctx.send("Erreur lors de la création de l'embed final", ephemeral=True)
+            log_failure(logger, "Could not publish the Zevent final recap of %s: %s", guild_id, e)
+            return "Le récapitulatif final n'a pas pu être publié : réessaie dans un instant."

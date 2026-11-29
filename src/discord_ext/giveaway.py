@@ -317,6 +317,33 @@ async def draw(bot: Any, repo: GiveawayRepository, giveaway: Giveaway) -> DrawOu
     return "drawn"
 
 
+async def reroll(bot: Any, repo: GiveawayRepository, giveaway: Giveaway, count: int) -> list[str]:
+    """Draw *count* new winners of a drawn giveaway, never a previous one; [] when nobody is left.
+
+    The new winners are added in one update (``add_winners``) and announced
+    under the giveaway, pinging them alone. Shared by ``/concours
+    nouveau-tirage`` and the module page's « Nouveau tirage » (P44).
+    """
+    if giveaway.id is None:
+        return []
+    new_winners = await pick_present(bot, giveaway, count, exclude=giveaway.winners)
+    if not new_winners:
+        return []
+    await repo.add_winners(giveaway.id, new_winners)
+    mention = ", ".join(f"<@{w}>" for w in new_winners)
+    try:
+        message = await fetch_message(bot, giveaway)
+        if message is not None:
+            await message.reply(
+                f"🎉 Reroll : nouveau(x) gagnant(s) du giveaway **{giveaway.prize}** : {mention}",
+                # Message.reply() is annotated with a dict; send() takes either.
+                allowed_mentions=winners_only(new_winners),  # type: ignore[arg-type]
+            )
+    except Exception as e:
+        logger.warning("Could not post reroll reply: %s", e)
+    return new_winners
+
+
 async def cancel(bot: Any, repo: GiveawayRepository, giveaway: Giveaway) -> bool:
     """Cancel an open giveaway and mark its announcement; False when it closed meanwhile."""
     if giveaway.id is None or not await repo.mark_cancelled(giveaway.id):
@@ -351,6 +378,7 @@ __all__ = [
     "footer_host",
     "guild_allow_host_win",
     "pick_present",
+    "reroll",
     "still_eligible",
     "winners_only",
 ]

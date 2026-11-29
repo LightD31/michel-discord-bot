@@ -1,5 +1,6 @@
-// The running giveaways on their module page (P42): what /concours liste shows,
-// and /concours tirer and /concours annuler as buttons.
+// The giveaways on their module page: the running ones, what /concours liste shows,
+// with /concours tirer and annuler as buttons (P42); the latest draws, with
+// /concours nouveau-tirage (P44).
 import { EL, actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { html } from '../core/html.js';
@@ -15,8 +16,8 @@ export function giveawaysCardHtml(sid) {
     return cardHtml({
         className: 'u-mt-16',
         bodyId: BODY,
-        title: '🎁 Giveaways en cours',
-        subtitle: 'Les tirages ouverts, comme /concours liste ; les boutons font /concours tirer et annuler.',
+        title: '🎁 Giveaways',
+        subtitle: 'Les tirages ouverts, comme /concours liste, puis les derniers tirés ; les boutons font /concours tirer, annuler et nouveau-tirage.',
         tools: html`<button class="btn btn-ghost btn-sm" data-click="loadGiveaways" data-click-args="${actionArgs(sid)}">↻ Actualiser</button>`,
     });
 }
@@ -35,11 +36,9 @@ export function giveawayFacts(g) {
     return parts.join(' · ');
 }
 
-export function giveawaysHtml(sid, data) {
-    const off = !data.enabled
-        ? html`<p class="me-empty">Le module est désactivé : rien n'est tiré à l'heure dite tant qu'il ne l'est pas, et les boutons attendent qu'il le soit.</p>`
-        : '';
-    return html`${off}<ul class="badge-stats">${data.giveaways.map(g => html`
+function runningHtml(sid, data) {
+    if (!data.giveaways.length) return html`<p class="me-empty">Aucun giveaway en cours. Lances-en un sur Discord avec /concours lancer.</p>`;
+    return html`<ul class="badge-stats">${data.giveaways.map(g => html`
         <li class="badge-stat giveaway-row">
             <div class="me-row-main">
                 <div class="me-row-title"><a href="${g.url}" target="_blank" rel="noopener noreferrer">${g.prize}</a></div>
@@ -52,19 +51,41 @@ export function giveawaysHtml(sid, data) {
         </li>`)}</ul>`;
 }
 
+function recentHtml(sid, data) {
+    const recent = data.recent || [];
+    if (!recent.length) return '';
+    return html`
+        <h4 class="u-m-16-0-8">Derniers tirages</h4>
+        <ul class="badge-stats">${recent.map(g => html`
+            <li class="badge-stat giveaway-row">
+                <div class="me-row-main">
+                    <div class="me-row-title"><a href="${g.url}" target="_blank" rel="noopener noreferrer">${g.prize}</a></div>
+                    <p class="me-row-sub">${g.winners.length ? `Gagnant${g.winners.length > 1 ? 's' : ''} : ${g.winners.join(', ')}` : 'Aucun gagnant'} · ${g.entrants} participant${g.entrants > 1 ? 's' : ''} · tiré le ${new Date(g.ended_at).toLocaleDateString('fr-FR')}</p>
+                </div>
+                <div class="giveaway-actions">
+                    <input type="number" class="u-w-48 form-input" min="1" max="20" value="${g.winners_count}" aria-label="Nouveaux gagnants pour ${g.prize}" id="reroll-${g.id}">
+                    <button class="btn btn-ghost btn-sm" data-click="rerollGiveaway" data-click-args="${actionArgs(sid, g.id, g.prize, EL)}" ${data.enabled ? '' : 'disabled'}>🎲 Nouveau tirage</button>
+                </div>
+            </li>`)}</ul>`;
+}
+
+export function giveawaysHtml(sid, data) {
+    const off = !data.enabled
+        ? html`<p class="me-empty">Le module est désactivé : rien n'est tiré à l'heure dite tant qu'il ne l'est pas, et les boutons attendent qu'il le soit.</p>`
+        : '';
+    return html`${off}${runningHtml(sid, data)}${recentHtml(sid, data)}`;
+}
+
 export async function loadGiveaways(sid) {
     const el = document.getElementById(BODY);
     if (el) el.innerHTML = SPINNER;
-    await loadCard(BODY, base(sid), data => giveawaysHtml(sid, data), {
-        empty: 'Aucun giveaway en cours. Lances-en un sur Discord avec /concours lancer.',
-        isEmpty: data => !data.giveaways.length,
-    });
+    await loadCard(BODY, base(sid), data => giveawaysHtml(sid, data));
 }
 
-async function act(sid, id, path, btn, done) {
+async function act(sid, id, path, btn, done, body = undefined) {
     if (btn) btn.disabled = true;
     try {
-        const result = await api(`${base(sid)}/${encodeURIComponent(id)}/${path}`, { method: 'POST' });
+        const result = await api(`${base(sid)}/${encodeURIComponent(id)}/${path}`, { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) });
         toast(done(result), 'success');
     } catch (e) { /* handled by api() */ }
     finally {
@@ -85,8 +106,15 @@ export async function cancelGiveaway(sid, id, prize, btn) {
     await act(sid, id, 'cancel', btn, () => 'Giveaway annulé.');
 }
 
+export async function rerollGiveaway(sid, id, prize, btn) {
+    const count = Number(document.getElementById(`reroll-${id}`)?.value || 1);
+    if (!(await askConfirm(`${count} nouveau${count > 1 ? 'x' : ''} gagnant${count > 1 ? 's' : ''} de « ${prize} » ${count > 1 ? 'sont tirés' : 'est tiré'} parmi les participants qui n'ont pas gagné, et annoncé${count > 1 ? 's' : ''} sous le giveaway.`, { title: 'Nouveau tirage ?', confirm: '🎲 Tirer' }))) return;
+    await act(sid, id, 'reroll', btn, r => `Nouveau tirage : ${r.winners.join(', ')}.`, { count });
+}
+
 registerActions({
     cancelGiveaway,
+    rerollGiveaway,
     drawGiveaway,
     loadGiveaways,
 });

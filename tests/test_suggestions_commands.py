@@ -3,53 +3,12 @@
 import pytest
 from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember, FakeRole, bare_extension, run
 from interactions import Permissions
+from suggestion_fakes import MemorySuggestions
 
 import extensions.suggestions.buttons as buttons_module
 import extensions.suggestions.commands as commands_module
+import src.discord_ext.suggestions as shared
 from extensions.suggestions import SuggestionsExtension
-
-
-class MemorySuggestions:
-    def __init__(self):
-        self.items = {}
-
-    async def next_id(self):
-        return len(self.items) + 1
-
-    async def add(self, suggestion):
-        self.items[suggestion.id] = suggestion
-        return suggestion
-
-    async def get(self, sugg_id):
-        return self.items.get(sugg_id)
-
-    async def set_message(self, sugg_id, message_id):
-        self.items[sugg_id].message_id = message_id
-
-    async def set_thread(self, sugg_id, thread_id):
-        self.items[sugg_id].thread_id = thread_id
-
-    async def list_in(self, statuses, limit):
-        found = [s for s in self.items.values() if s.status in statuses]
-        return sorted(found, key=lambda s: -s.id)[:limit]
-
-    async def decide(self, sugg_id, status, reason, decided_by, *, from_statuses):
-        item = self.items.get(sugg_id)
-        if item is None or item.status not in from_statuses:
-            return None
-        item.status, item.reason, item.decided_by = status, reason, decided_by
-        return item.model_copy(deep=True)
-
-    async def toggle_vote(self, sugg_id, user_id, direction):
-        item = self.items.get(sugg_id)
-        if item is None or item.status != "pending":
-            return None
-        if item.votes.get(user_id) == direction:
-            del item.votes[user_id]
-        else:
-            item.votes[user_id] = direction
-        return item.model_copy(deep=True)
-
 
 STAFF_ROLE = 600
 
@@ -74,6 +33,7 @@ def setup(monkeypatch, store_config):
         await message.edit(**kwargs)
 
     monkeypatch.setattr(commands_module, "edit_message_if_changed", edit)
+    monkeypatch.setattr(shared, "edit_message_if_changed", edit)
     monkeypatch.setattr(buttons_module, "edit_message_if_changed", edit)
     guild = FakeGuild(1)
     channel = guild.add_channel(FakeChannel(10))
