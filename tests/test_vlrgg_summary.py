@@ -11,6 +11,7 @@ from features.vlrgg.summary import (
     live_round_score,
     map_pool,
     map_scores,
+    maps_in_play_order,
     top_players,
     veto_line,
     veto_steps,
@@ -88,6 +89,30 @@ def test_map_scores_swap_puts_the_other_side_first() -> None:
         ("13", "11", 0),
         ("4", "2", 0),
     ]
+
+
+def test_map_scores_follow_the_veto_not_the_page_order() -> None:
+    # vlr.gg/795584 live: the page's map blocks come as Lotus, Abyss, Haven,
+    # the series is Haven (EP pick), Lotus (MDR pick), Abyss (decider).
+    details = {
+        "map_vetos": (
+            "EP ban Bind; MDR ban Summit; EP pick Haven; MDR pick Lotus; "
+            "EP ban Sunset; MDR ban Corrode; Abyss remains"
+        ),
+        "maps": [
+            {"map_name": "Lotus", "picked_by": "Mandatory", "score": {"team1": 13, "team2": 11}},
+            {"map_name": "Abyss", "duration": "-", "score": {"team1": 11, "team2": 6}},
+            {"map_name": "Haven", "picked_by": "Enterprise", "score": {"team1": 11, "team2": 13}},
+        ],
+    }
+
+    assert [m.name for m in map_scores(details)] == ["Haven", "Lotus", "Abyss"]
+
+
+def test_maps_keep_the_api_order_without_a_veto() -> None:
+    maps = [{"map_name": "Lotus"}, {"map_name": "Haven"}]
+
+    assert maps_in_play_order({"map_vetos": "Patch 13.06", "maps": maps}) == maps
 
 
 def test_top_players_averages_rating_and_sums_kda() -> None:
