@@ -1,0 +1,56 @@
+{
+  "medalStandings": {
+    "eventCode": "OWG2026",
+    "medalsTable": [
+      {
+        "organisation": "NOR",
+        "description": "Norvège",
+        "rank": 1,
+        "medalsNumber": [
+          {"type": "Men", "gold": 3, "silver": 1, "bronze": 1, "total": 5},
+          {"type": "Total", "gold": 5, "silver": 3, "bronze": 2, "total": 10}
+        ],
+        "disciplines": [
+          {
+            "name": "Ski de fond",
+            "code": "CCS",
+            "medalWinners": [
+              {"eventCode": "CCSM10KM", "medalType": "ME_GOLD", "competitorCode": "N1", "competitorType": "A", "competitorDisplayName": "KLAEBO Johannes Hoesflot", "eventDescription": "10 km libre hommes", "date": "2026-02-13"}
+            ]
+          }
+        ]
+      },
+      {
+        "organisation": "ITA",
+        "description": "Italie",
+        "rank": 2,
+        "medalsNumber": [{"type": "Total", "gold": 3, "silver": 4, "bronze": 2, "total": 9}],
+        "disciplines": []
+      },
+      {
+        "organisation": "FRA",
+        "description": "France",
+        "rank": 3,
+        "medalsNumber": [{"type": "Total", "gold": 2, "silver": 1, "bronze": 1, "total": 4}],
+        "disciplines": [
+          {
+            "name": "Biathlon",
+            "code": "BTH",
+            "medalWinners": [
+              {"eventCode": "BTHMRELAY", "medalType": "ME_BRONZE", "competitorCode": "FRA01", "competitorType": "T", "competitorDisplayName": "France", "eventDescription": "Relais 4x7,5 km hommes", "date": "2026-02-17"},
+              {"eventCode": "BTHW75KMSP", "medalType": "ME_GOLD", "competitorCode": "F2", "competitorType": "A", "competitorDisplayName": "SIMON Julia", "eventDescription": "Sprint 7,5 km femmes", "date": "2026-02-10"}
+            ]
+          },
+          {
+            "name": "Ski alpin",
+            "code": "ALP",
+            "medalWinners": [
+              {"eventCode": "ALPMDH", "medalType": "ME_SILVER", "competitorCode": "F3", "competitorType": "A", "competitorDisplayName": "SARRAZIN Cyprien", "eventDescription": "Descente hommes", "date": "2026-02-07"},
+              {"eventCode": "ALPWSL", "medalType": "ME_GOLD", "competitorCode": "F4", "competitorType": "A", "competitorDisplayName": "WORLEY Tessa", "eventDescription": "Slalom géant femmes", "date": "2026-02-15"}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

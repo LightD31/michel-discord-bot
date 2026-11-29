@@ -13,6 +13,7 @@ from features.zevent.stats import (
     DEFAULT_TOP_DONATIONS_COUNT,
     DEFAULT_VELOCITY_WEIGHT,
 )
+from features.zevent.streams import StreamerInfo
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, global_config
 from src.webui.schemas import (
@@ -497,16 +498,6 @@ class ZeventGuild:
     @property
     def channel(self) -> Any:
         return self.message.channel if self.message is not None else None
-
-
-@dataclass
-class StreamerInfo:
-    display_name: str
-    twitch_name: str
-    is_online: bool
-    location: str
-    donation_amount: float = 0.0
-    """Euros raised, used to rank which offline streamers get a slot."""
 
 
 def split_streamer_list(streamer_list: str, max_length: int = 1024) -> list[str]:

@@ -4,6 +4,8 @@
 (MIBR GC 0-2 Gentle Mates GC, Game Changers 2026 Championship).
 """
 
+import pytest
+
 from features.vlrgg.summary import (
     MapRecord,
     compare_map_pools,
@@ -179,3 +181,42 @@ def test_live_round_score_adds_the_halves_already_played() -> None:
     assert live_round_score(first_half) == (2, 3)
     assert live_round_score(second_half) == (9, 8)
     assert live_round_score({"team1_round_ct": "N/A", "team2_round_t": "1"}) is None
+
+
+# ── Roster, rankings and the match's heading (P48) ─────────────────────
+
+
+def test_staff_by_flag_or_by_role():
+    from features.vlrgg.summary import is_staff, roster_name
+
+    assert is_staff({"is_staff": True})
+    assert is_staff({"role": "Head Coach"}) and is_staff({"role": "Analyst"})
+    assert not is_staff({"role": "IGL"})
+    assert roster_name({"alias": "Boaster", "role": "IGL", "is_captain": True}) == "Boaster © (IGL)"
+    assert roster_name({"name": "Derke"}) == "Derke" and roster_name({}) == "?"
+
+
+def test_a_ranking_line_leaves_out_what_the_row_lacks():
+    from features.vlrgg.summary import ranking_line
+
+    row = {"rank": 1, "team": "Fnatic", "rating": 1834, "record": "20-5", "earnings": "$120,000"}
+    assert ranking_line(row) == "**1.** Fnatic — 1834 pts · 20-5 · $120,000"
+    assert ranking_line({"rank": 7, "team": "KC"}) == "**7.** KC — "
+
+
+@pytest.mark.parametrize(
+    ("status", "text", "live"),
+    [
+        ("final", "Terminé", False),
+        ("LIVE", "🔴 En direct", True),
+        ("", "À venir", False),
+        ("12h", "À venir (12h)", False),
+    ],
+)
+def test_the_match_heading(status, text, live):
+    from features.vlrgg.summary import match_status, match_title
+
+    details = {"status": status, "teams": [{"name": "FNC", "score": 2}, {"name": "TH", "score": 1}]}
+    assert match_status(details) == (text, live)
+    assert match_title(details) == "FNC 2-1 TH"
+    assert match_title({"teams": [{"name": "FNC"}, {}]}) == "FNC vs ???"

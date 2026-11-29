@@ -361,7 +361,13 @@ async def get_bracket_matches(
 ) -> list[MatchSnapshot]:
     """Return every match (upper, lower, tiebreaker, third-place) of a bracket."""
     url = f"{_event_api_url(api_url, event_slug)}/brackets/{bracket_slug}"
-    data = await _cached_get(url)
+    return bracket_matches(await _cached_get(url), bracket_slug)
+
+
+def bracket_matches(data: Any, bracket_slug: str) -> list[MatchSnapshot]:
+    """Every match of a bracket's payload: the segments' rounds, tiebreakers, third place."""
+    if not isinstance(data, dict):
+        return []
     bracket = data.get("bracket")
     if not isinstance(bracket, dict):
         return []
@@ -396,6 +402,7 @@ async def get_bracket_matches(
 
 __all__ = [
     "BracketInfo",
+    "bracket_matches",
     "GameSnapshot",
     "MatchSnapshot",
     "TeamRef",

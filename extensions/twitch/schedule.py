@@ -1,27 +1,24 @@
 """Twitch schedule embed + planning message + Discord scheduled-event sync."""
 
 import contextlib
-import os
 from datetime import datetime, timedelta
 
 from interactions import (
     Embed,
-    Guild,
     MessageFlags,
     OrTrigger,
     ScheduledEventStatus,
     ScheduledEventType,
     Task,
     Timestamp,
-    TimestampStyles,
     TimeTrigger,
-    utils,
 )
 from interactions.client.errors import NotFound
-from twitchAPI.object.api import ChannelStreamSchedule, ChannelStreamScheduleSegment
-from twitchAPI.object.eventsub import ChannelUpdateEvent, StreamOfflineEvent
+from twitchAPI.object.api import ChannelStreamSchedule
+from twitchAPI.object.eventsub import ChannelUpdateEvent
 from twitchAPI.type import TwitchResourceNotFound
 
+from features.twitch.schedule import planned, segment_field
 from src.core import clock
 from src.core import logging as logutil
 from src.core.logging import log_failure
@@ -33,7 +30,7 @@ from src.discord_ext.messages import (
 )
 
 from ._base import TwitchBase
-from ._common import StreamerInfo, ensure_utc
+from ._common import StreamerInfo
 
 logger = logutil.init_logger(__name__)
 
@@ -57,47 +54,6 @@ class ScheduleMixin(TwitchBase):
             pin=streamer.planning_pin,
             logger=logger,
         )
-
-    def add_field_to_embed(
-        self,
-        embed: Embed,
-        stream: ChannelStreamScheduleSegment,
-        is_now: bool = False,
-    ) -> None:
-        now = clock.now()
-        start_time = ensure_utc(stream.start_time)
-        end_time = ensure_utc(stream.end_time)
-        title = stream.title if stream.title is not None else "Pas de titre défini"
-        category = (
-            stream.category.name if stream.category is not None else "Pas de catégorie définie"
-        )
-        if is_now:
-            name = (
-                "<:live_1:1265285043891343391><:live_2:1265285055186468864>"
-                f"<:live_3:1265285063818477703> {title}"
-            )
-            value = (
-                f"**{category}\nEn cours "
-                f"({str(utils.timestamp_converter(start_time).format(TimestampStyles.ShortTime))}"
-                f"-{str(utils.timestamp_converter(end_time).format(TimestampStyles.ShortTime))})\n\u200b**"
-            )
-        elif start_time < now + timedelta(days=2):
-            name = f"{title}"
-            value = (
-                f"{category}\n"
-                f"{utils.timestamp_converter(start_time).format(TimestampStyles.RelativeTime)} "
-                f"({str(utils.timestamp_converter(start_time).format(TimestampStyles.ShortTime))}"
-                f"-{str(utils.timestamp_converter(end_time).format(TimestampStyles.ShortTime))})\n\u200b"
-            )
-        else:
-            name = f"{title}"
-            value = (
-                f"{category}\n"
-                f"{utils.timestamp_converter(start_time).format(TimestampStyles.LongDate)} "
-                f"({str(utils.timestamp_converter(start_time).format(TimestampStyles.ShortTime))}"
-                f"-{str(utils.timestamp_converter(end_time).format(TimestampStyles.ShortTime))})\n\u200b"
-            )
-        embed.add_field(name=name, value=value, inline=False)
 
     async def fetch_schedule(self, user_id: str, guild_id: int | None = None) -> Embed:
         """Return an embed with the next 5 scheduled streams for ``user_id``."""
@@ -133,13 +89,9 @@ class ScheduleMixin(TwitchBase):
                     footer_icon=getattr(bot, "avatar_url", None),
                 )
                 now = clock.now()
-                for stream in segments:
-                    start_time = ensure_utc(stream.start_time)
-                    end_time = ensure_utc(stream.end_time)
-                    if start_time < now < end_time:
-                        self.add_field_to_embed(embed, stream=stream, is_now=True)
-                    elif start_time < now + timedelta(days=10):
-                        self.add_field_to_embed(embed, stream=stream, is_now=False)
+                for segment, live in planned(segments, now):
+                    name, value = segment_field(segment, now, live=live)
+                    embed.add_field(name=name, value=value, inline=False)
                 return embed
             return card(
                 "moduleTwitch",

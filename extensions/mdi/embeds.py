@@ -6,12 +6,9 @@ schedule embed listing every Mandatory match.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from typing import Any
-
 from interactions import Embed, Timestamp
 
-from features.mdi import GameSnapshot, MatchSnapshot, TeamRef
+from features.mdi import MatchSnapshot, TeamRef, lines
 from src.core.text import format_discord_timestamp
 from src.discord_ext.look import Kind, card, sign
 
@@ -24,6 +21,12 @@ from ._common import (
 )
 
 EVENT_TITLE = "MDI Midnight Season 1"
+# The terminal embed's colour and verdict, by the followed team's result.
+VERDICTS: dict[str, tuple[Kind, str]] = {
+    STATUS_EMOJI_TERMINAL_WIN: ("success", "VICTOIRE 🎉"),
+    STATUS_EMOJI_TERMINAL_LOSS: ("error", "DÉFAITE 😢"),
+    STATUS_EMOJI_TERMINAL_NEUTRAL: ("neutral", "Match terminé"),
+}
 
 
 class EmbedsMixin:
@@ -56,36 +59,7 @@ class EmbedsMixin:
             icon_url=icon_url or None,
         )
 
-    def _score_heading(self, match: MatchSnapshot) -> str:
-        """Score as an ``##`` heading line for live/terminal descriptions."""
-        first = match.first_team
-        second = match.second_team
-        first_name = first.name if first else "TBD"
-        second_name = second.name if second else "TBD"
-        first_wins = sum(1 for g in match.games if first and g.winner_team_id == first.id)
-        second_wins = sum(1 for g in match.games if second and g.winner_team_id == second.id)
-        return f"## **{first_name}**  {first_wins} — {second_wins}  **{second_name}**"
-
-    # ── Match phase classifier ───────────────────────────────────────────────
-
-    @staticmethod
-    def _match_phase(match: MatchSnapshot) -> str:
-        """Classify a match as ``"scheduled"`` | ``"live"`` | ``"terminal"``.
-
-        Raider.IO flips every game's status from ``"skip"`` to in-progress
-        simultaneously when a match begins (not one-by-one as games finish), so
-        any non-``"skip"``/``"unstarted"`` game status is the strongest signal
-        that the match is live.
-        """
-        if match.is_terminal:
-            return "terminal"
-        if match.status and match.status != "unstarted":
-            return "live"
-        if any(g.status not in ("skip", "unstarted", "") for g in match.games):
-            return "live"
-        if any(g.winner_team_id is not None for g in match.games):
-            return "live"
-        return "scheduled"
+    _match_phase = staticmethod(lines.match_phase)
 
     # ── Schedule embed ───────────────────────────────────────────────────────
 
@@ -128,88 +102,16 @@ class EmbedsMixin:
             # Team ids are per-bracket on Raider.IO — resolve the ref from each
             # match so win/loss and opponent detection stay correct across brackets.
             blocks: list[str] = [
-                self._schedule_line(match, match.team_by_slug(team_slug) or team)
+                lines.schedule_line(match, match.team_by_slug(team_slug) or team)
                 for match in group_matches
             ]
             value = "\n".join(blocks) if blocks else "—"
             # Discord limits each field value to 1024 characters; chunk if needed.
-            for chunk_index, chunk in enumerate(self._chunk_field_value(value)):
+            for chunk_index, chunk in enumerate(lines.chunk_lines(value)):
                 name = bracket_title if chunk_index == 0 else f"{bracket_title} (suite)"
                 embed.add_field(name=name, value=chunk, inline=False)
 
         return embed
-
-    def _schedule_line(self, match: MatchSnapshot, team: TeamRef | None) -> str:
-        """Two-line block per match: status + matchup, then timestamp as subtext."""
-        phase = self._match_phase(match)
-        if phase == "terminal":
-            if team is not None and match.winner_team_id == team.id:
-                emoji = STATUS_EMOJI_TERMINAL_WIN
-            elif team is not None and match.winner_team_id is not None:
-                emoji = STATUS_EMOJI_TERMINAL_LOSS
-            else:
-                emoji = STATUS_EMOJI_TERMINAL_NEUTRAL
-        elif phase == "live":
-            emoji = STATUS_EMOJI_LIVE
-        else:
-            emoji = STATUS_EMOJI_SCHEDULED
-
-        opponent = match.opponent_of(team.id) if team is not None else None
-        opponent_name = opponent.name if opponent else "TBD"
-        position = self._position_label(match)
-
-        head_parts: list[str] = [f"{emoji} vs **{opponent_name}**", f"`{position}`"]
-        if phase != "scheduled" and team is not None:
-            mine = match.games_won_by(team.id)
-            theirs = sum(
-                1
-                for g in match.games
-                if g.winner_team_id is not None and g.winner_team_id != team.id
-            )
-            head_parts.append(f"**{mine} – {theirs}**")
-        head = " — ".join(head_parts)
-
-        if match.starts_at is not None:
-            sub = (
-                f"-# {format_discord_timestamp(match.starts_at, 'F')}"
-                f" · {format_discord_timestamp(match.starts_at, 'R')}"
-            )
-            return f"{head}\n{sub}"
-        return head
-
-    @staticmethod
-    def _position_label(match: MatchSnapshot) -> str:
-        """Short label like ``WB R1`` / ``LB R2`` / ``Tiebreaker``."""
-        if match.position == "upper":
-            return f"WB R{match.round}"
-        if match.position == "lower":
-            return f"LB R{match.round}"
-        if match.position == "thirdplace":
-            return "3e place"
-        if match.position:
-            return match.position.capitalize()
-        return f"Round {match.round}"
-
-    @staticmethod
-    def _chunk_field_value(text: str, max_chars: int = 1024) -> list[str]:
-        """Split a multi-line value into Discord-field-sized chunks (≤1024)."""
-        if len(text) <= max_chars:
-            return [text]
-        chunks: list[str] = []
-        current: list[str] = []
-        current_len = 0
-        for line in text.splitlines():
-            extra = len(line) + (1 if current else 0)
-            if current_len + extra > max_chars:
-                chunks.append("\n".join(current))
-                current = [line]
-                current_len = len(line)
-            else:
-                current.append(line)
-                current_len += extra
-        if current:
-            chunks.append("\n".join(current))
-        return chunks
 
     # ── Match embed (3 variants) ─────────────────────────────────────────────
 
@@ -236,7 +138,9 @@ class EmbedsMixin:
 
     @staticmethod
     def _bracket_line(match: MatchSnapshot) -> str:
-        return f"**{match.bracket_title}** — {EmbedsMixin._position_label(match)} · Match {match.match_order}"
+        return (
+            f"**{match.bracket_title}** — {lines.position_label(match)} · Match {match.match_order}"
+        )
 
     def _build_scheduled_embed(
         self,
@@ -261,9 +165,9 @@ class EmbedsMixin:
         embed.description = "\n".join(desc_lines)
 
         if match.first_team and match.second_team:
-            embed.add_field(name="Affiche", value=self._team_line(match.first_team), inline=True)
+            embed.add_field(name="Affiche", value=lines.team_line(match.first_team), inline=True)
             embed.add_field(name="\u200b", value="**vs**", inline=True)
-            embed.add_field(name="\u200b", value=self._team_line(match.second_team), inline=True)
+            embed.add_field(name="\u200b", value=lines.team_line(match.second_team), inline=True)
 
         if team and team.icon_logo_url:
             embed.set_thumbnail(url=team.icon_logo_url)
@@ -286,17 +190,17 @@ class EmbedsMixin:
         if event_url:
             embed.url = event_url
 
-        desc_lines = [self._bracket_line(match), self._score_heading(match)]
+        desc_lines = [self._bracket_line(match), lines.score_heading(match)]
         sub_parts = ["En cours"]
         if match.starts_at is not None:
             sub_parts.append(f"début {format_discord_timestamp(match.starts_at, 'R')}")
-        watch = self._watch_link(match)
+        watch = lines.watch_link(match)
         if watch:
             sub_parts.append(f"📺 {watch}")
         desc_lines.append(f"-# {' · '.join(sub_parts)}")
         embed.description = "\n".join(desc_lines)
 
-        games_text = self._games_block(match, team)
+        games_text = lines.games_block(match, team)
         if games_text:
             embed.add_field(name="Donjons", value=games_text, inline=False)
 
@@ -313,18 +217,8 @@ class EmbedsMixin:
         event_url: str | None,
         icon_url: str | None = None,
     ) -> Embed:
-        if team is not None and match.winner_team_id == team.id:
-            emoji = STATUS_EMOJI_TERMINAL_WIN
-            kind: Kind = "success"
-            verdict = "VICTOIRE 🎉"
-        elif team is not None and match.winner_team_id is not None:
-            emoji = STATUS_EMOJI_TERMINAL_LOSS
-            kind = "error"
-            verdict = "DÉFAITE 😢"
-        else:
-            emoji = STATUS_EMOJI_TERMINAL_NEUTRAL
-            kind = "neutral"
-            verdict = "Match terminé"
+        emoji = lines.outcome_emoji(match, team)
+        kind, verdict = VERDICTS[emoji]
 
         embed = card(
             "moduleMDI",
@@ -337,15 +231,15 @@ class EmbedsMixin:
 
         desc_lines = [
             self._bracket_line(match),
-            self._score_heading(match),
+            lines.score_heading(match),
             f"**{emoji} {verdict}**",
         ]
-        watch = self._watch_link(match)
+        watch = lines.watch_link(match)
         if watch:
             desc_lines.append(f"-# 📺 Replay : {watch}")
         embed.description = "\n".join(desc_lines)
 
-        games_text = self._games_block(match, team)
+        games_text = lines.games_block(match, team)
         if games_text:
             embed.add_field(name="Donjons", value=games_text, inline=False)
 
@@ -354,129 +248,3 @@ class EmbedsMixin:
         self._set_event_author(embed, event_url, "terminal", icon_url)
         sign(embed, "moduleMDI", "Match terminé")
         return embed
-
-    # ── Helpers ──────────────────────────────────────────────────────────────
-
-    @staticmethod
-    def _team_line(team: TeamRef) -> str:
-        seed = f"#{team.seed} " if team.seed is not None else ""
-        region = f" ({team.region_short})" if team.region_short else ""
-        return f"{seed}**{team.name}**{region}"
-
-    def _games_block(self, match: MatchSnapshot, team: TeamRef | None) -> str:
-        lines: list[str] = []
-        for game in match.games:
-            if game.status == "skip":
-                continue
-            lines.append(self._game_line(game, match, team))
-        return "\n".join(lines)
-
-    @staticmethod
-    def _fmt_seconds(total: int | None) -> str:
-        """Format seconds as ``M:SS``."""
-        if total is None:
-            return "—"
-        return f"{total // 60}:{total % 60:02d}"
-
-    @staticmethod
-    def _fmt_splits(splits: tuple[int, ...]) -> str:
-        """Format split times as ``"M:SS·M:SS·…"``."""
-        return "·".join(f"{s // 60}:{s % 60:02d}" for s in splits)
-
-    def _team_summary(
-        self,
-        name: str,
-        deaths: int,
-        total: int | None,
-        winner: bool,
-    ) -> str:
-        """Line 1 fragment: ``**Name** (0 💀) 12:24``."""
-        bold_name = f"**{name}**" if winner else name
-        return f"{bold_name} ({deaths} 💀) {self._fmt_seconds(total)}"
-
-    @staticmethod
-    def _splits_lines(
-        first_splits: tuple[int, ...],
-        second_splits: tuple[int, ...],
-    ) -> str:
-        """One subtext line per split index, fastest time in bold."""
-        if not first_splits and not second_splits:
-            return ""
-        lines: list[str] = []
-        for i in range(max(len(first_splits), len(second_splits))):
-            t1 = first_splits[i] if i < len(first_splits) else None
-            t2 = second_splits[i] if i < len(second_splits) else None
-            s1 = f"{t1 // 60}:{t1 % 60:02d}" if t1 is not None else "—"
-            s2 = f"{t2 // 60}:{t2 % 60:02d}" if t2 is not None else "—"
-            if t1 is not None and t2 is not None:
-                if t1 < t2:
-                    s1, s2 = f"**{s1}**", s2
-                elif t2 < t1:
-                    s1, s2 = s1, f"**{s2}**"
-            lines.append(f"-# ↳ S{i + 1}  {s1}  ·  {s2}")
-        return "\n".join(lines)
-
-    def _game_line(
-        self, game: GameSnapshot, match: MatchSnapshot, team: TeamRef | None = None
-    ) -> str:
-        dungeon = game.dungeon_name or game.dungeon_short_name or "Donjon TBD"
-        level = f" +{game.mythic_level}" if game.mythic_level else ""
-
-        first_name = match.first_team.name if match.first_team else "T1"
-        second_name = match.second_team.name if match.second_team else "T2"
-        first_id = match.first_team.id if match.first_team else None
-        second_id = match.second_team.id if match.second_team else None
-
-        # Per-game phases: Raider.IO progresses sequentially
-        # ``unstarted`` → ``in_progress`` → ``complete``. ``skip`` is filtered
-        # out upstream. Treat anything else with no winner as in-progress to
-        # stay on the safe side.
-        if game.winner_team_id is None:
-            if game.status == "unstarted":
-                header = f"🟡 `G{game.game_order}` **{dungeon}{level}**"
-                return f"{header} *(à venir)*"
-            header = f"🔴 `G{game.game_order}` **{dungeon}{level}** *en cours*"
-            t1 = self._team_summary(
-                first_name, game.first_team_deaths, game.first_team_total_seconds, winner=False
-            )
-            t2 = self._team_summary(
-                second_name, game.second_team_deaths, game.second_team_total_seconds, winner=False
-            )
-            teams_line = f"{t1} vs {t2}"
-            splits = self._splits_lines(game.first_team_splits, game.second_team_splits)
-            return "\n".join(p for p in (header, teams_line, splits) if p)
-
-        # Marker is from the tracked team's perspective: 🏆 if they won this
-        # dungeon, ❌ if they lost it. Falls back to 🏆 only when no team is
-        # tracked (we can't tell whose win it is).
-        if team is not None and game.winner_team_id == team.id:
-            marker = STATUS_EMOJI_TERMINAL_WIN
-        elif team is not None:
-            marker = STATUS_EMOJI_TERMINAL_LOSS
-        else:
-            marker = STATUS_EMOJI_TERMINAL_WIN
-        header = f"{marker} `G{game.game_order}` **{dungeon}{level}**"
-        first_won = game.winner_team_id == first_id
-        second_won = game.winner_team_id == second_id
-        t1 = self._team_summary(
-            first_name, game.first_team_deaths, game.first_team_total_seconds, winner=first_won
-        )
-        t2 = self._team_summary(
-            second_name, game.second_team_deaths, game.second_team_total_seconds, winner=second_won
-        )
-        teams_line = f"{t1} vs {t2}"
-        splits = self._splits_lines(game.first_team_splits, game.second_team_splits)
-        return "\n".join(p for p in (header, teams_line, splits) if p)
-
-    @staticmethod
-    def _watch_link(match: MatchSnapshot) -> str:
-        for game in match.games:
-            if game.video_id and (game.video_type or "").lower() == "youtube":
-                return f"[YouTube](https://youtu.be/{game.video_id})"
-        return ""
-
-    # ── Misc ─────────────────────────────────────────────────────────────────
-
-    @staticmethod
-    def _now_utc() -> datetime:
-        return datetime.now(UTC)
