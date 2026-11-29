@@ -127,7 +127,7 @@ async def test_a_vlrgg_team_schedule_goes_to_its_slot(resolver, monkeypatch):
         return embeds
 
     async def fetch(tc, display):
-        return [card("moduleVlrgg", title="Planning KC")], [], None
+        return [card("moduleVlrgg", title="Planning KC")], [], None, None
 
     async def nothing(*args):
         return None

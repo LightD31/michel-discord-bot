@@ -1,10 +1,21 @@
 """ApiMixin — VLR.gg API fetch methods and data parsing logic."""
 
+import asyncio
 from typing import Any
 
 from interactions import Embed
 
-from features.vlrgg import Competition, VlrggLiveRepository, fetch_team_competition, match_id_of
+from features.vlrgg import (
+    BracketImage,
+    Competition,
+    VlrggLiveRepository,
+    drawable,
+    fetch_team_competition,
+    fingerprint,
+    is_elimination,
+    match_id_of,
+    render_bracket,
+)
 from features.vlrgg import (
     fetch_all_team_data as vlrgg_fetch_all,
 )
@@ -12,7 +23,7 @@ from src.core.logging import log_failure
 from src.discord_ext.channels import fetch_guild_channel
 
 from ._base import VlrggBase
-from ._common import ScheduleDisplay, TeamConfig, logger
+from ._common import BRACKET_RENDER_TIMEOUT_SECONDS, ScheduleDisplay, TeamConfig, logger
 
 
 class ApiMixin(VlrggBase):
@@ -22,17 +33,52 @@ class ApiMixin(VlrggBase):
 
     async def _fetch_team_schedule(
         self, tc: TeamConfig, display: ScheduleDisplay
-    ) -> tuple[list[Embed], dict[str, Any], dict[str, Any]]:
-        """Récupère le planning, les matchs en cours et les données brutes via VLR.gg."""
+    ) -> tuple[list[Embed], dict[str, Any], dict[str, Any], BracketImage | None]:
+        """Le planning, les matchs en cours, les données brutes et l'image de l'arbre."""
         vlr_data = await self._fetch_vlrgg_data(tc, enrich=display.past)
         if not vlr_data:
             logger.warning(f"{tc.name}: aucune donnée VLR.gg disponible")
-            return [], {}, {}
+            return [], {}, {}, None
 
         competition = await self._fetch_competition(tc, vlr_data, display)
-        embeds = self._build_vlrgg_embeds(vlr_data, tc.name, display, competition)
+        official = str((vlr_data.get("profile") or {}).get("name") or tc.name)
+        bracket = await self._draw_bracket(tc, competition, official)
+        embeds = self._build_vlrgg_embeds(
+            vlr_data, tc.name, display, competition, drawn=bracket is not None
+        )
         ongoing = self._extract_vlrgg_ongoing(vlr_data)
-        return embeds, ongoing, vlr_data
+        return embeds, ongoing, vlr_data, bracket
+
+    async def _draw_bracket(
+        self, tc: TeamConfig, competition: Competition | None, team: str
+    ) -> BracketImage | None:
+        """L'arbre de la compétition en image, None s'il n'en est pas un ou ne tient pas.
+
+        Redessiné seulement quand il change (un score, un statut, une équipe) :
+        sinon l'image précédente de l'équipe resert.
+        """
+        if competition is None or competition.view != "bracket":
+            return None
+        if not is_elimination(competition.rounds):
+            return None  # une phase suisse sans classement : la liste des tours dit mieux
+        rounds = drawable(competition.rounds)
+        if not rounds:
+            return None
+        mark = fingerprint(rounds, team, "")
+        previous = self._brackets.get(tc.slot)
+        if previous is not None and previous.fingerprint == mark:
+            return previous
+        try:
+            png = await asyncio.wait_for(
+                asyncio.to_thread(render_bracket, rounds, team),
+                timeout=BRACKET_RENDER_TIMEOUT_SECONDS,
+            )
+        except Exception as e:
+            log_failure(logger, f"Arbre de {tc.name} non dessiné: {e}")
+            return None
+        image = BracketImage(png, mark)
+        self._brackets[tc.slot] = image
+        return image
 
     async def _fetch_competition(
         self, tc: TeamConfig, vlr_data: dict[str, Any], display: ScheduleDisplay

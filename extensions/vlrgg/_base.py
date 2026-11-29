@@ -16,12 +16,13 @@ from interactions import Client, Embed
 from ._common import ScheduleDisplay, ServerState, TeamConfig, TeamState
 
 if TYPE_CHECKING:
-    from features.vlrgg import Competition
+    from features.vlrgg import BracketImage, Competition
 
 
 class VlrggBase:
     bot: Client
     _servers: dict[str, ServerState]
+    _brackets: dict[str, BracketImage]
 
     if TYPE_CHECKING:
         # api.py
@@ -29,7 +30,7 @@ class VlrggBase:
         def _make_vlr_match_id(match: dict[str, Any]) -> str: ...
         async def _fetch_team_schedule(
             self, tc: TeamConfig, display: ScheduleDisplay
-        ) -> tuple[list[Embed], dict[str, Any], dict[str, Any]]: ...
+        ) -> tuple[list[Embed], dict[str, Any], dict[str, Any], BracketImage | None]: ...
         async def _save_live_match(
             self,
             server_id: str,
@@ -48,6 +49,8 @@ class VlrggBase:
             team: str,
             display: ScheduleDisplay,
             competition: Competition | None = None,
+            *,
+            drawn: bool = False,
         ) -> list[Embed]: ...
         def _build_live_embed(
             self,

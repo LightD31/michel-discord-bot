@@ -39,7 +39,10 @@ from features.vlrgg.competition import (
     bracket_rounds,
     candidate_events,
     is_active_stage,
+    is_elimination,
     reference_urls,
+    section_title,
+    series_of,
     stage_of,
     stage_slug,
     standings_tables,
@@ -454,7 +457,10 @@ async def fetch_team_competition(
     Cherche l'événement de son match en direct, sinon du prochain, sinon du
     dernier (voir :mod:`features.vlrgg.competition`), parmi les événements en
     cours ou à venir. ``view`` vaut ``standings`` ou ``bracket`` ; une phase
-    sans classement (playoffs) est montrée en arbre. None si rien n'est trouvé.
+    sans classement (playoffs) est montrée en arbre. ``auto`` montre l'arbre
+    quand le tour du match de l'équipe est à élimination (:func:`is_elimination`),
+    le classement sinon, l'arbre encore faute de classement. L'arbre se limite à
+    la poule de l'équipe quand son match en est un. None si rien n'est trouvé.
     """
     if view == "off":
         return None
@@ -472,7 +478,8 @@ async def fetch_team_competition(
             stage = stage_of(match_id, matches)
             if stage is None:
                 continue
-            competition = await _competition(event_id, stage, matches, view, team)
+            focus = series_of(match_id, matches)
+            competition = await _competition(event_id, stage, focus, matches, view, team)
             pages = [str(e.get("url_path") or "") for e in events if e.get("event_id") == event_id]
             return replace(competition, url=pages[0] if pages else "")
     return None
@@ -481,14 +488,16 @@ async def fetch_team_competition(
 async def _competition(
     event_id: str,
     stage: str,
+    focus: str,
     matches: list[dict[str, Any]],
     view: CompetitionView,
     team: str,
 ) -> Competition:
     detail = await _gathered("événement", fetch_event(event_id), {})
     stages = detail.get("stages") or []
+    rounds = bracket_rounds(matches, stage, focus)
     tables = []
-    if view == "standings":
+    if view == "standings" or (view == "auto" and not is_elimination(rounds)):
         slug = stage_slug(stage, stages)
         if slug and not is_active_stage(stage, stages):
             detail = await _gathered("classement", fetch_event(event_id, slug), detail)
@@ -501,7 +510,8 @@ async def _competition(
         logo=str(info.get("logo") or ""),
         view="standings" if tables else "bracket",
         tables=tables,
-        rounds=[] if tables else bracket_rounds(matches, stage),
+        rounds=[] if tables else rounds,
+        section="" if tables else section_title(focus),
     )
 
 

@@ -1,10 +1,12 @@
 """NotificationsMixin — match notification logic and background tasks."""
 
+from io import BytesIO
 from typing import Any
 
-from interactions import IntervalTrigger, MessageFlags, Task
+from interactions import File, IntervalTrigger, MessageFlags, Task
 
 from features.vlrgg import (
+    BracketImage,
     fetch_live_matches,
     fetch_match_details,
     is_final,
@@ -21,6 +23,7 @@ from src.discord_ext.messages import (
 
 from ._base import VlrggBase
 from ._common import (
+    BRACKET_FILE,
     FINALIZE_GIVE_UP_ATTEMPTS,
     FINALIZE_MAX_ATTEMPTS,
     FINALIZE_SLOW_EVERY,
@@ -44,6 +47,31 @@ def _waiting_heading(team: str) -> str:
         f"⏳ **Match retardé — {team}** : il n'a pas encore commencé. "
         "Ce message reprendra au coup d'envoi."
     )
+
+
+def _shows_bracket(message: Any) -> bool:
+    """Le message porte déjà l'image de l'arbre."""
+    return any(
+        getattr(a, "filename", "") == BRACKET_FILE
+        for a in getattr(message, "attachments", None) or []
+    )
+
+
+def _bracket_payload(message: Any, bracket: BracketImage | None, sent: str) -> dict[str, Any]:
+    """Ce que l'édition du planning fait de l'image de l'arbre.
+
+    Une image neuve quand l'arbre a changé depuis la dernière envoyée (ou que
+    le message l'a perdue) ; rien quand elle est à jour, pour que l'édition
+    reste évitée si rien d'autre ne bouge ; ``attachments=[]`` pour retirer
+    celle d'un arbre qui n'est plus montré.
+    """
+    if bracket is not None:
+        if bracket.fingerprint == sent and _shows_bracket(message):
+            return {}
+        return {"file": File(BytesIO(bracket.png), BRACKET_FILE)}
+    if _shows_bracket(message):
+        return {"attachments": []}
+    return {}
 
 
 class NotificationsMixin(VlrggBase):
@@ -86,7 +114,7 @@ class NotificationsMixin(VlrggBase):
         """Met à jour le planning d'une équipe, ses notifications live et ses rappels."""
         tc = team_state.team_config
         display = ScheduleDisplay.from_config(VLRGG.get(team_state.server_id))
-        embeds, ongoing_matches, vlr_data = await self._fetch_team_schedule(tc, display)
+        embeds, ongoing_matches, vlr_data, bracket = await self._fetch_team_schedule(tc, display)
         await self._handle_match_transitions(ongoing_matches, team_state)
         message = await fetch_or_create_persistent_message(
             self.bot,
@@ -100,17 +128,21 @@ class NotificationsMixin(VlrggBase):
         )
         if message and embeds:
             embeds = await shorten_embeds(embeds, guild_id=team_state.server_id, tags=["vlrgg"])
+            attached = _bracket_payload(message, bracket, team_state.bracket_sent)
             try:
                 await edit_message_if_changed(
                     message,
                     components=fit_v2(embeds),
                     flags=MessageFlags.IS_COMPONENTS_V2,
                     logger=logger,
+                    **attached,
                 )
             except Exception:
                 # Deleted from Discord, say: resolved again (or reposted) next cycle.
                 forget_persistent_message(team_state.server_id, tc.slot)
+                team_state.bracket_sent = ""
                 raise
+            team_state.bracket_sent = bracket.fingerprint if bracket else ""
         if vlr_data:
             await self._send_due_reminders(team_state, vlr_data)
 

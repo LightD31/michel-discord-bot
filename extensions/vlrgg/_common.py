@@ -30,6 +30,7 @@ DEFAULT_PAST_MATCHES = 6
 DEFAULT_UPCOMING_MATCHES = 6
 COMPETITION_CHOICES: dict[str, str] = {
     "off": "Ne pas l'afficher",
+    "auto": "Automatique",
     "standings": "Classement",
     "bracket": "Arbre",
 }
@@ -88,15 +89,17 @@ class VlrggConfig(SchemaBase):
         default=DEFAULT_UPCOMING_MATCHES,
         description="Nombre de matchs à venir dans le planning de chaque équipe. 0 = aucun.",
     )
-    competitionView: Literal["off", "standings", "bracket"] = ui(
+    competitionView: Literal["off", "auto", "standings", "bracket"] = ui(
         "Compétition en cours",
         "choice",
         default="off",
         choices=COMPETITION_CHOICES,
         description=(
             "Ajoute au planning de chaque équipe la compétition qu'elle joue : le classement "
-            "de sa phase (groupes, phase suisse) ou l'arbre de ses matchs, tour par tour. "
-            "Une phase sans classement (playoffs) est montrée en arbre."
+            "de sa phase (groupes, phase suisse) ou l'arbre de ses matchs, dessiné en image. "
+            "Automatique choisit d'après le match en cours, le prochain ou le dernier : "
+            "l'arbre pour des playoffs ou une poule GSL, le classement sinon. "
+            "Une phase sans classement est toujours montrée en arbre."
         ),
     )
 
@@ -118,6 +121,9 @@ MAP_POOL_DAYS = 180
 FINALIZE_MAX_ATTEMPTS = 10
 FINALIZE_SLOW_EVERY = 10
 FINALIZE_GIVE_UP_ATTEMPTS = 720
+# L'image de l'arbre, jointe au planning ; son rendu est abandonné au-delà du délai.
+BRACKET_FILE = "arbre.png"
+BRACKET_RENDER_TIMEOUT_SECONDS = 15
 
 # ── Dataclasses ───────────────────────────────────────────────────────────────
 
@@ -195,6 +201,8 @@ class TeamState:
     ongoing_matches: dict[str, Any] = field(default_factory=dict)
     live_messages: dict[str, Any] = field(default_factory=dict)
     ending_matches: dict[str, PendingFinal] = field(default_factory=dict)
+    # L'empreinte de l'arbre joint au planning : une autre empreinte, une nouvelle image
+    bracket_sent: str = ""
 
 
 @dataclass
@@ -224,6 +232,8 @@ __all__ = [
     "FINALIZE_MAX_ATTEMPTS",
     "FINALIZE_SLOW_EVERY",
     "FINALIZE_GIVE_UP_ATTEMPTS",
+    "BRACKET_FILE",
+    "BRACKET_RENDER_TIMEOUT_SECONDS",
     "PendingFinal",
     "TeamConfig",
     "TeamState",
