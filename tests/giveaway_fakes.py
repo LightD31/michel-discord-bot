@@ -55,6 +55,11 @@ class MemoryGiveaways:
     async def update_winners(self, giveaway_id, winners):
         self.items[giveaway_id].winners = list(winners)
 
+    async def add_winners(self, giveaway_id, winners):
+        g = self.items[giveaway_id]
+        if g.drawn:
+            g.winners = g.winners + [w for w in winners if w not in g.winners]
+
     async def list_active(self):
         return [g for g in self.items.values() if not g.drawn and not g.cancelled]
 

@@ -48,6 +48,7 @@ from interactions.client.errors import BadRequest
 
 from features.links import shorten_url
 from features.rss import RssEntry, RssFeedState, RssRepository
+from features.rss.feeds import iter_feeds
 from features.rss.network import fetch_feed
 from features.rss.render import DEFAULT_TEMPLATE, format_entry, render_text
 from features.rss.scheduling import is_due, next_poll_at, poll_interval
@@ -89,21 +90,6 @@ class FeedJob:
     feed_cfg: dict
     default_channel_id: str
     state: RssFeedState | None
-
-
-def _iter_feeds(srv_config: dict):
-    """Yield ``(feed_id, feed_cfg)`` from a guild's ``rssFeeds`` config field."""
-    raw = srv_config.get("rssFeeds")
-    if not isinstance(raw, dict):
-        return
-    for feed_id, cfg in raw.items():
-        if not feed_id:
-            continue
-        if isinstance(cfg, dict):
-            yield str(feed_id), cfg
-        elif isinstance(cfg, str):
-            # Shorthand: value is just a URL.
-            yield str(feed_id), {"url": cfg}
 
 
 async def _with_short_link(guild_id: str, entry: RssEntry, feed_id: str) -> RssEntry:
@@ -244,7 +230,7 @@ class RssExtension(Extension):
         jobs: dict[str, list[FeedJob]] = {}
         for guild_id, srv_cfg in RSS.items():
             default_channel_id = srv_cfg.get("rssChannelId")
-            feeds = [(fid, cfg) for fid, cfg in _iter_feeds(srv_cfg) if cfg.get("url")]
+            feeds = [(fid, cfg) for fid, cfg in iter_feeds(srv_cfg) if cfg.get("url")]
             if not default_channel_id or not feeds:
                 continue
             try:
@@ -431,7 +417,7 @@ class RssExtension(Extension):
     @slash_default_member_permission(Permissions.MANAGE_GUILD)
     async def rss_list(self, ctx: SlashContext) -> None:
         srv_cfg = RSS.get(guild_id_of(ctx))
-        feeds = list(_iter_feeds(srv_cfg))
+        feeds = list(iter_feeds(srv_cfg))
         if not feeds:
             await ctx.send("Aucun flux configuré.", ephemeral=True)
             return
@@ -487,7 +473,7 @@ class RssExtension(Extension):
         """The server's feeds by name (P43); the value is the feed's internal id."""
         items = [
             (str(feed_cfg.get("label") or feed_id), feed_id)
-            for feed_id, feed_cfg in _iter_feeds(RSS.get(guild_id_of(ctx)))
+            for feed_id, feed_cfg in iter_feeds(RSS.get(guild_id_of(ctx)))
         ]
         await ctx.send(choices=matching_choices(items, ctx.input_text))
 

@@ -54,6 +54,7 @@ class FakeWebUI:
         self.written: list[dict[str, Any]] = []
         self.checked: list[str] = []  # the guilds require_guild_admin was asked about
         self.oauth = SimpleNamespace(is_developer=lambda _session: self.developer)
+        self.extension_methods: dict[tuple[str, str], Any] = {}
 
     @classmethod
     def with_server(cls, guild_id: str, server: dict[str, Any] | None = None, **kwargs: Any):
@@ -110,6 +111,10 @@ class FakeWebUI:
 
     def module_extension_map(self, *, on_save: bool = False) -> dict[str, Any]:  # noqa: ARG002
         return {}
+
+    def extension_method(self, module_key: str, name: str) -> Any:
+        """What a test put in ``extension_methods[(module_key, name)]``, else None."""
+        return self.extension_methods.get((module_key, name))
 
 
 __all__ = ["ADMIN", "DEVELOPER", "FakeWebUI", "member_session"]

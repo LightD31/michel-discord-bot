@@ -83,6 +83,9 @@ from src.webui.routes import (
     module_copy as module_copy_routes,
 )
 from src.webui.routes import (
+    module_pages as module_pages_routes,
+)
+from src.webui.routes import (
     onboarding as onboarding_routes,
 )
 from src.webui.routes import (
@@ -105,6 +108,9 @@ from src.webui.routes import (
 )
 from src.webui.routes import (
     spotify as spotify_routes,
+)
+from src.webui.routes import (
+    suggestions as suggestions_routes,
 )
 from src.webui.routes import (
     template_tests as template_tests_routes,
@@ -229,6 +235,8 @@ def create_app(bot=None, bot_loop=None) -> FastAPI:
     app.include_router(secretsanta_routes.create_router(ctx))
     app.include_router(gazette_routes.create_router(ctx))
     app.include_router(giveaways_routes.create_router(ctx))
+    app.include_router(suggestions_routes.create_router(ctx))
+    app.include_router(module_pages_routes.create_router(ctx))
     app.include_router(agenda_routes.create_router(ctx))
     app.include_router(achievements_routes.create_router(ctx))
     app.include_router(incidents_routes.create_router(ctx))

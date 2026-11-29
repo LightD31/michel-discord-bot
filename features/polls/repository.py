@@ -42,6 +42,18 @@ class PollRepository(GuildRepository):
         return str(result.inserted_id)
 
     @translates_db_errors
+    async def list_open(self) -> list[Poll]:
+        """The polls still open, soonest to close first (one with no end last)."""
+        cursor = (
+            self._col()
+            .find({"closed": False})
+            .sort([("closes_at", pymongo.ASCENDING), ("_id", pymongo.ASCENDING)])
+        )
+        polls = [self._doc_to_poll(d) for d in await cursor.to_list()]
+        # MongoDB sorts a missing closes_at first; an open-ended poll goes last.
+        return [p for p in polls if p.closes_at] + [p for p in polls if not p.closes_at]
+
+    @translates_db_errors
     async def get_by_message(self, message_id: str) -> Poll | None:
         doc = await self._col().find_one({"message_id": str(message_id)})
         return self._doc_to_poll(doc) if doc else None

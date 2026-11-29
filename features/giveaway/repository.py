@@ -142,3 +142,12 @@ class GiveawayRepository(GuildRepository):
         oid = self._oid(giveaway_id)
         if oid is not None:
             await self._col().update_one({"_id": oid}, {"$set": {"winners": winners}})
+
+    @translates_db_errors
+    async def add_winners(self, giveaway_id: str, winners: list[str]) -> None:
+        """Add re-drawn winners to a drawn giveaway's (P44): one update, none twice."""
+        oid = self._oid(giveaway_id)
+        if oid is not None and winners:
+            await self._col().update_one(
+                {"_id": oid, "drawn": True}, {"$addToSet": {"winners": {"$each": winners}}}
+            )

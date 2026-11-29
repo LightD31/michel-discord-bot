@@ -75,6 +75,21 @@ def is_birthday(entry: BirthdayEntry, local_today: date) -> bool:
     return birthday_in_year(entry.date, local_today.year) == local_today
 
 
+def next_birthday(birth: date | datetime, today: date) -> date:
+    """The next day the birthday falls on, *today* included."""
+    this_year = birthday_in_year(birth, today.year)
+    return this_year if this_year >= today else birthday_in_year(birth, today.year + 1)
+
+
+def upcoming(
+    entries: list[BirthdayEntry], today: date, limit: int
+) -> list[tuple[BirthdayEntry, date]]:
+    """The *limit* next birthdays from *today*, soonest first, with the day each falls on."""
+    dated = [(entry, next_birthday(entry.date, today)) for entry in entries]
+    dated.sort(key=lambda pair: (pair[1], pair[0].user))
+    return dated[:limit]
+
+
 def calendar_order(entry: BirthdayEntry) -> tuple[int, int]:
     """Sort key putting birthdays in calendar order, whatever the birth year."""
     return entry.date.month, entry.date.day

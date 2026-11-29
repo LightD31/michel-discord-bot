@@ -141,3 +141,48 @@ def test_an_unknown_giveaway_is_not_found(board, message_id):
     http, _ = client(bot)
     assert http.post(f"{BASE}/{message_id}/draw").status_code == 404
     assert audits == []
+
+
+# ── Recent draws and « Nouveau tirage » (P44) ──────────────────────────
+
+
+def drawn_with(repo, bot, winners, entrants):
+    guild = bot.get_guild(1)
+    for uid in entrants:
+        if guild.get_member(int(uid)) is None:
+            guild.add_member(FakeMember(int(uid), f"m{uid}"))
+    stored = repo.items["a" * 24]
+    stored.drawn, stored.winners, stored.entrants = True, list(winners), list(entrants)
+    stored.required_role_id = None
+    return stored
+
+
+def test_the_latest_draws_are_listed_with_their_winners(board):
+    repo, _, _, bot = board
+    drawn_with(repo, bot, ["7"], ["7", "8"])
+    data = client(bot)[0].get(BASE).json()
+    assert data["giveaways"] == []
+    [recent] = data["recent"]
+    assert (recent["id"], recent["winners"], recent["entrants"]) == ("500", ["bob"], 2)
+
+
+def test_a_reroll_draws_someone_who_had_not_won(board):
+    repo, message, audits, bot = board
+    stored = drawn_with(repo, bot, ["7"], ["7", "8"])
+    response = client(bot)[0].post(f"{BASE}/500/reroll", json={"count": 1})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"prize": "Un jeu", "winners": ["m8"]}
+    assert stored.winners == ["7", "8"]
+    assert "<@8>" in message.replies[0]
+    assert audits == [(GUILD, "giveaway.reroll", "Un jeu")]
+    nobody = client(bot)[0].post(f"{BASE}/500/reroll", json={"count": 1})
+    assert nobody.status_code == 409 and "Pas assez" in nobody.json()["detail"]
+
+
+def test_no_reroll_before_the_draw_or_out_of_bounds(board):
+    *_, bot = board
+    http = client(bot)[0]
+    early = http.post(f"{BASE}/500/reroll", json={"count": 1})
+    assert early.status_code == 409 and "pas encore tiré" in early.json()["detail"]
+    assert http.post(f"{BASE}/500/reroll", json={"count": 0}).status_code == 422
+    assert http.post(f"{BASE}/500/reroll", json={"count": 21}).status_code == 422

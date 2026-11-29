@@ -4,7 +4,7 @@ import os
 
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
-from src.discord_ext.look import Kind
+from src.discord_ext.suggestions import STATUS_KINDS, STATUS_LABELS, VOTE_PREFIX
 from src.webui.schemas import ModuleHelp, SchemaBase, enabled_field, register_module, ui
 
 logger = logutil.init_logger(__name__)
@@ -60,20 +60,5 @@ class SuggestionsConfig(SchemaBase):
 
 SUGGESTIONS = ModuleConfig("moduleSuggestions")
 
-# Persistent button namespace: suggvote:{sugg_id}:{up|down}
-VOTE_PREFIX = "suggvote"
-
-# The kind of card a suggestion shows as, by status (its colour, src/discord_ext/look.py).
-STATUS_KINDS: dict[str, Kind] = {
-    "pending": "info",
-    "approved": "success",
-    "denied": "error",
-    "implemented": "success",
-}
-
-STATUS_LABELS: dict[str, str] = {
-    "pending": "🟦 En attente",
-    "approved": "✅ Approuvée",
-    "denied": "❌ Refusée",
-    "implemented": "🚀 Implémentée",
-}
+# The card's constants live with the shared decision (src/discord_ext/suggestions.py, P44).
+__all__ = ["STATUS_KINDS", "STATUS_LABELS", "SUGGESTIONS", "VOTE_PREFIX", "logger"]

@@ -542,3 +542,23 @@ def test_module_accessor_names_do_not_look_sensitive():
                     if isinstance(target, ast.Name) and SENSITIVE_LOOKING.search(target.id):
                         offenders.append(f"{path.relative_to(ROOT)}:{node.lineno}: {target.id}")
     assert not offenders, "\n".join(offenders)
+
+
+def test_an_extensions_method_is_found_by_its_module():
+    """A dashboard action held by an extension (P44): found by module key, never imported."""
+
+    async def publish(guild_id):
+        return None
+
+    zevent = _ext("extensions.zevent", "moduleZevent")
+    zevent.publish_final_recap = publish
+    zevent.not_callable = "x"
+    bot = SimpleNamespace(ext={"Zevent": zevent, "Xp": _ext("extensions.xp", "moduleXp")})
+    ctx = WebUIContext(bot=bot, bot_loop=None, oauth=None)  # type: ignore[arg-type]
+    assert ctx.extension_method("moduleZevent", "publish_final_recap") is publish
+    assert ctx.extension_method("moduleXp", "publish_final_recap") is None
+    assert ctx.extension_method("moduleZevent", "not_callable") is None
+    assert (
+        WebUIContext(bot=None, bot_loop=None, oauth=None).extension_method("moduleZevent", "x")
+        is None
+    )  # type: ignore[arg-type]

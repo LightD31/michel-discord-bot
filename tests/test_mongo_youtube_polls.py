@@ -114,3 +114,14 @@ async def test_a_closed_poll_takes_no_vote(mongo):
     assert await repo.set_vote(pid, "11", [0]) is None
     assert await repo.clear_vote(pid, "10") is None
     assert (await repo.get_by_message("m1")).votes == {"10": [1]}
+
+
+async def test_open_polls_are_listed_soonest_to_close_first(mongo):
+    """The module page's running polls (P44): closed ones left out, open-ended ones last."""
+    repo = PollRepository(mongo.guild_id)
+    await repo.add(poll("open-ended"))
+    await repo.add(poll("later", closes_in=120))
+    closed = await repo.add(poll("closed", closes_in=10))
+    await repo.add(poll("sooner", closes_in=30))
+    await repo.mark_closed(closed)
+    assert [p.message_id for p in await repo.list_open()] == ["sooner", "later", "open-ended"]

@@ -1,13 +1,14 @@
-"""The running giveaways on their module page: the list, "Tirer maintenant" and "Annuler" (P42).
+"""The giveaways on their module page: the running ones and the latest draws (P42, P44).
 
 ``GET /api/servers/{id}/giveaways`` lists the open giveaways, as ``/concours
 liste`` does: the lot, where it was posted, who hosts it, how many entered
-and when it ends (counts, never who entered). ``POST …/giveaways/{message
-id}/draw`` and ``…/cancel`` do what ``/concours tirer`` and ``/concours
-annuler`` do, through the same functions (:mod:`src.discord_ext.giveaway`),
-on the bot loop. Those commands are ``MANAGE_GUILD`` by default, the
-dashboard's admin bar, and exist only where the module is on: so do the
-buttons.
+and when it ends (counts, never who entered); ``recent``, the latest drawn
+ones with their winners. ``POST …/giveaways/{message id}/draw``, ``…/cancel``
+and ``…/reroll`` do what ``/concours tirer``, ``/concours annuler`` and
+``/concours nouveau-tirage`` do, through the same functions
+(:mod:`src.discord_ext.giveaway`), on the bot loop. Those commands are
+``MANAGE_GUILD`` by default, the dashboard's admin bar, and exist only where
+the module is on: so do the buttons.
 """
 
 from __future__ import annotations
@@ -16,16 +17,24 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
-from features.giveaway import Giveaway, GiveawayRepository
+from features.giveaway import MAX_WINNERS, Giveaway, GiveawayRepository
 from src.core import logging as logutil
-from src.discord_ext.giveaway import GIVEAWAY, cancel, draw
+from src.discord_ext.giveaway import GIVEAWAY, cancel, draw, reroll
 from src.discord_ext.messages import jump_url
 from src.webui import audit
 from src.webui.context import WebUIContext
 from src.webui.routes.secretsanta import member_names
 
 logger = logutil.init_logger("webui.routes.giveaways")
+
+# « Derniers tirages » shows this many, as /concours nouveau-tirage's autocomplete.
+RECENT_SHOWN = 10
+
+
+class RerollRequest(BaseModel):
+    count: int = Field(ge=1, le=MAX_WINNERS)
 
 
 def _name_of(guild: Any, getter: str, item_id: str | None) -> str | None:
@@ -56,6 +65,46 @@ async def running_on_bot(bot: Any, server_id: str) -> list[dict[str, Any]]:
         }
         for g in active
     ]
+
+
+async def recent_on_bot(bot: Any, server_id: str) -> list[dict[str, Any]]:
+    """The latest drawn giveaways, newest first, with their winners' names."""
+    drawn = await GiveawayRepository(server_id).list_drawn(RECENT_SHOWN)
+    names = await member_names(
+        bot, server_id, sorted({int(w) for g in drawn for w in g.winners if w.isdigit()})
+    )
+    return [
+        {
+            "id": g.message_id,
+            "prize": g.prize,
+            "ended_at": g.ends_at.isoformat(),
+            "winners": [names.get(w, w) for w in g.winners],
+            "winners_count": g.winners_count,
+            "entrants": len(g.entrants),
+            "url": jump_url(server_id, g.channel_id, g.message_id),
+        }
+        for g in drawn
+    ]
+
+
+async def reroll_on_bot(bot: Any, server_id: str, message_id: str, count: int) -> dict[str, Any]:
+    """New winners, as ``/concours nouveau-tirage``; their names."""
+    giveaway = await GiveawayRepository(server_id).get_by_message(message_id)
+    if giveaway is None or giveaway.id is None:
+        raise HTTPException(
+            status_code=404, detail="Ce giveaway est introuvable : actualise la liste."
+        )
+    if not giveaway.drawn:
+        raise HTTPException(
+            status_code=409, detail="Ce giveaway n'est pas encore tiré : tire-le d'abord."
+        )
+    new_winners = await reroll(bot, GiveawayRepository(server_id), giveaway, count)
+    if not new_winners:
+        raise HTTPException(
+            status_code=409, detail="Pas assez de participants pour un nouveau tirage."
+        )
+    names = await member_names(bot, server_id, [int(w) for w in new_winners])
+    return {"prize": giveaway.prize, "winners": [names.get(w, w) for w in new_winners]}
 
 
 async def _open_giveaway(server_id: str, message_id: str) -> Giveaway:
@@ -117,7 +166,12 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         giveaways = await ctx.call_bot(
             running_on_bot, ctx.bot, server_id, what=f"list the giveaways of {server_id}"
         )
-        return JSONResponse({"enabled": GIVEAWAY.enabled(server_id), "giveaways": giveaways})
+        recent = await ctx.call_bot(
+            recent_on_bot, ctx.bot, server_id, what=f"list the drawn giveaways of {server_id}"
+        )
+        return JSONResponse(
+            {"enabled": GIVEAWAY.enabled(server_id), "giveaways": giveaways, "recent": recent}
+        )
 
     @router.post("/api/servers/{server_id}/giveaways/{message_id}/draw")
     async def api_giveaway_draw(request: Request, server_id: str, message_id: str):
@@ -141,6 +195,25 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         )
         logger.info("Giveaway %s of %s cancelled by %s", message_id, server_id, session.username)
         await audit.record(server_id, session, "giveaway.cancel", target=result["prize"])
+        return JSONResponse(result)
+
+    @router.post("/api/servers/{server_id}/giveaways/{message_id}/reroll")
+    async def api_giveaway_reroll(
+        request: Request, server_id: str, message_id: str, body: RerollRequest
+    ):
+        session = await ctx.require_guild_admin(request, server_id)
+        _check_id(message_id)
+        _require_on(server_id)
+        result = await ctx.call_bot(
+            reroll_on_bot,
+            ctx.bot,
+            server_id,
+            message_id,
+            body.count,
+            what=f"reroll a giveaway of {server_id}",
+        )
+        logger.info("Giveaway %s of %s rerolled by %s", message_id, server_id, session.username)
+        await audit.record(server_id, session, "giveaway.reroll", target=result["prize"])
         return JSONResponse(result)
 
     return router

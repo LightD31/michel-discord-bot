@@ -108,3 +108,15 @@ async def test_rerolls_offer_the_latest_drawn_giveaways(mongo):
     await add(repo, message_id="open", ends_at=NOW + timedelta(hours=1))
     latest = await repo.list_drawn(2)
     assert [g.message_id for g in latest] == ["1", "2"]
+
+
+async def test_racing_rerolls_add_their_winners_once_each(mongo):
+    """« Nouveau tirage » (P44): one update per reroll, no winner lost or stored twice."""
+    repo = GiveawayRepository(mongo.guild_id)
+    gid = await add(repo)
+    await repo.add_winners(gid, ["9"])  # not drawn yet: nothing added
+    assert await repo.claim_draw(gid)
+    await repo.update_winners(gid, ["7"])
+    await asyncio.gather(repo.add_winners(gid, ["8"]), repo.add_winners(gid, ["8", "10"]))
+    stored = await repo.get_by_message("1")
+    assert stored is not None and sorted(stored.winners) == ["10", "7", "8"]

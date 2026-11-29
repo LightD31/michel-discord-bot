@@ -73,6 +73,7 @@ from src.discord_ext.giveaway import (
     fetch_message,
     footer_host,
     pick_present,
+    reroll,
     winners_only,
 )
 from src.discord_ext.look import card
@@ -467,26 +468,11 @@ class GiveawayExtension(Extension):
             return
 
         count = winners if winners is not None else giveaway.winners_count
-        new_winners = await pick_present(self.bot, giveaway, count, exclude=giveaway.winners)
+        new_winners = await reroll(self.bot, self._repo(guild_id_of(ctx)), giveaway, count)
         if not new_winners:
             await send_error(ctx, "Pas assez de participants pour un nouveau tirage.")
             return
-
-        giveaway.winners = giveaway.winners + new_winners
-        await self._repo(guild_id_of(ctx)).update_winners(giveaway.id, giveaway.winners)
-
-        mention = ", ".join(f"<@{w}>" for w in new_winners)
-        try:
-            message = await fetch_message(self.bot, giveaway)
-            if message is not None:
-                await message.reply(
-                    f"🎉 Reroll : nouveau(x) gagnant(s) du giveaway **{giveaway.prize}** : {mention}",
-                    # Message.reply() is annotated with a dict; send() takes either.
-                    allowed_mentions=winners_only(new_winners),  # type: ignore[arg-type]
-                )
-        except Exception as e:
-            logger.warning("Could not post reroll reply: %s", e)
-        await send_success(ctx, f"Nouveau tirage : {mention}")
+        await send_success(ctx, f"Nouveau tirage : {', '.join(f'<@{w}>' for w in new_winners)}")
 
     @giveaway_start.subcommand(
         sub_cmd_name="liste",
