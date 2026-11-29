@@ -1,31 +1,25 @@
-# Consolidation round (P43–P62)
+# Consolidation round (P43–P50)
 
 P27–P42 are merged (the plan they followed is in this file's history, up to
-`ab9f4c3`). This round has two halves:
+`ab9f4c3`). This round has eight lots, each one PR based on `master`. Each lot
+groups findings that touch the same code or follow the same rule, so one
+review covers them together. Inside a lot, each part keeps its own finding,
+fix and line count.
 
-- **Putting more on the dashboard** (your review: "emphasize on putting more
-  things on the WebUI"). Ten lots, P46–P55, bring to the Web UI what only a
-  slash command does today. On the admin side: the suggestions board, the
-  whole Secret Santa session, moderation sanctions, giveaway re-draws, RSS
-  feeds, LLDAP, backups, and the modules whose page is only their settings. On
-  the members' side, « Mon espace » gains what is theirs in five more modules.
-- **Consolidation**, P43–P45 and P56–P62:
-  - what P27–P42 left, and what an earlier round missed: a copy of the
-    Secret Santa draw that nothing deletes, ids still typed into slash options,
-    and the one extension that listens to every button;
-  - a few modules with almost no tests.
+- **P43 comes first.** It drops the Secret Santa draw file (decided), ends ids
+  typed into slash options, and gives the module page the card registry the
+  next four lots add to.
+- **P44–P47 put more on the dashboard** (your review: "emphasize on putting
+  more things on the WebUI"). They bring to the Web UI what only a slash
+  command does today, in any order:
+  - **P44**: four module pages that show their module;
+  - **P45**: three administrator actions;
+  - **P46**: moderation sanctions, alone because of the ban;
+  - **P47**: « Mon espace ».
+- **P48–P50 consolidate.** Tests where coverage is lowest, code written twice,
+  then the test fakes and the docs.
 
-Each lot is one PR, based on `master`. P43–P45 come first:
-
-- **P43** is decided.
-- **P44** changes the commands the dashboard lots sit next to.
-- **P45** gives the module page the card registry every dashboard lot adds to.
-
-The dashboard lots can then be picked in any order; they are ranked by how
-much they take off Discord. The consolidation lots after them are ranked by
-value.
-
-Every dashboard lot follows the rules P2–P42 set:
+Every dashboard part follows the rules P2–P42 set:
 
 - **Tiers**: the route checks its tier, and a route that makes the bot act
   applies the rule the user would face in Discord (`dashboard-security.md`).
@@ -49,49 +43,42 @@ Measured on `master` at `ab9f4c3` (P42c):
 - The least-tested files are Discord-layer modules that parse an API's payload
   themselves: `extensions/olympics/medals.py` 9 %, `mdi/embeds.py` 11 %,
   `twitch/schedule.py` 16 %, `zevent/api.py` 18 %, `vlrgg/commands.py` 18 %,
-  `spotify/playlist.py` 18 % (see P60).
+  `spotify/playlist.py` 18 % (see P48).
 - What the dashboard covers today, against the 115 slash commands:
   - **Admins**: settings for every module, plus action cards for role menus,
     moderation (list and revoke), Secret Santa (draw, reveal, exclusions), the
     Gazette, giveaways (draw, cancel), Uptime alerts, Spotify and short links.
   - **Members** (« Mon espace »): XP, reminders, birthday, Tricount balances,
     Secret Santa, badges and the agenda.
-  - **Command-only**: the rest, listed lot by lot below.
+  - **Command-only**: the rest, listed part by part below.
 
 | Lot | What | − | + | Risk |
 |---|---|---|---|---|
-| P43 | The Secret Santa draw file: no longer written *(decided)* | 45 | 10 | low |
-| P44 | No more ids typed into slash options | 20 | 140 | low (admins: autocomplete) |
-| P45 | The module page's cards in one registry (before the dashboard lots) | 170 | 70 | low |
-| | **The dashboard** | | | |
-| P46 | **new** Suggestions: the staff's board on the module page | 60 | 380 | low |
-| P47 | **new** Secret Santa: create, change and cancel the session from its card (creating: administrators only, here and in Discord) | 40 | 320 | medium (members: `/secretsanta creer` becomes admin-only) |
-| P48 | **new** Moderation: sanction a member from the dashboard, ban included behind a warning | 150 | 470 | high |
-| P49 | **new** « Mon espace »: my ZUnivers and Spotify reminders, my suggestions, my giveaways | 0 | 380 | low |
-| P50 | **new** « Mon espace »: Tricount expenses, not only balances | 30 | 380 | medium |
-| P51 | **new** Module pages that show the module: birthdays, AI ranking and usage, polls, the Zevent recap | 0 | 420 | low |
-| P52 | **new** Giveaways: recent draws and a new draw | 0 | 150 | low |
-| P53 | **new** RSS: each feed's state, and its reset | 0 | 170 | low |
-| P54 | **new** LLDAP: sync now, the linked accounts, and « Créer mon compte » | 0 | 260 | medium |
-| P55 | **new** Backups on the global page | 0 | 220 | low |
-| | **Consolidation** | | | |
-| P56 | Spotify votes: their own button callbacks, split, tested | 150 | 260 | medium |
-| P57 | Zevent's logo: a setting, not a file uploaded every 30 s | 10 | 20 | low |
-| P58 | Helpers written twice, round two, and the last dead code | 230 | 70 | low |
-| P59 | Test fakes, round two | 620 | 120 | low |
-| P60 | The event trackers' parsing in `features/`, tested | 150 | 520 | low |
-| P61 | README and command names in the docs, checked | 40 | 80 | none |
-| P62 | Global sections' schemas next to their extension *(decided: yes)* | 360 | 340 | medium |
-| | **Dashboard lots** (P46–P55) | ≈ 280 | ≈ 3150 | net ≈ +2870 |
-| | **Consolidation lots** (P43–P45, P56–P62) | **≈ 1795** | **≈ 1630** | net ≈ −165, coverage up |
+| P43 | **Groundwork and fixes**: the Santa draw file dropped, autocompletes instead of typed ids, Zevent's logo as a setting, the module page's card registry | 245 | 240 | low (admins: autocomplete) |
+| P44 | **Module pages that show their module**: the suggestions board, birthdays, AI ranking and usage, polls, the Zevent recap, giveaway re-draws, RSS feeds' state | 60 | 1120 | low |
+| P45 | **Administrator actions**: the Secret Santa session from its card, LLDAP (sync, accounts, « Créer mon compte »), backups on the global page | 40 | 800 | medium (members: `/secretsanta creer` becomes admin-only) |
+| P46 | **Moderation sanctions from the dashboard**, ban included behind a warning | 150 | 470 | high |
+| P47 | **« Mon espace »**: my ZUnivers and Spotify reminders, my suggestions, my giveaways, Tricount expenses | 30 | 760 | medium |
+| P48 | **Tested where it's least tested**: Spotify votes on their own callbacks, the event trackers' parsing in `features/` | 300 | 780 | medium |
+| P49 | **Code written twice, and where code lives**: helpers, dead code, the global sections' schemas next to their extension | 590 | 410 | medium |
+| P50 | **Test fakes and the docs**: shared fakes, README and command names checked | 660 | 200 | none |
+| | **Dashboard lots** (P44–P47) | ≈ 280 | ≈ 3150 | net ≈ +2870 |
+| | **Consolidation lots** (P43, P48–P50) | **≈ 1795** | **≈ 1630** | net ≈ −165, coverage up |
 
-P60 adds more than it removes, on purpose: it moves code into `features/` and
-tests it. Without it, the consolidation lots remove about 1285 lines and add
-about 770.
+P48 adds more than it removes, on purpose: it moves code into `features/` and
+tests it.
 
 ---
 
-## P43 — The Secret Santa draw file: no longer written *(decided)*
+## P43 — Groundwork and fixes
+
+Four small parts. The first is decided. The last
+is the card registry the dashboard lots build on, so this lot comes first.
+
+**Lines** −245 / +240. **Risk** low. **Member-visible**: admins and
+treasurers get suggestions where they typed an id.
+
+### The Secret Santa draw file: no longer written *(decided)*
 
 **Finding.** Every draw writes a plain-text copy of who gives to whom, with each
 member's display name and username, to
@@ -118,9 +105,7 @@ command that removes the files already on the volume
 
 **Lines** −45 / +10. **Risk** low.
 
----
-
-## P44 — No more ids typed into slash options
+### No more ids typed into slash options
 
 **Finding.** `discord-messages.md` (P7) says "a member never types a list, an
 id or a long text into an option". Six options still ask for one:
@@ -153,9 +138,30 @@ exception.
 
 **Member-visible**: admins and treasurers get suggestions where they typed an id.
 
----
+### Zevent's logo: a setting, not a file uploaded every 30 s
 
-## P45 — The module page's cards in one registry
+**Finding.** During a Zevent, each guild's live message is edited with
+`files=[File("data/Zevent_logo.png")]` (`extensions/zevent/tasks.py:113`):
+
+- **Not in the repository.** The PNG is read from the operator's volume, and
+  neither `README.md` nor `RUNBOOK.md` mentions it. Without it, every update
+  fails, and is logged once per guild every 30 s.
+- **Uploaded at every update.** `edit_message_if_changed()` can't compare a
+  file, so `files` counts as a change (`_OPAQUE_KEYS`,
+  `src/discord_ext/messages.py:239`). The message is therefore edited and the
+  logo uploaded at every update (30 s, `zeventUpdateInterval`) on every server,
+  even when no number changed.
+- **The only one.** No other extension passes a file to an edit.
+
+**Fix.** A `zeventLogoUrl` field in the `zevent` global section, next to
+`zeventEventCoverUrl` (`_common.py:344`). The thumbnail becomes that URL, the
+edit drops `files`, and an unchanged message is no longer edited. Empty means
+no thumbnail, as for the cover.
+
+**Lines** −10 / +20. **Risk** low; `config.example.json` regenerated. The
+dashboard's global page gains one field (screenshot).
+
+### The module page's cards in one registry
 
 **Finding.** P41 put the server page's cards on `loadCard()`, but not the
 module page's:
@@ -175,7 +181,7 @@ module, and `render.js` loads them in one loop. The five hand-built frames move
 onto `cardHtml()`, and the literal spinners become `SPINNER`. Adding a card
 then touches one file, not three.
 
-**Why before the dashboard lots.** P46–P55 add about a dozen cards and
+**Why before the dashboard lots.** P44–P47 add about a dozen cards and
 sections. The module page's cards among them would each add one more branch to
 `module.js` and one more to `render.js`.
 
@@ -184,7 +190,16 @@ module pages with `tools/dashboard_demo.py --shots`.
 
 ---
 
-## P46 — new: Suggestions, the staff's board on the module page
+## P44 — Module pages that show their module
+
+Seven module pages show their settings
+and nothing of what the module keeps or does. Each part adds a card to its page
+through P43's registry: admin tier, read on the bot loop, and any action calls
+the same code as its command.
+
+**Lines** −60 / +1120. **Risk** low.
+
+### Suggestions, the staff's board on the module page
 
 **Today.** A suggestion is decided in Discord only, through ✅ / ❌ / 🛠️ on its
 post or `/suggestion approuver | refuser | implementer`. The Suggestions module
@@ -211,9 +226,73 @@ sees the board but no buttons. Votes are counts only, never who voted.
 
 **Lines** −60 (moved) / +380. **Risk** low.
 
+### Birthdays, the AI ranking and usage, polls, the Zevent recap
+
+**Today.** Several module pages show only their settings, while the module
+keeps data an admin would look at:
+
+| Module | Command-only today | On its page |
+|---|---|---|
+| Birthdays | `/anniversaire liste` | the next birthdays (name, day, age where the year is known, as P7's rule says), and how many members set one |
+| AI Compare | `/classement-ia` (the models' ranking from the votes) | the ranking, and today's calls against the global and per-member limits (`features/ai/usage.py`), counts only |
+| Polls | nothing: running polls are only in their channels | the running anonymous and ranked polls: question, author, votes cast (counts), closing time, link |
+| Zevent | `/zevent-fin` (freeze the tracker with the final recap) | « Publier le récapitulatif final », same code, `MANAGE_GUILD` read live as the command does |
+
+**Routes**: admin tier, read on the bot loop. The Zevent recap goes through
+`src/discord_ext/` like the Gazette's « Publier maintenant ». Nothing here
+shows who voted or what a member asked the AI.
+
+**Lines** +420. **Risk** low.
+
+### Giveaways, recent draws and a new draw
+
+P42c's card lists the open giveaways, with « Tirer maintenant » and « Annuler ».
+`/concours nouveau-tirage` (new winners, excluding the previous ones) is still
+command-only.
+
+**Add.**
+
+- **Card**: a « Derniers tirages » list under the open ones. It shows the 10
+  most recently drawn giveaways (`GiveawayRepository.list_drawn`, already
+  there), with their winners' names and a « 🎲 Nouveau tirage » button that
+  asks how many winners.
+- **Route**: `POST /api/servers/{id}/giveaways/{message id}/reroll` calls the
+  same code as the command, moved to `src/discord_ext/giveaway.py` like the draw
+  in P42c. Guild admin and module on, as for the draw, and audited.
+
+**Lines** +150. **Risk** low.
+
+### RSS, each feed's state and its reset
+
+`/rss liste` (each feed's last fetch and status) and `/rss reinitialiser`
+(forget what was posted; the next cycle re-seeds without posting) are
+command-only. The RSS widget sets the feeds and can test one (`POST …/rss/test`),
+but says nothing about how they are doing.
+
+**Add.**
+
+- **Widget**: each feed's row shows its last fetch and its last error, read from
+  the feed's state in MongoDB (`last_poll_at`, `last_error`, `failures`).
+- **Reset**: a « Réinitialiser » button calls the same reset as the command.
+  `POST /api/servers/{id}/rss/{feed id}/reset`, guild admin, audited.
+
+**Lines** +170. **Risk** low.
+
 ---
 
-## P47 — new: Secret Santa, create, change and cancel the session from its card
+## P45 — Administrator actions
+
+Three things only an administrator does, each behind a
+rule stricter than the dashboard's MANAGE_GUILD tier and read live:
+
+- the Secret Santa session (ADMINISTRATOR, decided);
+- LLDAP (ADMINISTRATOR, as `/lldap`);
+- backups (developers).
+
+**Lines** −40 / +800. **Risk** medium. **Member-visible**: `/secretsanta creer`
+becomes admin-only.
+
+### Secret Santa, create, change and cancel the session from its card
 
 **Today.** The card draws, reveals and (P42b) sets the exclusions. The session
 itself is command-only:
@@ -259,9 +338,67 @@ An admin preparing December has to do it from Discord, in the right channel.
   `/secretsanta creer`. It disappears from their command list, and the
   refusal says to ask an administrator.
 
+### LLDAP, sync now, the linked accounts, and « Créer mon compte »
+
+**Today.** `/lldap synchroniser` (ADMINISTRATOR) and `/inscription <email>
+[username]` (a member creates their account) are command-only. The module page
+has its settings and nothing else: an admin can't see which members have an
+account, or what the last sync changed.
+
+**Add.**
+
+- **Admin card**: the members linked to an LLDAP account (Discord name, LLDAP
+  username, groups), read from the server's own instance (P37) on the bot loop
+  (`list_users`, `list_groups`). « Synchroniser maintenant » runs `run_sync` and
+  shows its report (`describe_report`).
+- **« Mon espace »**: a section for members holding a mapped role. It shows
+  their account (username, groups), or « Créer mon compte » (email, username),
+  the same code as `/inscription`. The temporary password is shown once on the
+  page, never stored or logged.
+
+**Rules**:
+
+- **Admin card**: the command's, ADMINISTRATOR or the owner read live
+  (`ctx.guild_access`), not the dashboard's MANAGE_GUILD.
+- **« Mon espace »**: the member tier, plus the mapped role read live.
+- **Secrets**: the LLDAP admin password never reaches the browser.
+
+**Lines** +260. **Risk** medium: a live call to the server's LLDAP, with its
+timeout.
+
+### Backups on the global page
+
+**Today.**
+
+- **Settings only**: the `backup` section of the global page holds the
+  schedule and the retention.
+- **Command-only**: a manual backup is `/sauvegarde`, registered on the
+  developers' guild only (`extensions/backup.py:51`).
+- **Nowhere**: nothing shows which backups exist. The health card shows
+  the backup task's state, and `/metrics` the last one's time.
+
+**Add**, in the global page's « Sauvegardes » section:
+
+- **List**: the backups on the volume (date, size, databases), newest first.
+- **Run now**: « Sauvegarder maintenant », the same run as `/sauvegarde`, on the
+  bot loop. It shows its progress until it ends, then the new line.
+
+Restoring stays a command-line step (`scripts/restore_backup.py`, RUNBOOK):
+a restore from a browser is too easy to click.
+
+**Rules**: developer tier (`require_developer`), as the global page. Nothing
+in a backup is readable from the page, and nothing can be downloaded.
+
+**Lines** +220. **Risk** low.
+
 ---
 
-## P48 — new: Moderation, sanction a member from the dashboard
+## P46 — Moderation sanctions from the dashboard
+
+Alone, because a ban is hard to undo;
+everything about the ban is decided.
+
+### Sanctions, the ban behind a warning
 
 **Today.** The moderation page lists the infractions and the reports, and can
 revoke an infraction. Every sanction is Discord-only: `/avertir`, `/exclure`,
@@ -303,7 +440,14 @@ and a browser test that the ban dialog opens with the focus on « Annuler ».
 
 ---
 
-## P49 — new: « Mon espace », my ZUnivers and Spotify reminders, my suggestions, my giveaways
+## P47 — « Mon espace »
+
+What a member sets or does in five more modules, in their own space.
+Member tier and their own user id only, as the seven sections there now.
+
+**Lines** −30 / +760. **Risk** medium (Tricount moves money between members).
+
+### My ZUnivers and Spotify reminders, my suggestions, my giveaways
 
 **Today.** « Mon espace » has seven sections (`SECTIONS`,
 `src/webui/member_space.py:31`): XP, reminders, birthday, Tricount, Secret
@@ -327,9 +471,7 @@ and giveaways are read-only apart from that.
 
 **Lines** +380. **Risk** low.
 
----
-
-## P50 — new: « Mon espace », Tricount expenses, not only balances
+### Tricount expenses, not only balances
 
 **Today.** The Tricount section shows each group's balances and « J'ai
 remboursé » (`POST …/tricount/{group}/settle`). Everything else is 14
@@ -358,122 +500,16 @@ other; tests per refusal (not in the group, not the author).
 
 ---
 
-## P51 — new: Module pages that show the module
+## P48 — Tested where it's least tested
 
-**Today.** Several module pages show only their settings, while the module
-keeps data an admin would look at:
+The two places where the code is hardest
+to test: Spotify's vote module, and the event trackers that parse their API
+inside a mixin. Both move code to where it can be tested, then test it. The
+coverage floors go up at the end.
 
-| Module | Command-only today | On its page |
-|---|---|---|
-| Birthdays | `/anniversaire liste` | the next birthdays (name, day, age where the year is known, as P7's rule says), and how many members set one |
-| AI Compare | `/classement-ia` (the models' ranking from the votes) | the ranking, and today's calls against the global and per-member limits (`features/ai/usage.py`), counts only |
-| Polls | nothing: running polls are only in their channels | the running anonymous and ranked polls: question, author, votes cast (counts), closing time, link |
-| Zevent | `/zevent-fin` (freeze the tracker with the final recap) | « Publier le récapitulatif final », same code, `MANAGE_GUILD` read live as the command does |
+**Lines** −300 / +780. **Risk** medium (the daily vote is member-facing).
 
-**Routes**: admin tier, read on the bot loop. The Zevent recap goes through
-`src/discord_ext/` like the Gazette's « Publier maintenant ». Nothing here
-shows who voted or what a member asked the AI.
-
-**Lines** +420. **Risk** low.
-
----
-
-## P52 — new: Giveaways, recent draws and a new draw
-
-P42c's card lists the open giveaways, with « Tirer maintenant » and « Annuler ».
-`/concours nouveau-tirage` (new winners, excluding the previous ones) is still
-command-only.
-
-**Add.**
-
-- **Card**: a « Derniers tirages » list under the open ones. It shows the 10
-  most recently drawn giveaways (`GiveawayRepository.list_drawn`, already
-  there), with their winners' names and a « 🎲 Nouveau tirage » button that
-  asks how many winners.
-- **Route**: `POST /api/servers/{id}/giveaways/{message id}/reroll` calls the
-  same code as the command, moved to `src/discord_ext/giveaway.py` like the draw
-  in P42c. Guild admin and module on, as for the draw, and audited.
-
-**Lines** +150. **Risk** low.
-
----
-
-## P53 — new: RSS, each feed's state and its reset
-
-`/rss liste` (each feed's last fetch and status) and `/rss reinitialiser`
-(forget what was posted; the next cycle re-seeds without posting) are
-command-only. The RSS widget sets the feeds and can test one (`POST …/rss/test`),
-but says nothing about how they are doing.
-
-**Add.**
-
-- **Widget**: each feed's row shows its last fetch and its last error, read from
-  the feed's state in MongoDB (`last_poll_at`, `last_error`, `failures`).
-- **Reset**: a « Réinitialiser » button calls the same reset as the command.
-  `POST /api/servers/{id}/rss/{feed id}/reset`, guild admin, audited.
-
-**Lines** +170. **Risk** low.
-
----
-
-## P54 — new: LLDAP, sync now, the linked accounts, and « Créer mon compte »
-
-**Today.** `/lldap synchroniser` (ADMINISTRATOR) and `/inscription <email>
-[username]` (a member creates their account) are command-only. The module page
-has its settings and nothing else: an admin can't see which members have an
-account, or what the last sync changed.
-
-**Add.**
-
-- **Admin card**: the members linked to an LLDAP account (Discord name, LLDAP
-  username, groups), read from the server's own instance (P37) on the bot loop
-  (`list_users`, `list_groups`). « Synchroniser maintenant » runs `run_sync` and
-  shows its report (`describe_report`).
-- **« Mon espace »**: a section for members holding a mapped role. It shows
-  their account (username, groups), or « Créer mon compte » (email, username),
-  the same code as `/inscription`. The temporary password is shown once on the
-  page, never stored or logged.
-
-**Rules**:
-
-- **Admin card**: the command's, ADMINISTRATOR or the owner read live
-  (`ctx.guild_access`), not the dashboard's MANAGE_GUILD.
-- **« Mon espace »**: the member tier, plus the mapped role read live.
-- **Secrets**: the LLDAP admin password never reaches the browser.
-
-**Lines** +260. **Risk** medium: a live call to the server's LLDAP, with its
-timeout.
-
----
-
-## P55 — new: Backups on the global page
-
-**Today.**
-
-- **Settings only**: the `backup` section of the global page holds the
-  schedule and the retention.
-- **Command-only**: a manual backup is `/sauvegarde`, registered on the
-  developers' guild only (`extensions/backup.py:51`).
-- **Nowhere**: nothing shows which backups exist. The health card shows
-  the backup task's state, and `/metrics` the last one's time.
-
-**Add**, in the global page's « Sauvegardes » section:
-
-- **List**: the backups on the volume (date, size, databases), newest first.
-- **Run now**: « Sauvegarder maintenant », the same run as `/sauvegarde`, on the
-  bot loop. It shows its progress until it ends, then the new line.
-
-Restoring stays a command-line step (`scripts/restore_backup.py`, RUNBOOK):
-a restore from a browser is too easy to click.
-
-**Rules**: developer tier (`require_developer`), as the global page. Nothing
-in a backup is readable from the page, and nothing can be downloaded.
-
-**Lines** +220. **Risk** low.
-
----
-
-## P56 — Spotify votes: their own button callbacks, split, tested
+### Spotify votes: their own button callbacks, split, tested
 
 **Finding.** `extensions/spotify/votes.py` is the largest extension module (897
 lines, 41 % covered). It holds the daily vote, the vote on `/musique proposer`,
@@ -505,34 +541,47 @@ Every other module uses `@component_callback` with a prefixed id
 **Lines** −150 / +260 (tests ~200). **Risk** medium: the daily vote is
 member-facing. Before/after screenshots of the vote message (Discord) in the PR.
 
+### The event trackers' parsing in `features/`, tested
+
+**Finding.** The six least-tested files (9–18 %, listed above) have one thing
+in common. Each parses an API payload or builds its embed inside an extension
+mixin, so testing them means building the extension. `architecture.md` asks
+for domain logic in `features/` ("Domain code returns plain data and lets the
+extension build Discord objects"):
+
+- **Zevent**: `ApiMixin` (`extensions/zevent/api.py`) fetches and parses the
+  stats API, the planning and the reference curve.
+- **Olympics**: `MedalsMixin._fetch_france_medals`, `_fetch_medal_standings`
+  and `_medal_key` (`olympics/medals.py:31-72`) parse the medal tables.
+- **Streamlabs and Speedons**: they build their API URLs and walk the pagination
+  in the extension (`streamlabs.py:97-221`, `speedons.py:79-89`).
+- **MDI**: the schedule and match lines (`mdi/embeds.py:59-238`) are pure text
+  built from `MatchSnapshot`.
+- **Twitch schedule**: `add_field_to_embed` and the segment grouping
+  (`twitch/schedule.py:61-160`).
+- **VLR.gg**: the roster and summary helpers (`vlrgg/commands.py:237-260`,
+  `:319`).
+
+**Fix.** Move each parser and text builder to its feature (`features/zevent/stats.py`,
+`features/olympics/medals.py`, `features/streamlabs/`, `features/mdi/lines.py`…).
+Test them against recorded payloads (`tests/data/<feature>/*.json`, trimmed),
+as `test_rss_parser.py` does. The mixins keep the fetching, the slots and the
+embeds. Afterwards, raise both coverage floors by what the PR measures (expected
+about +3 points), keeping them below the figures without MongoDB.
+
+**Lines** −150 / +520 (≈ 380 of it tests and fixtures). **Risk** low: the
+extensions call the same code through a module path.
+
 ---
 
-## P57 — Zevent's logo: a setting, not a file uploaded every 30 s
+## P49 — Code written twice, and where code lives
 
-**Finding.** During a Zevent, each guild's live message is edited with
-`files=[File("data/Zevent_logo.png")]` (`extensions/zevent/tasks.py:113`):
+Mechanical moves; each keeps its
+callers' tests.
 
-- **Not in the repository.** The PNG is read from the operator's volume, and
-  neither `README.md` nor `RUNBOOK.md` mentions it. Without it, every update
-  fails, and is logged once per guild every 30 s.
-- **Uploaded at every update.** `edit_message_if_changed()` can't compare a
-  file, so `files` counts as a change (`_OPAQUE_KEYS`,
-  `src/discord_ext/messages.py:239`). The message is therefore edited and the
-  logo uploaded at every update (30 s, `zeventUpdateInterval`) on every server,
-  even when no number changed.
-- **The only one.** No other extension passes a file to an edit.
+**Lines** −590 / +410. **Risk** medium (the global sections move, decided).
 
-**Fix.** A `zeventLogoUrl` field in the `zevent` global section, next to
-`zeventEventCoverUrl` (`_common.py:344`). The thumbnail becomes that URL, the
-edit drops `files`, and an unchanged message is no longer edited. Empty means
-no thumbnail, as for the cover.
-
-**Lines** −10 / +20. **Risk** low; `config.example.json` regenerated. The
-dashboard's global page gains one field (screenshot).
-
----
-
-## P58 — Helpers written twice, round two, and the last dead code
+### Helpers written twice, round two, and the last dead code
 
 | Twice | Where | Into |
 |---|---|---|
@@ -566,9 +615,42 @@ repository (code, tests, the SPA) finds:
 
 **Lines** −230 / +70. **Risk** low; each helper keeps its callers' tests.
 
+### Global sections' schemas next to their extension *(decided)*
+
+**Finding.** Module schemas live with their extension (`_common.py`). Global
+sections don't: `src/webui/schemas.py` (984 lines, the largest file in `src/`)
+holds the schema framework and 13 sections. Eight of them belong to one
+extension:
+
+- `vlrgg` → `vlrgg`
+- `zuniversNinja` → `zunivers`
+- `uptimeKuma` → `uptime`
+- `metrics` → `metrics`
+- `backup` → `backup`
+- `AI`, `OpenRouter`, `NanoGPT` → `compareai`
+
+**Fix.** Register each in its extension's `_common.py`, with `register_section`
+as modules do. `discord`, `mongodb`, `twitch`, `webui` and `errorReporting`
+stay, since the core reads them. `schemas.py` drops to about 620 lines.
+
+**What to watch.** A section then exists only once its extension is
+imported. The dashboard and `generate_config_example.py` import every
+extension, so nothing changes today. But a section must not vanish from the
+global page if an extension failed to load: the lot adds a check for that. The
+gain is where things live, not lines.
+
+**Lines** −360 / +340. **Risk** medium.
+
 ---
 
-## P59 — Test fakes, round two
+## P50 — Test fakes and the docs
+
+Tests and text only; nothing a member or an admin
+sees, apart from one dashboard description corrected.
+
+**Lines** −660 / +200. **Risk** none.
+
+### Test fakes, round two
 
 P39 put the Discord fakes in `tests/discord_fakes.py` and the dashboard's in
 `tests/webui_fakes.py`. The test files still define 116 local fakes (2000 lines).
@@ -591,42 +673,7 @@ doesn't define a class named like one of the shared fakes.
 
 **Lines** −620 / +120. **Risk** low (tests only).
 
----
-
-## P60 — The event trackers' parsing in `features/`, tested
-
-**Finding.** The six least-tested files (9–18 %, listed above) have one thing
-in common. Each parses an API payload or builds its embed inside an extension
-mixin, so testing them means building the extension. `architecture.md` asks
-for domain logic in `features/` ("Domain code returns plain data and lets the
-extension build Discord objects"):
-
-- **Zevent**: `ApiMixin` (`extensions/zevent/api.py`) fetches and parses the
-  stats API, the planning and the reference curve.
-- **Olympics**: `MedalsMixin._fetch_france_medals`, `_fetch_medal_standings`
-  and `_medal_key` (`olympics/medals.py:31-72`) parse the medal tables.
-- **Streamlabs and Speedons**: they build their API URLs and walk the pagination
-  in the extension (`streamlabs.py:97-221`, `speedons.py:79-89`).
-- **MDI**: the schedule and match lines (`mdi/embeds.py:59-238`) are pure text
-  built from `MatchSnapshot`.
-- **Twitch schedule**: `add_field_to_embed` and the segment grouping
-  (`twitch/schedule.py:61-160`).
-- **VLR.gg**: the roster and summary helpers (`vlrgg/commands.py:237-260`,
-  `:319`).
-
-**Fix.** Move each parser and text builder to its feature (`features/zevent/stats.py`,
-`features/olympics/medals.py`, `features/streamlabs/`, `features/mdi/lines.py`…).
-Test them against recorded payloads (`tests/data/<feature>/*.json`, trimmed),
-as `test_rss_parser.py` does. The mixins keep the fetching, the slots and the
-embeds. Afterwards, raise both coverage floors by what the PR measures (expected
-about +3 points), keeping them below the figures without MongoDB.
-
-**Lines** −150 / +520 (≈ 380 of it tests and fixtures). **Risk** low: the
-extensions call the same code through a module path.
-
----
-
-## P61 — README and command names in the docs, checked
+### README and command names in the docs, checked
 
 **Finding.** The README predates P27–P42 in places:
 
@@ -663,45 +710,16 @@ leading word.
 
 ---
 
-## P62 — Global sections' schemas next to their extension *(decided: yes)*
-
-**Finding.** Module schemas live with their extension (`_common.py`). Global
-sections don't: `src/webui/schemas.py` (984 lines, the largest file in `src/`)
-holds the schema framework and 13 sections. Eight of them belong to one
-extension:
-
-- `vlrgg` → `vlrgg`
-- `zuniversNinja` → `zunivers`
-- `uptimeKuma` → `uptime`
-- `metrics` → `metrics`
-- `backup` → `backup`
-- `AI`, `OpenRouter`, `NanoGPT` → `compareai`
-
-**Fix.** Register each in its extension's `_common.py`, with `register_section`
-as modules do. `discord`, `mongodb`, `twitch`, `webui` and `errorReporting`
-stay, since the core reads them. `schemas.py` drops to about 620 lines.
-
-**What to watch.** A section then exists only once its extension is
-imported. The dashboard and `generate_config_example.py` import every
-extension, so nothing changes today. But a section must not vanish from the
-global page if an extension failed to load: the lot adds a check for that. The
-gain is where things live, not lines.
-
-**Lines** −360 / +340. **Risk** medium.
-
----
-
 ## Decisions
 
 All made, on #280:
 
-1. **P43**: the draw file is no longer written.
-2. **P62**: yes, the global sections move next to their extension.
-3. **P44**: `/effacer avant|apres` keeps its message ids, the one exception.
-4. **P47**: creating a Secret Santa session is for administrators only, on the
+1. **The Santa draw file** (P43): no longer written.
+2. **The global sections** (P49): they move next to their extension.
+3. **`/effacer avant|apres`** (P43): it keeps its message ids, the one exception.
+4. **Creating a Secret Santa session** (P45): administrators only, on the
    dashboard and in Discord (`/secretsanta creer` included; member-visible).
-5. **P48**: sanctions from the dashboard, ban included, behind a warning
-   dialog.
+5. **Sanctions** (P46): from the dashboard, ban included, behind a warning dialog.
 
 ---
 
@@ -718,16 +736,16 @@ All made, on #280:
   (49, mostly in `xp.js`, `rolemenus.js`, `spotify.js`) are static markup or
   already-escaped values, not member text.
 - **HTTP**: every client goes through `src/core/http.py` (`fetch` /
-  `fetch_untrusted`). The Twitch emote cache is the exception, in P58.
+  `fetch_untrusted`). The Twitch emote cache is the exception, in P49.
 - **Blocking calls on the loop**: a scan of every `async def` for file and
-  network calls finds two, the emote cache (P58) and the draw file (P43).
+  network calls finds two, the emote cache (P49) and the draw file (P43).
 - **Persistent messages**: all 12 extensions that keep one go through
   `fetch_or_create_persistent_message` / `GuildMessages`.
 - **Docs**: every path and identifier the conventions name exists, except
-  `_build_api()` (P61). The runtime paths (`config/config.json`,
+  `_build_api()` (P50). The runtime paths (`config/config.json`,
   `data/twitchcreds.json`) are on the volume, as they should be.
 - **Zevent's global section** is still read when the extension loads, but
   `GLOBAL_SECTIONS` reloads it on a save (P34), so a change applies. That's fine.
 - **Type ignores**: 28 in all. The `arg-type` / `call-overload` ones on number
-  parsing go with P58. The rest are interactions.py annotations
+  parsing go with P49. The rest are interactions.py annotations
   (`allowed_mentions`, `cover_image`), not ours to fix.
