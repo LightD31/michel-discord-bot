@@ -1,6 +1,10 @@
 """Infraction browser endpoints for the WebUI moderation view, and the reports.
 
-Read-only listing plus a revoke action. ``GET …/reports`` (P15) lists the
+Listing, revoking, and since P46 the sanctions themselves: ``POST
+…/moderation/sanctions`` warns, times out, kicks, bans or lifts, through the
+extension's own ``sanction`` (its commands' helpers and rules, reached by
+``WebUIContext.extension_method``): the permission each command asks for and
+the role order, read live on the moderator's member. ``GET …/reports`` (P15) lists the
 messages members reported, for the moderators (``MODERATE_MEMBERS``): it
 names the reporters, which only moderators see on the mod-log cards too. The
 cards' buttons stay the place to act. Revoking flips a case to inactive in
@@ -8,15 +12,17 @@ MongoDB and posts a best-effort note to the guild's modlog channel via the bot
 loop (mirroring how ``routes/rolemenus.py`` calls back into Discord).
 """
 
-from typing import cast
+from typing import Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from features.moderation import Infraction, InfractionType, ModerationRepository
 from features.moderation.reports import MessageReport, ReportRepository
 from src.core import logging as logutil
 from src.core.permissions import ADMINISTRATOR, MODERATE_MEMBERS, has_any
+from src.core.text import parse_duration
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.mentions import NO_PINGS
 from src.webui import audit
@@ -24,6 +30,18 @@ from src.webui.auth import Session
 from src.webui.context import WebUIContext
 
 logger = logutil.init_logger("webui.routes.moderation")
+
+# As the commands: a reason Discord's audit log can hold, a timeout up to 28 days.
+MAX_REASON_LENGTH = 512
+
+
+class SanctionRequest(BaseModel):
+    action: Literal["warn", "timeout", "untimeout", "kick", "ban", "unban"]
+    user_id: str = Field(pattern=r"^[0-9]{1,20}$")
+    reason: str | None = Field(default=None, max_length=MAX_REASON_LENGTH)
+    # A timeout's length as /exclure reads it: "10m", "1h30m", "2d".
+    duration: str | None = Field(default=None, max_length=20)
+    delete_days: int = Field(default=0, ge=0, le=7)
 
 
 def _infraction_to_dict(inf: Infraction) -> dict:
@@ -180,5 +198,40 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         )
         await audit.record(server_id, session, "infraction.revoke", target=str(case_id))
         return JSONResponse({"status": "ok"})
+
+    @router.post("/api/servers/{server_id}/moderation/sanctions")
+    async def api_sanction(request: Request, server_id: str, body: SanctionRequest):
+        session = await ctx.require_guild_admin(request, server_id)
+        seconds = None
+        if body.action == "timeout":
+            seconds = parse_duration(body.duration or "")
+            if not seconds:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Je n'ai pas compris la durée « {body.duration or ''} ». "
+                    "Exemples : 10m, 1h30m, 2d.",
+                )
+        sanction = ctx.extension_method("moduleModeration", "sanction")
+        if sanction is None:
+            raise HTTPException(
+                status_code=503,
+                detail="La modération n'est pas chargée : recharge l'extension depuis la page "
+                "Extensions.",
+            )
+        done = await ctx.call_bot(
+            sanction,
+            server_id,
+            str(session.user_id),
+            body.action,
+            body.user_id,
+            reason=(body.reason or "").strip() or None,
+            seconds=seconds,
+            delete_days=body.delete_days,
+            what=f"{body.action} a member of {server_id}",
+        )
+        if done.problem:
+            raise HTTPException(status_code=done.status, detail=done.problem)
+        await audit.record(server_id, session, f"moderation.{body.action}", target=body.user_id)
+        return JSONResponse({"case": done.case})
 
     return router

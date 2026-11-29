@@ -1,8 +1,8 @@
 // The infraction browser.
-import { actionArgs, registerActions } from '../core/actions.js';
+import { EL, VALUE, actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { html, raw } from '../core/html.js';
-import { getDiscord2NameMap, memberOptionLabel, memberPickerHtml, memberStore, resolveServerMembers } from '../forms/pickers/members.js';
+import { getDiscord2NameMap, getPickerSelectedId, memberOptionLabel, memberPickerHtml, memberStore, resolveServerMembers } from '../forms/pickers/members.js';
 import { SPINNER, cardHtml } from '../ui/card.js';
 import { askConfirm } from '../ui/confirm.js';
 import { registerModuleCard } from '../ui/module-cards.js';
@@ -53,8 +53,11 @@ export async function loadInfractions(serverId) {
             const date = i.created_at ? new Date(i.created_at).toLocaleString('fr-FR') : '';
             const dur = i.duration_seconds ? ` · ${Math.round(i.duration_seconds / 60)} min` : '';
             const by = i.moderator_id === 'automod' ? '🛡️ Automod' : who(i.moderator_id);
+            const lift = i.active && (i.type === 'timeout' || i.type === 'ban')
+                ? String(html`<button class="btn btn-ghost btn-sm" data-click="liftSanction" data-click-args="${actionArgs(serverId, i.type === 'ban' ? 'unban' : 'untimeout', String(i.user_id), EL)}">${i.type === 'ban' ? '♻️ Débannir' : '🔊 Lever l\'exclusion'}</button>`)
+                : '';
             const revokeBtn = i.active
-                ? `<button class="u-c-danger btn btn-ghost btn-sm" data-click="revokeInfraction" data-click-args="${actionArgs(serverId, i.id)}">Révoquer</button>`
+                ? `${lift}<button class="u-c-danger btn btn-ghost btn-sm" data-click="revokeInfraction" data-click-args="${actionArgs(serverId, i.id)}">Révoquer</button>`
                 : `<span class="u-c-text-muted u-fs-12">Révoqué</span>`;
             return String(html`
                     <div class="inf-row u-bd-1-solid-border u-br-radius u-p-12 u-mb-8 u-d-flex u-fd-column u-gap-6" ${raw(i.active ? '' : 'data-revoked')}>
@@ -157,10 +160,129 @@ export async function revokeInfraction(serverId, caseId) {
 }
 
 registerActions({
+    applySanction,
+    banFromDashboard,
     filterInfractionsByUser,
+    liftSanction,
+    onSanctionAction,
     loadInfractions,
     loadReports,
     revokeInfraction,
+});
+
+// ── Sanctions from the dashboard (P46) ──────────────────────────────
+// The rules of Discord, read live by the API on whoever clicks: the
+// permission each command asks for, and the role order. « Bannir » sits
+// apart, in red, behind a warning that starts on « Annuler ».
+const SANCTIONS = { warn: '⚠️ Avertir', timeout: '🔇 Exclure (durée)', untimeout: '🔊 Lever l\'exclusion', kick: '👢 Expulser', unban: '♻️ Débannir' };
+const SANCTION_DONE = { warn: 'averti', timeout: 'exclu', untimeout: 'Exclusion levée', kick: 'expulsé', ban: 'banni', unban: 'débanni' };
+
+export function sanctionFormHtml(sid) {
+    return html`
+        <div class="sanction-form">
+            <div class="sanction-member">${raw(memberPickerHtml('', 'id="sanction-user"'))}</div>
+            <div class="sanction-row">
+                <select class="form-input u-w-200" id="sanction-action" aria-label="Sanction" data-change="onSanctionAction" data-change-args="${actionArgs(VALUE)}">
+                    ${Object.entries(SANCTIONS).map(([value, label]) => html`<option value="${value}">${label}</option>`)}
+                </select>
+                <input type="text" class="form-input u-w-150" id="sanction-duration" placeholder="Durée : 10m, 1h, 2d" maxlength="20" aria-label="Durée de l'exclusion" hidden>
+                <input type="text" class="form-input sanction-reason" id="sanction-reason" placeholder="Raison (le membre la reçoit en MP)" maxlength="512" aria-label="Raison">
+                <button class="btn btn-primary btn-sm" data-click="applySanction" data-click-args="${actionArgs(sid, EL)}">Appliquer</button>
+            </div>
+            <div class="sanction-ban">
+                <select class="form-input u-w-200" id="sanction-delete-days" aria-label="Messages à supprimer avec le bannissement">
+                    <option value="0">Garder ses messages</option>
+                    <option value="1">Supprimer 1 jour de messages</option>
+                    <option value="7">Supprimer 7 jours de messages</option>
+                </select>
+                <button class="btn btn-danger btn-sm" data-click="banFromDashboard" data-click-args="${actionArgs(sid, EL)}">🔨 Bannir…</button>
+            </div>
+        </div>`;
+}
+
+export function onSanctionAction(value) {
+    const duration = document.getElementById('sanction-duration');
+    if (duration) duration.hidden = value !== 'timeout';
+}
+
+function chosenMember() {
+    const picker = document.getElementById('sanction-user')?.closest('.member-picker');
+    const id = picker ? getPickerSelectedId(picker) : '';
+    const option = picker?.querySelector('.member-picker-select')?.selectedOptions?.[0];
+    const name = option && option.value === id ? option.textContent.trim() : id;
+    return { id, name };
+}
+
+async function sendSanction(sid, body, btn) {
+    if (btn) btn.disabled = true;
+    try {
+        const result = await api(`/api/servers/${encodeURIComponent(sid)}/moderation/sanctions`, {
+            method: 'POST',
+            body: JSON.stringify(body),
+        });
+        toast(`${SANCTION_DONE[body.action]} (cas #${result.case}).`.replace(/^./, c => c.toUpperCase()), 'success');
+        loadInfractions(sid);
+        return true;
+    } catch (e) {
+        return false;  // handled by api()
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+export async function applySanction(sid, btn) {
+    const member = chosenMember();
+    if (!member.id) {
+        toast('Choisis le membre à sanctionner.', 'warning');
+        return;
+    }
+    const action = document.getElementById('sanction-action')?.value || 'warn';
+    const body = {
+        action,
+        user_id: member.id,
+        reason: document.getElementById('sanction-reason')?.value.trim() || null,
+        duration: action === 'timeout' ? document.getElementById('sanction-duration')?.value.trim() || '' : null,
+    };
+    if (action === 'kick' && !(await askConfirm(`${member.name} est expulsé du serveur : il pourra revenir avec une invitation.`, { title: `Expulser ${member.name} ?`, confirm: `Expulser ${member.name}`, danger: true }))) return;
+    if (await sendSanction(sid, body, btn)) {
+        const reason = document.getElementById('sanction-reason');
+        if (reason) reason.value = '';
+    }
+}
+
+export async function banFromDashboard(sid, btn) {
+    const member = chosenMember();
+    if (!member.id) {
+        toast('Choisis le membre à bannir.', 'warning');
+        return;
+    }
+    const days = Number(document.getElementById('sanction-delete-days')?.value || 0);
+    const deleted = days ? ` Ses messages des ${days === 1 ? 'dernières 24 heures' : `${days} derniers jours`} sont supprimés.` : '';
+    const warning = `${member.name} est retiré du serveur et ne peut plus y revenir tant qu'il n'est pas débanni. Il est prévenu par MP si ses MP sont ouverts.${deleted} C'est la sanction la plus lourde : le cas est noté dans le journal de modération et dans celui du tableau de bord.`;
+    if (!(await askConfirm(warning, { title: `Bannir ${member.name} ?`, confirm: `Bannir ${member.name}`, danger: true }))) return;
+    await sendSanction(sid, {
+        action: 'ban',
+        user_id: member.id,
+        reason: document.getElementById('sanction-reason')?.value.trim() || null,
+        delete_days: days,
+    }, btn);
+}
+
+export async function liftSanction(sid, action, userId, btn) {
+    const what = action === 'unban' ? 'Débannir ce membre ?' : 'Lever son exclusion ?';
+    if (!(await askConfirm('La sanction est levée tout de suite, et un cas est ajouté à son historique.', { title: what, confirm: action === 'unban' ? '♻️ Débannir' : '🔊 Lever l\'exclusion' }))) return;
+    await sendSanction(sid, { action, user_id: userId }, btn);
+}
+
+registerModuleCard('moduleModeration', {
+    order: -1,  // above the history: what a moderator comes to do
+    html: sid => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'sanction-card',
+        title: '⚖️ Sanctionner un membre',
+        subtitle: "Comme /avertir, /exclure, /expulser, /bannir : il te faut la même permission que dans Discord, et un rôle au-dessus du membre.",
+        body: sanctionFormHtml(sid),
+    }),
 });
 
 // The module page: the infractions with their filters, then the reports (P43 registry).

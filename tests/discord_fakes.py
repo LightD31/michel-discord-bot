@@ -259,6 +259,7 @@ class FakeGuild:
         self.channels: dict[int, FakeChannel] = {}
         self.bans: list[tuple[Any, dict[str, Any]]] = []
         self.kicks: list[tuple[Any, dict[str, Any]]] = []
+        self.unbans: list[tuple[Any, dict[str, Any]]] = []
         self.me = self.add_member(FakeMember(99, "Michel", bot=True, roles=[FakeRole(position=50)]))
 
     def add_member(self, member: FakeMember) -> FakeMember:
@@ -301,6 +302,9 @@ class FakeGuild:
 
     async def kick(self, user: Any, **kwargs: Any) -> None:
         self.kicks.append((user, kwargs))
+
+    async def unban(self, user: Any, **kwargs: Any) -> None:
+        self.unbans.append((user, kwargs))
 
 
 class FakeBot:
