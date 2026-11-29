@@ -297,3 +297,32 @@ def test_a_feed_is_tested_from_its_row(page, dashboard):
     assert content.locator("strong").inner_text() == "Korben"
     assert content.locator("b").count() == 0  # the title's markup stays text
     assert content.locator("a").get_attribute("href") == "https://korben.info/1"
+
+
+def test_a_ban_asks_with_a_warning_that_starts_on_annuler(page, dashboard):
+    """P46: « Bannir » is apart and in red; its dialog names the member and doesn't ban on Entrée."""
+    page.route("**/api/servers/*/reports**", lambda route: route.fulfill(json={"reports": []}))
+    banned = []
+    page.route(
+        "**/api/servers/*/moderation/sanctions",
+        lambda route: (banned.append(route.request.post_data), route.fulfill(json={"case": 1})),
+    )
+    open_module(page, dashboard, "moduleModeration")
+    card = page.locator(".card", has_text="Sanctionner un membre")
+    card.locator(".member-picker-select").first.wait_for()
+    page.wait_for_function(
+        "() => document.querySelector('#sanction-card .member-picker-select').options.length > 1"
+    )
+    select = card.locator(".member-picker-select").first
+    select.select_option(index=1)
+    name = select.locator("option:checked").inner_text().strip()
+    card.get_by_role("button", name="🔨 Bannir…").click()
+    dialog = page.get_by_role("alertdialog")
+    dialog.wait_for()
+    assert (
+        f"Bannir {name}" in dialog.inner_text() and "ne peut plus y revenir" in dialog.inner_text()
+    )
+    assert page.evaluate("document.activeElement.textContent.trim()") == "Annuler"
+    page.keyboard.press("Enter")  # on « Annuler »: nothing is sent
+    dialog.wait_for(state="hidden")
+    assert banned == []

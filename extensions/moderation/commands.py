@@ -6,7 +6,9 @@ numbered :class:`Infraction` case, optionally DMs the target, and mirrors an
 embed to the configured modlog channel.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from interactions import (
@@ -38,6 +40,7 @@ from src.discord_ext.messages import (
     guild_id_of,
     guild_of,
     module_off,
+    permission_names,
     send_error,
     send_success,
 )
@@ -56,6 +59,17 @@ from .logging_ import build_case_embed
 MAX_REASON_LENGTH = 512
 
 
+async def _member(guild: Any, user_id: str) -> Any:
+    """*user_id*'s member in *guild*, from the cache or Discord; None when they aren't one."""
+    if guild is None or not str(user_id).isdigit():
+        return None
+    try:
+        return guild.get_member(int(user_id)) or await guild.fetch_member(int(user_id))
+    except Exception as e:
+        logger.info("Member %s of %s unreadable: %s", user_id, getattr(guild, "id", "?"), e)
+        return None
+
+
 class ActionRefused(Exception):
     """Discord refused a sanction (permissions, hierarchy, the member left): *cause* says why."""
 
@@ -64,8 +78,38 @@ class ActionRefused(Exception):
         self.cause = cause
 
 
+# What each sanction takes in Discord, read live on the dashboard's moderator (P46).
+SANCTION_PERMISSIONS: dict[str, Permissions] = {
+    "warn": Permissions.MODERATE_MEMBERS,
+    "timeout": Permissions.MODERATE_MEMBERS,
+    "untimeout": Permissions.MODERATE_MEMBERS,
+    "kick": Permissions.KICK_MEMBERS,
+    "ban": Permissions.BAN_MEMBERS,
+    "unban": Permissions.BAN_MEMBERS,
+}
+# What a refused action said in its command, by action.
+_REFUSED = {
+    "timeout": "Impossible d'exclure ce membre",
+    "untimeout": "Impossible de lever l'exclusion",
+    "kick": "Impossible d'expulser ce membre",
+    "ban": "Impossible de bannir ce membre",
+    "unban": "Impossible de débannir cet utilisateur",
+}
+
+
+@dataclass
+class Sanction:
+    """What :meth:`CommandsMixin.sanction` did: the case, or why not (with its HTTP status)."""
+
+    case: int | None = None
+    problem: str | None = None
+    status: int = 200
+
+
 class CommandsMixin:
     """Member-moderation commands and infraction-history sub-commands."""
+
+    bot: Any  # set by the extension (__init__.py)
 
     if TYPE_CHECKING:
         # __init__.py and logging_.py
@@ -116,6 +160,74 @@ class CommandsMixin:
         )
         await repo.add(infraction)
         return infraction
+
+    async def sanction(
+        self,
+        guild_id: str,
+        actor_id: str,
+        action: str,
+        target_id: str,
+        *,
+        reason: str | None = None,
+        seconds: int | None = None,
+        delete_days: int = 0,
+    ) -> Sanction:
+        """A sanction from the dashboard (P46), with the commands' own rules and helpers.
+
+        The moderator acts as their live member: the permission the command
+        asks for (:data:`SANCTION_PERMISSIONS`) and :func:`can_moderate` are
+        checked as in Discord, then the same helper records the case, DMs the
+        member and logs to the modlog. Reached through
+        ``WebUIContext.extension_method``.
+        """
+        settings = MODERATION.get(guild_id)
+        if not settings:
+            return Sanction(problem=module_off("modération"), status=409)
+        guild = self.bot.get_guild(int(guild_id))
+        actor = await _member(guild, actor_id)
+        if guild is None or actor is None:
+            return Sanction(problem="Tu n'es pas membre de ce serveur.", status=403)
+        needed = SANCTION_PERMISSIONS[action]
+        if not actor.has_permission(needed):
+            return Sanction(
+                problem=f"Il te faut la permission « {permission_names(needed)} », comme dans Discord.",
+                status=403,
+            )
+        # What the helpers read from a command: the guild and who acts.
+        acting = SimpleNamespace(guild=guild, guild_id=int(guild_id), author=actor)
+        try:
+            if action == "unban":
+                infraction = await self.unban_user(acting, settings, target_id, reason)
+                return Sanction(case=infraction.id)
+            target = await _member(guild, target_id)
+            if target is None:
+                return Sanction(problem="Ce membre n'est plus sur le serveur.", status=404)
+            guard = can_moderate(actor, target, getattr(guild, "me", None))
+            if guard:
+                return Sanction(problem=guard, status=403)
+            if action == "warn":
+                infraction, _ = await self.warn_member(acting, settings, target, reason)
+            elif action == "timeout":
+                infraction = await self.timeout_member(
+                    acting, settings, target, clamp_timeout(seconds or 0), reason
+                )
+            elif action == "untimeout":
+                infraction = await self.untimeout_member(acting, settings, target, reason)
+            elif action == "kick":
+                infraction = await self.kick_member(acting, settings, target, reason)
+            else:
+                infraction = await self.ban_member(acting, settings, target, reason, delete_days)
+        except ActionRefused as e:
+            return Sanction(problem=failure_reply(_REFUSED[action], e.cause, logger), status=409)
+        logger.info(
+            "Guild %s: %s of %s by %s from the dashboard (case #%s)",
+            guild_id,
+            action,
+            target_id,
+            actor_id,
+            infraction.id,
+        )
+        return Sanction(case=infraction.id)
 
     @staticmethod
     def _reason_suffix(reason: str | None) -> str:
@@ -307,18 +419,28 @@ class CommandsMixin:
             return
         await ctx.defer(ephemeral=True)
         try:
+            infraction = await self.untimeout_member(ctx, settings, member, reason)
+        except ActionRefused as e:
+            await send_error(ctx, failure_reply("Impossible de lever l'exclusion", e.cause, logger))
+            return
+        await send_success(ctx, f"Exclusion de {member.mention} levée (cas **#{infraction.id}**).")
+
+    async def untimeout_member(
+        self, ctx: Any, settings: dict, member: Any, reason: str | None
+    ) -> Infraction:
+        """Lift the member's timeout, record and log it; :class:`ActionRefused` if Discord refuses."""
+        try:
             await member.timeout(
                 communication_disabled_until=None,
                 reason=reason or f"Fin d'exclusion par {ctx.author.username}",
             )
         except Exception as e:
-            await send_error(ctx, failure_reply("Impossible de lever l'exclusion", e, logger))
-            return
+            raise ActionRefused(e) from e
         infraction = await self._record(ctx, mtype="untimeout", target_id=member.id, reason=reason)
         await self.log_case(
             settings, infraction, target_name=member.mention, moderator_name=ctx.author.mention
         )
-        await send_success(ctx, f"Exclusion de {member.mention} levée (cas **#{infraction.id}**).")
+        return infraction
 
     # --- /expulser -------------------------------------------------------------
 
@@ -352,6 +474,17 @@ class CommandsMixin:
             await send_error(ctx, guard)
             return
         await ctx.defer(ephemeral=True)
+        try:
+            infraction = await self.kick_member(ctx, settings, member, reason)
+        except ActionRefused as e:
+            await send_error(ctx, failure_reply("Impossible d'expulser ce membre", e.cause, logger))
+            return
+        await send_success(ctx, f"{member.mention} expulsé (cas **#{infraction.id}**).")
+
+    async def kick_member(
+        self, ctx: Any, settings: dict, member: Any, reason: str | None
+    ) -> Infraction:
+        """DM, kick, record and log; :class:`ActionRefused` (DM corrected) if Discord refuses."""
         await self.dm_target(
             settings,
             member,
@@ -367,13 +500,12 @@ class CommandsMixin:
                 member,
                 f"Finalement, tu n'as pas été expulsé de **{guild_of(ctx).name}**.",
             )
-            await send_error(ctx, failure_reply("Impossible d'expulser ce membre", e, logger))
-            return
+            raise ActionRefused(e) from e
         infraction = await self._record(ctx, mtype="kick", target_id=member.id, reason=reason)
         await self.log_case(
             settings, infraction, target_name=member.mention, moderator_name=ctx.author.mention
         )
-        await send_success(ctx, f"{member.mention} expulsé (cas **#{infraction.id}**).")
+        return infraction
 
     # --- /bannir --------------------------------------------------------------
 
@@ -418,6 +550,17 @@ class CommandsMixin:
             await send_error(ctx, guard)
             return
         await ctx.defer(ephemeral=True)
+        try:
+            infraction = await self.ban_member(ctx, settings, member, reason, delete_days)
+        except ActionRefused as e:
+            await send_error(ctx, failure_reply("Impossible de bannir ce membre", e.cause, logger))
+            return
+        await send_success(ctx, f"{member.mention} banni (cas **#{infraction.id}**).")
+
+    async def ban_member(
+        self, ctx: Any, settings: dict, member: Any, reason: str | None, delete_days: int = 0
+    ) -> Infraction:
+        """DM, ban, record and log; :class:`ActionRefused` (DM corrected) if Discord refuses."""
         await self.dm_target(
             settings,
             member,
@@ -437,13 +580,12 @@ class CommandsMixin:
             await self.dm_target(
                 settings, member, f"Finalement, tu n'as pas été banni de **{guild_of(ctx).name}**."
             )
-            await send_error(ctx, failure_reply("Impossible de bannir ce membre", e, logger))
-            return
+            raise ActionRefused(e) from e
         infraction = await self._record(ctx, mtype="ban", target_id=member.id, reason=reason)
         await self.log_case(
             settings, infraction, target_name=member.mention, moderator_name=ctx.author.mention
         )
-        await send_success(ctx, f"{member.mention} banni (cas **#{infraction.id}**).")
+        return infraction
 
     # --- /debannir ------------------------------------------------------------
 
@@ -478,19 +620,29 @@ class CommandsMixin:
             return
         await ctx.defer(ephemeral=True)
         try:
+            infraction = await self.unban_user(ctx, settings, user_id, reason)
+        except ActionRefused as e:
+            await send_error(
+                ctx, failure_reply("Impossible de débannir cet utilisateur", e.cause, logger)
+            )
+            return
+        await send_success(ctx, f"<@{user_id}> débanni (cas **#{infraction.id}**).")
+
+    async def unban_user(
+        self, ctx: Any, settings: dict, user_id: str, reason: str | None
+    ) -> Infraction:
+        """Unban, record and log; :class:`ActionRefused` if Discord refuses."""
+        try:
             await guild_of(ctx).unban(
                 int(user_id), reason=reason or f"Unban par {ctx.author.username}"
             )
         except Exception as e:
-            await send_error(
-                ctx, failure_reply("Impossible de débannir cet utilisateur", e, logger)
-            )
-            return
+            raise ActionRefused(e) from e
         infraction = await self._record(ctx, mtype="unban", target_id=user_id, reason=reason)
         await self.log_case(
             settings, infraction, target_name=f"<@{user_id}>", moderator_name=ctx.author.mention
         )
-        await send_success(ctx, f"<@{user_id}> débanni (cas **#{infraction.id}**).")
+        return infraction
 
     # --- /infraction liste|view|remove -------------------------------------
 

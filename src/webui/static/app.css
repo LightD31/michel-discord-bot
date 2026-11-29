@@ -3472,6 +3472,10 @@ body.has-save-bar .toast-container { bottom: 88px; }
 .santa-manage { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; }
 .santa-session-form { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; max-width: 520px; }
 .santa-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.sanction-form { display: flex; flex-direction: column; gap: 10px; }
+.sanction-row, .sanction-ban { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sanction-reason { flex: 1 1 220px; min-width: 0; }
+.sanction-ban { padding-top: 10px; border-top: 1px solid var(--border); justify-content: flex-end; }
 .backups-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .lldap-report { margin: 8px 0 0; padding: 12px; border-radius: 8px; background: var(--bg-tertiary); white-space: pre-wrap; font-size: 13px; }
 .me-lldap-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
