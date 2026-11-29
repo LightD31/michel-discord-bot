@@ -1,5 +1,11 @@
 """VLR.gg API client and helpers (pure, no Discord dependency)."""
 
+from features.vlrgg.bracket_image import (
+    BracketImage,
+    drawable,
+    fingerprint,
+    render_bracket,
+)
 from features.vlrgg.client import (
     CACHE_TTL,
     check_api_health,
@@ -29,6 +35,7 @@ from features.vlrgg.competition import (
     StandingRow,
     StandingTable,
     competition_view,
+    is_elimination,
     round_label,
 )
 from features.vlrgg.matching import (
@@ -71,6 +78,11 @@ from features.vlrgg.summary import (
 )
 
 __all__ = [
+    "BracketImage",
+    "drawable",
+    "fingerprint",
+    "is_elimination",
+    "render_bracket",
     "CACHE_TTL",
     "COMPETITION_VIEWS",
     "BracketMatch",
