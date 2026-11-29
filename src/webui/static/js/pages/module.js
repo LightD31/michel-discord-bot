@@ -1,30 +1,25 @@
 // A module's page.
-import { achievementsCardHtml } from '../features/achievements.js';
-import { giveawaysCardHtml } from '../features/giveaways.js';
 import { html, raw } from '../core/html.js';
-import { CHECKED, EL, VALUE, actionArgs, registerActions } from '../core/actions.js';
+import { CHECKED, EL, actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { isDeveloper, loadConfig, loadServers } from '../core/data.js';
 import { render } from '../core/render.js';
 import { routeHash } from '../core/router.js';
 import { state } from '../core/state.js';
-import { XP_STATS_RANGES } from '../features/xp.js';
-import { memberPickerHtml } from '../forms/pickers/members.js';
 import { commandSyncSuffix } from '../forms/save.js';
 import { renderSchemaForm } from '../forms/schema-form.js';
-import { cardHtml } from '../ui/card.js';
+import { SPINNER } from '../ui/card.js';
+import { moduleCardsHtml } from '../ui/module-cards.js';
 import { openModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { renderConfigPreview } from './global.js';
-import { renderShortLinksCards } from './links.js';
-import { publicPageButton } from './public.js';
 
 // ── Module Detail Page ────────────────────────────
 export function renderModulePage() {
     const sid = state.currentServerId;
     const mod = state.currentModule;
     const server = state.servers?.[sid];
-    if (!server) return '<div class="loading"><div class="spinner"></div></div>';
+    if (!server) return SPINNER;
 
     const modConfig = server.config?.[mod] || {};
     const schema = state.moduleSchemas[mod];
@@ -106,168 +101,7 @@ export function renderModulePage() {
             }
             </div>`)}
 
-            ${raw(mod === 'moduleReactionRoles' ? `
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">Menus de rôles</div>
-                        <div class="card-subtitle">Boutons que les membres cliquent pour s'auto-attribuer un rôle.</div>
-                    </div>
-                    <div class="card-actions">
-                        <button class="btn btn-primary btn-sm" data-click="openRoleMenuBuilder" data-click-args="${actionArgs(sid, null)}">
-                            ✨ Nouveau menu
-                        </button>
-                    </div>
-                </div>
-                <div id="rolemenu-list" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            <div class="u-mt-16 card" hidden id="rolemenu-builder-card" data-server-id="${sid}">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title" id="rolemenu-builder-title">Nouveau menu</div>
-                        <div class="card-subtitle">Le menu est posté immédiatement dans le salon choisi.</div>
-                    </div>
-                    <div class="card-actions">
-                        <button class="btn btn-ghost btn-sm" data-click="closeRoleMenuBuilder">Annuler</button>
-                        <button class="btn btn-success btn-sm" data-click="saveRoleMenu">💾 Enregistrer</button>
-                    </div>
-                </div>
-                <div id="rolemenu-builder-body"></div>
-            </div>
-            ` : '')}
-
-            ${raw(mod === 'moduleSecretSanta' ? `
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">🎅 Session en cours</div>
-                        <div class="card-subtitle">Le Père Noël Secret du serveur. Qui offre à qui reste secret : seuls des totaux sont affichés.</div>
-                    </div>
-                    <div class="card-actions">
-                        <button class="btn btn-ghost btn-sm" data-click="loadSecretSanta" data-click-args="${actionArgs(sid)}">↻ Actualiser</button>
-                    </div>
-                </div>
-                <div id="secretsanta-session" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            ` : '')}
-
-            ${mod === 'moduleAchievements' ? achievementsCardHtml(sid) : ''}
-
-            ${mod === 'moduleGiveaway' ? giveawaysCardHtml(sid) : ''}
-
-            ${mod === 'moduleGazette' ? cardHtml({
-                className: 'u-mt-16',
-                bodyId: 'gazette-preview',
-                title: '📰 Aperçu de cette semaine',
-                subtitle: 'Ce que dirait la Gazette si elle paraissait maintenant (les 7 derniers jours).',
-                tools: html`<button class="btn btn-ghost btn-sm" data-click="loadGazette" data-click-args="${actionArgs(sid)}">↻ Actualiser</button>
-                        <button class="btn btn-primary btn-sm" data-click="publishGazette" data-click-args="${actionArgs(sid, EL)}">📰 Publier maintenant</button>`,
-            }) : ''}
-
-            ${raw(mod === 'moduleModeration' ? `
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">Infractions</div>
-                        <div class="card-subtitle">Historique des sanctions enregistrées pour ce serveur.</div>
-                    </div>
-                </div>
-                <div class="inf-filters">
-                        <div class="inf-filter-member" aria-label="Filtrer par membre">${memberPickerHtml('', 'id="inf-filter-user"')}</div>
-                        <select id="inf-filter-type" class="u-w-150 form-input">
-                            <option value="">Tous les types</option>
-                            <option value="warn">Avertissement</option>
-                            <option value="timeout">Timeout</option>
-                            <option value="untimeout">Fin de timeout</option>
-                            <option value="kick">Expulsion</option>
-                            <option value="ban">Bannissement</option>
-                            <option value="unban">Débannissement</option>
-                            <option value="automod">Automod</option>
-                            <option value="note">Note</option>
-                        </select>
-                        <select id="inf-filter-active" class="u-w-120 form-input">
-                            <option value="">Tous</option>
-                            <option value="true">Actifs</option>
-                            <option value="false">Révoqués</option>
-                        </select>
-                        <button class="btn btn-primary btn-sm" data-click="loadInfractions" data-click-args="${actionArgs(sid)}">🔍 Filtrer</button>
-                </div>
-                <div id="infractions-list" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">🚩 Signalements</div>
-                        <div class="card-subtitle">Les messages signalés par les membres. On les traite avec les boutons de leur carte, dans le salon de modération.</div>
-                    </div>
-                    <div class="card-actions">
-                        <select id="report-filter" class="form-input" aria-label="Signalements à afficher" data-change="loadReports" data-change-args="${actionArgs(sid)}">
-                            <option value="open">À traiter</option>
-                            <option value="">Tous</option>
-                        </select>
-                    </div>
-                </div>
-                <div id="reports-list" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            ` : '')}
-            ${raw(mod === 'moduleShlink' ? renderShortLinksCards() : '')}
-            ${raw(mod === 'moduleSpotify' ? `
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">🔌 Compte Spotify</div>
-                        <div class="card-subtitle">Le compte qui gère la playlist de ce serveur, avec l'application Spotify des réglages ci-dessus.</div>
-                    </div>
-                </div>
-                <div id="spotify-auth" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">📊 Statistiques de la playlist</div>
-                        <div class="card-subtitle">Playlist et votes tels que le bot les a enregistrés.</div>
-                    </div>
-                    <div class="card-actions">
-                        ${publicPageButton(sid, 'spotify', modConfig)}
-                        <button class="btn btn-ghost btn-sm" data-click="loadSpotifyStats" data-click-args="${actionArgs(sid, true)}">↻ Actualiser</button>
-                    </div>
-                </div>
-                <div id="spotify-stats" class="viz-root" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            ` : '')}
-
-            ${raw(mod === 'moduleXp' ? `
-            <div class="u-mt-16 card">
-                <div class="card-header">
-                    <div>
-                        <div class="card-title">📊 Statistiques</div>
-                        <div class="card-subtitle">Activité XP du serveur, heures de Paris. L'XP vocal n'est journalisé que depuis l'ajout de ce tableau de bord.</div>
-                    </div>
-                    <div class="card-actions">
-                        ${publicPageButton(sid, 'xp', modConfig)}
-                        <select id="xp-stats-range" class="u-w-150 form-input" data-change="setXpStatsRange" data-change-args="${actionArgs(sid, VALUE)}">
-                            ${XP_STATS_RANGES.map(d => `<option value="${d}" ${state.xpStatsDays === d ? 'selected' : ''}>${d} jours</option>`).join('')}
-                        </select>
-                        <button class="btn btn-ghost btn-sm" data-click="loadXpStats" data-click-args="${actionArgs(sid)}">🔄 Actualiser</button>
-                    </div>
-                </div>
-                <div id="xp-stats" data-server-id="${sid}">
-                    <div class="loading"><div class="spinner"></div></div>
-                </div>
-            </div>
-            ` : '')}
+            ${raw(moduleCardsHtml(mod, sid, { modConfig }))}
             ${raw(schema && !schema.directValue ? renderExtraKeysCard(schema, modConfig) : '')}
         `);
 }

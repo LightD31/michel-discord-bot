@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from interactions import (
+    AutocompleteContext,
     Embed,
     Member,
     OptionType,
@@ -28,7 +29,9 @@ from features.moderation import (
     humanize_duration,
 )
 from src.core import clock
+from src.core.logging import log_failure
 from src.core.text import format_discord_timestamp, parse_duration
+from src.discord_ext.autocomplete import MAX_CHOICES, matching_choices
 from src.discord_ext.errors import failure_reply
 from src.discord_ext.look import card
 from src.discord_ext.messages import (
@@ -450,10 +453,11 @@ class CommandsMixin:
         scopes=guild_scopes(MODERATION.guild_ids()),
     )
     @slash_option(
-        "utilisateur-id",
-        "ID Discord de l'utilisateur à débannir",
+        "utilisateur",
+        "L'utilisateur banni (choisis-le dans la liste)",
         opt_type=OptionType.STRING,
         required=True,
+        autocomplete=True,
         argument_name="user_id",
     )
     @slash_option(
@@ -541,11 +545,12 @@ class CommandsMixin:
         sub_cmd_name="voir", sub_cmd_description="Afficher une sanction précise"
     )
     @slash_option(
-        "id",
-        "Numéro de cas",
+        "cas",
+        "Le cas (choisis-le dans la liste, ou tape son numéro)",
         opt_type=OptionType.INTEGER,
         required=True,
         min_value=1,
+        autocomplete=True,
         argument_name="case_id",
     )
     async def infraction_view(self, ctx: SlashContext, case_id: int) -> None:
@@ -562,11 +567,12 @@ class CommandsMixin:
         sub_cmd_name="retirer", sub_cmd_description="Révoquer une sanction de l'historique"
     )
     @slash_option(
-        "id",
-        "Numéro de cas",
+        "cas",
+        "Le cas (choisis-le dans la liste, ou tape son numéro)",
         opt_type=OptionType.INTEGER,
         required=True,
         min_value=1,
+        autocomplete=True,
         argument_name="case_id",
     )
     @slash_option(
@@ -596,3 +602,56 @@ class CommandsMixin:
         infraction.reason = reason or infraction.reason
         await self.log_case(settings, infraction, moderator_name=ctx.author.mention)
         await send_success(ctx, f"Cas **#{case_id}** révoqué.")
+
+    # --- Autocompletes (P43): no id is typed by hand ----------------------------
+
+    @unban.autocomplete("utilisateur")
+    async def banned_choices(self, ctx: AutocompleteContext) -> None:
+        """The server's bans by name; the value is the user's id."""
+        if not MODERATION.enabled(guild_id_of(ctx)):
+            await ctx.send(choices=[])
+            return
+        try:
+            bans = await guild_of(ctx).fetch_bans()
+        except Exception as e:
+            # The bot may lack BAN_MEMBERS: no suggestions, the id can still be pasted.
+            log_failure(logger, "Could not list the bans of %s: %s", guild_id_of(ctx), e)
+            await ctx.send(choices=[])
+            return
+        items = [
+            (f"{ban.user.username} ({ban.user.id})", str(ban.user.id))
+            for ban in bans
+            if getattr(ban, "user", None) is not None
+        ]
+        await ctx.send(choices=matching_choices(items, ctx.input_text))
+
+    @infraction_view.autocomplete("cas")
+    async def case_choices(self, ctx: AutocompleteContext) -> None:
+        """Every case, newest first, by number, type and member."""
+        await self._send_case_choices(ctx, active=None)
+
+    @infraction_remove.autocomplete("cas")
+    async def active_case_choices(self, ctx: AutocompleteContext) -> None:
+        """The cases still active, the only ones « retirer » takes."""
+        await self._send_case_choices(ctx, active=True)
+
+    async def _send_case_choices(self, ctx: AutocompleteContext, *, active: bool | None) -> None:
+        if not MODERATION.enabled(guild_id_of(ctx)):
+            await ctx.send(choices=[])
+            return
+        guild = guild_of(ctx)
+        cases = await self.repository(guild_id_of(ctx)).list(active=active, limit=200)
+        items = []
+        for case in cases:
+            member = guild.get_member(int(case.user_id)) if case.user_id.isdigit() else None
+            who = member.display_name if member is not None else case.user_id
+            label = TYPE_LABELS.get(case.type, case.type)
+            items.append(
+                (
+                    f"#{case.id} · {label} · {who} · {clock.to_local(case.created_at):%d/%m/%Y}",
+                    str(case.id),
+                )
+            )
+        # An integer option: Discord wants the numbers back as numbers.
+        choices = matching_choices(items, str(ctx.input_text or ""))[:MAX_CHOICES]
+        await ctx.send(choices=[{"name": c["name"], "value": int(c["value"])} for c in choices])

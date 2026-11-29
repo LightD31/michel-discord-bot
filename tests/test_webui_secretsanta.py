@@ -9,7 +9,6 @@ from discord_fakes import FakeBot, FakeGuild, FakeMember
 from fastapi import HTTPException
 from santa_fakes import MemorySanta
 
-import src.discord_ext.secretsanta as draw_module
 import src.webui.routes.secretsanta as santa_routes
 from features.secretsanta import SecretSantaSession
 from src.core.permissions import ADMINISTRATOR, MANAGE_GUILD
@@ -42,7 +41,6 @@ def santa(monkeypatch, tmp_path, store_config):
     store_config(
         {"servers": {GUILD: {"moduleSecretSanta": {"enabled": True}, "discord2name": {"5": "Zoé"}}}}
     )
-    monkeypatch.setattr(draw_module, "DATA_DIR", tmp_path)
     guild = FakeGuild(1, "Les Lutins")
     members = {uid: guild.add_member(FakeMember(uid, f"m{uid}")) for uid in (3, 4, 5, 7)}
     bot = FakeBot(guild)

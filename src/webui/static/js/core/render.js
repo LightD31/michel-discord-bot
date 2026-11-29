@@ -1,19 +1,13 @@
 // The layout: login page, sidebar, and the current page.
 import { html, raw } from '../core/html.js';
-import { loadAchievements } from '../features/achievements.js';
-import { loadGazette } from '../features/gazette.js';
-import { loadGiveaways } from '../features/giveaways.js';
-import { loadInfractions, loadReports } from '../features/moderation.js';
-import { loadRoleMenus } from '../features/rolemenus.js';
-import { loadSecretSanta } from '../features/secretsanta.js';
 import { destroySpotifyCharts, loadSpotifyStats } from '../features/spotify.js';
-import { loadSpotifyAuth } from '../features/spotify-auth.js';
 import { destroyXpCharts, loadPublicSeason, loadXpStats } from '../features/xp.js';
 import { populateChannelPickers } from '../forms/pickers/channels.js';
 import { populateMultiPickers, populateRolePickers } from '../forms/pickers/lists.js';
 import { populateMemberPickers } from '../forms/pickers/members.js';
 import { refreshAiModelSelects } from '../forms/widgets/models.js';
 import { populateUptimeMonitors } from '../forms/widgets/uptime.js';
+import { loadModuleCards } from '../ui/module-cards.js';
 import { loadAudit } from '../pages/audit.js';
 import { loadBotMessages } from '../pages/bot-messages.js';
 import { renderExtensionsPage } from '../pages/extensions.js';
@@ -115,39 +109,9 @@ export function render() {
     if (state.currentPage === 'global') {
         loadAudit(null);
     }
-    // Reaction-roles builder: load existing menus when on its module page.
-    if (state.currentPage === 'module' && state.currentModule === 'moduleReactionRoles' && state.currentServerId) {
-        loadRoleMenus(state.currentServerId);
-    }
-    // Secret Santa: the session and its draw button.
-    if (state.currentPage === 'module' && state.currentModule === 'moduleSecretSanta' && state.currentServerId) {
-        loadSecretSanta(state.currentServerId);
-    }
-    // Succès: each badge and how many won it (P25).
-    if (state.currentPage === 'module' && state.currentModule === 'moduleAchievements' && state.currentServerId) {
-        loadAchievements(state.currentServerId);
-    }
-    // Giveaways: the running ones, to draw or cancel (P42).
-    if (state.currentPage === 'module' && state.currentModule === 'moduleGiveaway' && state.currentServerId) {
-        loadGiveaways(state.currentServerId);
-    }
-    // The Gazette: this week's edition so far, and "Publier maintenant".
-    if (state.currentPage === 'module' && state.currentModule === 'moduleGazette' && state.currentServerId) {
-        loadGazette(state.currentServerId);
-    }
-    // Moderation: load infraction history when on its module page.
-    if (state.currentPage === 'module' && state.currentModule === 'moduleModeration' && state.currentServerId) {
-        loadInfractions(state.currentServerId);
-        loadReports(state.currentServerId);
-    }
-    // Spotify: draw the playlist / vote charts when on its module page.
-    if (state.currentPage === 'module' && state.currentModule === 'moduleSpotify' && state.currentServerId) {
-        loadSpotifyAuth(state.currentServerId);
-        loadSpotifyStats(state.currentServerId);
-    }
-    // XP: load activity stats and draw the charts when on its module page.
-    if (state.currentPage === 'module' && state.currentModule === 'moduleXp' && state.currentServerId) {
-        loadXpStats(state.currentServerId);
+    // A module's page: the cards its features registered (P43, js/ui/module-cards.js).
+    if (state.currentPage === 'module' && state.currentModule && state.currentServerId) {
+        loadModuleCards(state.currentModule, state.currentServerId);
     }
 }
 

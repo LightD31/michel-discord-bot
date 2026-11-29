@@ -21,7 +21,7 @@ from features.tricount import TricountRepository
 from src.core import clock, log_context
 from src.core import logging as logutil
 from src.core.logging import log_failure
-from src.discord_ext.autocomplete import Choice, guild_group_autocomplete
+from src.discord_ext.autocomplete import Choice, guild_group_autocomplete, matching_choices
 from src.discord_ext.look import card, ok, oops, sign
 from src.discord_ext.messages import guild_of
 from src.discord_ext.scopes import guild_scopes
@@ -225,11 +225,12 @@ class RecurringMixin:
         sub_cmd_description="Désactiver une dépense récurrente",
     )
     @slash_option(
-        name="recurrence-id",
+        name="recurrence",
         argument_name="recurrence_id",
-        description="ID de la récurrence à arrêter",
+        description="La dépense récurrente à arrêter (choisis-la dans la liste)",
         opt_type=OptionType.STRING,
         required=True,
+        autocomplete=True,
     )
     async def depense_recurrente_arreter(self, ctx: SlashContext, recurrence_id: str):
         repo = TricountRepository(guild_of(ctx).id)
@@ -259,6 +260,19 @@ class RecurringMixin:
             guild_of(ctx).id,
         )
         await ctx.send(ok("Récurrence arrêtée."), ephemeral=True)
+
+    @depense_recurrente_arreter.autocomplete("recurrence")
+    async def _arreter_recurrence_ac(self, ctx: AutocompleteContext):
+        """The member's own active recurring expenses (P43); the value is the id."""
+        docs = await TricountRepository(guild_of(ctx).id).list_active_recurring(ctx.author.id)
+        items = [
+            (
+                f"{doc['description']} — {doc['amount']:.2f}€ · {doc['group_name']}",
+                str(doc["_id"]),
+            )
+            for doc in docs
+        ]
+        await ctx.send(choices=matching_choices(items, ctx.input_text))
 
     @Task.create(IntervalTrigger(minutes=5))
     async def recurring_tick(self):

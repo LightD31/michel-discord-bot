@@ -74,7 +74,7 @@ class ZeventSection(SchemaBase):
     __label__ = "Zevent"
     __description__ = (
         "Édition suivie par le bot, commune à tous les serveurs où le module est activé. "
-        "Lue au chargement : recharger l'extension Zevent après une modification."
+        "Lue au chargement de l'extension, qui se recharge quand la section est enregistrée."
     )
     __icon__ = "🎉"
 
@@ -119,6 +119,13 @@ class ZeventSection(SchemaBase):
             "Site du projet communautaire de statistiques (planning, répartition "
             "LAN/à distance, donation goals), dont les données alimentent le "
             "suivi. Affiché comme lien dans l'événement Discord. Vide = aucun lien."
+        ),
+    )
+    zeventLogoUrl: str | None = ui(
+        "Logo du suivi",
+        "url",
+        description=(
+            "Image affichée en vignette du message de suivi (un PNG carré). Vide = pas de vignette."
         ),
     )
     zeventEventCoverUrl: str | None = ui(
@@ -342,6 +349,9 @@ STATS_SITE_URL = _cfg.get("zeventStatsSiteUrl") or ""
 
 # Uploaded once to the Discord event; unset simply means no cover image.
 EVENT_COVER_URL = _cfg.get("zeventEventCoverUrl") or ""
+# The tracker's thumbnail, by URL (P43): an attached file made every update an
+# edit, since a file can't be compared with what the message shows.
+LOGO_URL = _cfg.get("zeventLogoUrl") or ""
 
 
 def _parse_at_least(value: object, default: int, name: str, minimum: int) -> int:

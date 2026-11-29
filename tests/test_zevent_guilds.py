@@ -148,6 +148,8 @@ async def test_the_refresh_renders_once_and_publishes_in_each_guild(ext, monkeyp
         edited.append(message)
         assert kwargs["components"] == ["embeds"]  # the render, as a V2 card (P26)
         assert kwargs["flags"] & MessageFlags.IS_COMPONENTS_V2
+        # No file: one can't be compared, so every update would be an edit (P43).
+        assert "files" not in kwargs
 
     monkeypatch.setattr(tasks, "embeds_to_v2", lambda embeds: embeds)
     monkeypatch.setattr(tasks, "fetch", fake_fetch)

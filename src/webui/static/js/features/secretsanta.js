@@ -4,6 +4,8 @@ import { api } from '../core/api.js';
 import { html, raw } from '../core/html.js';
 import { getPickerSelectedId, memberPickerHtml, populateMemberPickers } from '../forms/pickers/members.js';
 import { askConfirm } from '../ui/confirm.js';
+import { cardHtml } from '../ui/card.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { toast } from '../ui/toast.js';
 
 // ── Secret Santa: the session and its draw (P2) ─────────────────────
@@ -181,4 +183,15 @@ registerActions({
     hideSecretSantaPairs,
     loadSecretSanta,
     revealSecretSanta,
+});
+
+registerModuleCard('moduleSecretSanta', {
+    html: sid => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'secretsanta-session',
+        title: '🎅 Session en cours',
+        subtitle: 'Le Père Noël Secret du serveur. Qui offre à qui reste secret : seuls des totaux sont affichés.',
+        tools: html`<button class="btn btn-ghost btn-sm" data-click="loadSecretSanta" data-click-args="${actionArgs(sid)}">↻ Actualiser</button>`,
+    }),
+    load: loadSecretSanta,
 });

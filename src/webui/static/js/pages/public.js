@@ -5,6 +5,7 @@ import { api } from '../core/api.js';
 import { render } from '../core/render.js';
 import { state } from '../core/state.js';
 import { XP_STATS_RANGES } from '../features/xp.js';
+import { SPINNER } from '../ui/card.js';
 import { askConfirm } from '../ui/confirm.js';
 import { showModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
@@ -83,7 +84,7 @@ export function renderPublicPage() {
                 <p>${error}</p></div></div>`);
     }
     if (!meta) {
-        return `<div class="public-page"><div class="loading"><div class="spinner"></div></div></div>`;
+        return `<div class="public-page">${SPINNER}</div>`;
     }
     const dash = PUBLIC_DASHBOARDS[kind];
     document.title = `${meta.name} — ${dash.title}`;
@@ -107,8 +108,8 @@ export function renderPublicPage() {
                         </select>
                     </div>
                 </div>
-                <div id="xp-stats" data-server-id="${meta.id}">
-                    <div class="loading"><div class="spinner"></div></div>
+                <div id="xp-stats">
+                    ${SPINNER}
                 </div>
             </div>` : `
             <div class="card">
@@ -118,8 +119,8 @@ export function renderPublicPage() {
                         <div class="card-subtitle">Playlist et votes tels que le bot les a enregistrés.</div>
                     </div>
                 </div>
-                <div id="spotify-stats" class="viz-root" data-server-id="${meta.id}">
-                    <div class="loading"><div class="spinner"></div></div>
+                <div id="spotify-stats" class="viz-root">
+                    ${SPINNER}
                 </div>
             </div>`;
     return String(html`

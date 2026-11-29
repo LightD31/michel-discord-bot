@@ -135,6 +135,15 @@ for entry in sorted(os.listdir("extensions")):
                     "extension": name,
                     "path": [str(p) for p in (obj.name, obj.group_name, obj.sub_cmd_name) if p],
                     "options": [str(o.name) for o in obj.options or []],
+                    "option_details": [
+                        {
+                            "name": str(o.name),
+                            "description": str(o.description),
+                            "type": int(o.type),
+                            "autocomplete": bool(getattr(o, "autocomplete", False)),
+                        }
+                        for o in obj.options or []
+                    ],
                     "localised": localised,
                 })
 from src.webui import schemas
@@ -253,3 +262,52 @@ def test_a_french_command_passes():
 
 def test_a_localised_command_may_keep_its_english_name():
     assert offenders([{"path": ["pick"], "options": ["choices"], "localised": True}]) == []
+
+
+# ── No id typed by hand (P7, P43) ─────────────────────────────────────
+
+# Discord's own pickers: a user, a channel, a role, a user or role.
+PICKER_TYPES = {6, 7, 8, 9}
+ASKS_FOR_AN_ID = re.compile(r"(?i)(\bid\b|identifiant|-id$)")
+# The options that may still take an id, and why.
+TYPED_ID_ALLOWED = {
+    # No autocomplete lists messages (decided on #280).
+    ("effacer", "avant"),
+    ("effacer", "apres"),
+    # A link pasted from vlr.gg; its bare id is accepted too.
+    ("vlr match", "lien"),
+}
+
+
+def typed_id_offenders(commands: list[dict]) -> list[str]:
+    found = []
+    for command in commands:
+        path = " ".join(command["path"])
+        for option in command.get("option_details", []):
+            asks = ASKS_FOR_AN_ID.search(option["name"]) or ASKS_FOR_AN_ID.search(
+                option["description"]
+            )
+            if not asks or option["type"] in PICKER_TYPES or option["autocomplete"]:
+                continue
+            if (path, option["name"]) not in TYPED_ID_ALLOWED:
+                found.append(f"/{path} {option['name']}: « {option['description']} »")
+    return sorted(found)
+
+
+def test_no_option_asks_for_an_id_to_type(commands):
+    """A member never types an id (discord-messages.md): a picker type, or an autocomplete."""
+    assert typed_id_offenders(commands) == [], (
+        "give the option an autocomplete (matching_choices) or a user/role/channel type"
+    )
+
+
+def test_an_option_asking_for_an_id_is_caught():
+    command = {
+        "path": ["menu-roles", "supprimer"],
+        "option_details": [
+            {"name": "menu", "description": "ID du menu", "type": 3, "autocomplete": False}
+        ],
+    }
+    assert typed_id_offenders([command]) != []
+    command["option_details"][0]["autocomplete"] = True
+    assert typed_id_offenders([command]) == []

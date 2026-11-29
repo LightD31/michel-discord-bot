@@ -1,6 +1,7 @@
 // The AI model list widget and its catalogue.
 import { EL, actionArgs, registerActions } from '../../core/actions.js';
 import { html, raw } from '../../core/html.js';
+import { SPINNER } from '../../ui/card.js';
 import { api } from '../../core/api.js';
 import { state } from '../../core/state.js';
 import { toast } from '../../ui/toast.js';
@@ -123,7 +124,7 @@ export async function openModelCatalog(btn) {
                     <div class="ai-catalog-apis" data-ai-apis></div>
                     <input type="search" class="form-input" data-ai-search placeholder="Rechercher par nom ou identifiant…">
                 </div>
-                <div class="ai-catalog-list" data-ai-list><div class="loading"><div class="spinner"></div></div></div>
+                <div class="ai-catalog-list" data-ai-list>${SPINNER}</div>
             </div>`;
     document.body.appendChild(overlay);
     overlay.addEventListener('click', e => {
@@ -162,7 +163,7 @@ export async function loadModelCatalog(picker, apiName) {
         b.classList.toggle('active', b.dataset.aiApi === apiName));
     const listEl = picker.overlay.querySelector('[data-ai-list]');
     if (!_aiCatalogCache[apiName]) {
-        listEl.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+        listEl.innerHTML = SPINNER;
         try {
             const res = await api(`/api/ai/catalog?api=${encodeURIComponent(apiName)}`);
             _aiCatalogCache[apiName] = res?.models || [];

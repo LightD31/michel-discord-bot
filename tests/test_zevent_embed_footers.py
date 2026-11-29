@@ -213,3 +213,16 @@ def test_a_generous_top_donations_count_stays_within_the_field_limit(monkeypatch
     value = embed.fields[0].value
     assert len(value) <= 1024
     assert len(value.splitlines()) < 25
+
+
+# ─── The logo (P43) ───────────────────────────────────────────────────
+
+
+def test_the_logo_is_the_configured_url(monkeypatch) -> None:
+    monkeypatch.setattr(module, "LOGO_URL", "https://cdn.test/zevent.png")
+    assert _Embeds().create_main_embed("1 000 €").thumbnail.url == "https://cdn.test/zevent.png"
+
+
+def test_no_logo_means_no_thumbnail(monkeypatch) -> None:
+    monkeypatch.setattr(module, "LOGO_URL", "")
+    assert _Embeds().create_main_embed("1 000 €").thumbnail is None
