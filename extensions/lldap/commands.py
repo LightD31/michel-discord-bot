@@ -2,7 +2,8 @@
 
 import asyncio
 from collections.abc import Iterable
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from interactions import (
     Embed,
@@ -50,6 +51,17 @@ from ._common import (
 )
 
 logger = logutil.init_logger(__name__)
+
+
+@dataclass
+class Registration:
+    """What a registration did: the new account's credentials, or why there is none."""
+
+    problem: str | None = None
+    user_id: str | None = None
+    password: str | None = None
+    login: str | None = None
+    service: str | None = None
 
 
 class CommandsMixin:
@@ -101,43 +113,65 @@ class CommandsMixin:
         guild_id = await self._check_guild(ctx)
         if guild_id is None:
             return
+        await ctx.defer(ephemeral=True)
+        done = await self.register_member(guild_id, member_of(ctx), email, username)
+        if done.problem:
+            await send_error(ctx, done.problem)
+            return
+        embed = card(
+            "moduleLldap",
+            "success",
+            title=f"Compte {done.service} créé",
+            description=(
+                "Voici tes identifiants. Change ce mot de passe temporaire dès ta première "
+                "connexion."
+            ),
+        )
+        embed.add_field(name="Nom d'utilisateur", value=f"`{done.user_id}`", inline=True)
+        embed.add_field(name="Mot de passe temporaire", value=f"`{done.password}`", inline=True)
+        # Not shortened: members should see which site they are typing their password into.
+        embed.add_field(name="Connexion", value=done.login, inline=False)
+        await ctx.send(embeds=[embed], ephemeral=True)
+
+    async def register_member(
+        self, guild_id: str, member: Any, email: str, username: str | None
+    ) -> Registration:
+        """Create *member*'s LLDAP account from their mapped roles, or say why not.
+
+        Shared by ``/inscription`` and « Mon espace » (P45), which reaches it
+        through ``WebUIContext.extension_method``: the client and the lock
+        that keeps two registrations apart live here.
+        """
         settings = guild_settings(guild_id)
         if not settings.configured:
-            await send_error(ctx, NOT_CONFIGURED)
-            return
+            return Registration(problem=NOT_CONFIGURED)
         mapping, _invalid = guild_role_groups(guild_id)
         if not mapping:
-            await send_error(ctx, NO_MAPPING)
-            return
-        member = member_of(ctx)
+            return Registration(problem=NO_MAPPING)
         groups = sorted({group for role, group in mapping.items() if member.has_role(role)})
         if not groups:
             roles = ", ".join(f"<@&{role}>" for role in mapping)
-            await send_error(ctx, f"Il faut l'un de ces rôles pour créer un compte : {roles}.")
-            return
+            return Registration(
+                problem=f"Il faut l'un de ces rôles pour créer un compte : {roles}."
+            )
         address = normalize_email(email)
         if address is None:
-            await send_error(ctx, BAD_EMAIL)
-            return
+            return Registration(problem=BAD_EMAIL)
         if username:
             user_id = normalize_username(username)
             if user_id is None:
-                await send_error(ctx, BAD_USERNAME)
-                return
+                return Registration(problem=BAD_USERNAME)
         else:
             user_id = username_from_discord(member.username)
             if user_id is None:
-                await send_error(ctx, BAD_DISCORD_USERNAME)
-                return
+                return Registration(problem=BAD_DISCORD_USERNAME)
 
-        await ctx.defer(ephemeral=True)
         discord_id = str(member.id)
         password = generate_temp_password()
         async with self._register_lock:
             try:
                 if await self.lldap.find_user_ids(settings, settings.discord_attribute, discord_id):
-                    await send_error(ctx, ALREADY_LINKED)
-                    return
+                    return Registration(problem=ALREADY_LINKED)
                 # Never into LLDAP's built-in admin groups, whatever the mapping says.
                 protected = protected_group_ids(await self.lldap.list_groups(settings))
                 if protected & set(groups):
@@ -149,11 +183,9 @@ class CommandsMixin:
                     )
                     groups = [group for group in groups if group not in protected]
                 if not groups:
-                    await send_error(ctx, PROTECTED_ONLY)
-                    return
+                    return Registration(problem=PROTECTED_ONLY)
                 if await self.lldap.find_user_ids(settings, "email", address):
-                    await send_error(ctx, EMAIL_TAKEN)
-                    return
+                    return Registration(problem=EMAIL_TAKEN)
                 await self.lldap.create_user(
                     settings,
                     user_id=user_id,
@@ -163,10 +195,10 @@ class CommandsMixin:
                 )
             except LldapError as e:
                 if e.conflict:
-                    await send_error(ctx, USERNAME_TAKEN)
-                else:
-                    await send_error(ctx, failure_reply("Impossible de créer le compte", e, logger))
-                return
+                    return Registration(problem=USERNAME_TAKEN)
+                return Registration(
+                    problem=failure_reply("Impossible de créer le compte", e, logger)
+                )
             try:
                 await self.lldap.set_password(settings, user_id, password)
                 for group_id in groups:
@@ -184,8 +216,9 @@ class CommandsMixin:
                         user_id,
                         rollback_error,
                     )
-                await send_error(ctx, failure_reply("Impossible de finaliser le compte", e, logger))
-                return
+                return Registration(
+                    problem=failure_reply("Impossible de finaliser le compte", e, logger)
+                )
 
         logger.info(
             "Guild %s: created LLDAP user %s for %s (%s), groups %s",
@@ -195,21 +228,32 @@ class CommandsMixin:
             discord_id,
             groups,
         )
-        service = service_name(guild_id)
-        embed = card(
-            "moduleLldap",
-            "success",
-            title=f"Compte {service} créé",
-            description=(
-                "Voici tes identifiants. Change ce mot de passe temporaire dès ta première "
-                "connexion."
-            ),
+        return Registration(
+            user_id=user_id,
+            password=password,
+            login=login_url(guild_id, settings),
+            service=service_name(guild_id),
         )
-        embed.add_field(name="Nom d'utilisateur", value=f"`{user_id}`", inline=True)
-        embed.add_field(name="Mot de passe temporaire", value=f"`{password}`", inline=True)
-        # Not shortened: members should see which site they are typing their password into.
-        embed.add_field(name="Connexion", value=login_url(guild_id, settings), inline=False)
-        await ctx.send(embeds=[embed], ephemeral=True)
+
+    async def linked_accounts(self, guild_id: str) -> list[dict[str, Any]]:
+        """The LLDAP accounts linked to a Discord id, with their groups' names (P45).
+
+        For the module page; raises ``LldapError`` when the server can't be read.
+        """
+        settings = guild_settings(guild_id)
+        if not settings.configured:
+            return []
+        users = await self.lldap.list_users(settings)
+        names = await self.lldap.list_groups(settings)
+        return [
+            {
+                "user_id": user.user_id,
+                "discord_id": user.discord_id,
+                "groups": sorted(names.get(group, str(group)) for group in user.groups),
+            }
+            for user in users
+            if user.discord_id
+        ]
 
     @slash_command(
         name="lldap",

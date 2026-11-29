@@ -356,3 +356,20 @@ async def test_register_in_a_disabled_guild(guilds):
     await _register(_Harness(_Bot(), _FakeLldap()), ctx, "a@example.com")
 
     assert ctx.sent[0]["content"] == f"❌ {_common.NOT_ENABLED}"
+
+
+# ── Linked accounts (the module page, P45) ───────────────────────────
+
+
+async def test_linked_accounts_name_their_groups_and_skip_unlinked_users(guilds):
+    guilds({GUILD_A: _module()})
+    harness = _Harness(_Bot(), _FakeLldap(_users()))
+    assert await harness.linked_accounts(GUILD_A) == [
+        {"user_id": "alice", "discord_id": "1", "groups": []},
+        {"user_id": "bob", "discord_id": "2", "groups": ["jellyfin_users"]},
+    ]
+
+
+async def test_linked_accounts_of_an_unconfigured_guild_are_none(guilds):
+    guilds({GUILD_A: {"enabled": True}})
+    assert await _Harness(_Bot(), _FakeLldap(_users())).linked_accounts(GUILD_A) == []

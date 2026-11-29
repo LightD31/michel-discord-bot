@@ -5,6 +5,7 @@ import { loadConfig, loadServers } from '../core/data.js';
 import { render } from '../core/render.js';
 import { html } from '../core/html.js';
 import { state } from '../core/state.js';
+import { renderBackupsPanel } from '../features/backups.js';
 import { renderTwitchAuthPanel } from '../features/twitch-auth.js';
 import { _memberCache, getDiscord2NameMap } from '../forms/pickers/members.js';
 import { collectFormValues, renderSchemaForm } from '../forms/schema-form.js';
@@ -78,6 +79,7 @@ export function renderGlobalConfig() {
                         </div>
                         ${schema ? renderSchemaPreview(schema, sectionData) : renderConfigPreview(sectionData)}
                         ${section === 'twitch' ? renderTwitchAuthPanel() : ''}
+                        ${section === 'backup' ? renderBackupsPanel() : ''}
                     </div>
                 `;
         }).join('')}

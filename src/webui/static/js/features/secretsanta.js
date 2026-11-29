@@ -2,6 +2,7 @@
 import { EL, actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { html, raw } from '../core/html.js';
+import { channelPickerHtml, channelPickerValue, populateChannelPickers } from '../forms/pickers/channels.js';
 import { getPickerSelectedId, memberPickerHtml, populateMemberPickers } from '../forms/pickers/members.js';
 import { askConfirm } from '../ui/confirm.js';
 import { cardHtml } from '../ui/card.js';
@@ -21,7 +22,7 @@ export function santaProgress(label, done, total) {
 
 export function secretSantaHtml(serverId, s) {
     if (!s) {
-        return `<div class="empty-state"><h3>Aucune session</h3><p>Crées-en une sur Discord avec <code>/secretsanta creer</code>, en présentiel ou par colis (option <code>colis</code>).</p></div>`;
+        return `<div class="empty-state"><h3>Aucune session</h3><p>Un administrateur la crée ici, ou sur Discord avec <code>/secretsanta creer</code> : en présentiel ou par colis.</p></div>`;
     }
     const withList = s.participants.filter(p => p.has_wishlist).length;
     const facts = [
@@ -89,6 +90,98 @@ export function hideSecretSantaPairs() {
     box.hidden = true;
 }
 
+// The session itself (P45): created by an administrator, changed or cancelled by
+// its creator or an administrator, as in Discord (the API checks it again).
+function isoToTyped(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+export function santaSessionFormHtml(serverId, mode, s = null) {
+    const create = mode === 'create';
+    return html`
+            <div class="santa-session-form" id="santa-${mode}-form" ${raw(create && !s ? '' : 'hidden')}>
+                ${create && s ? html`<p class="u-c-warning u-fs-0_85rem">Une nouvelle session remplace celle-ci : son tirage ne pourra plus être révélé.</p>` : ''}
+                ${create ? html`<label class="santa-field"><span>Salon de l'annonce</span>${raw(channelPickerHtml('data-santa-field="channel"', '', { type: 'text' }))}</label>` : ''}
+                <label class="santa-field"><span>Budget (facultatif)</span><input type="text" class="form-input" data-santa-field="budget" maxlength="100" placeholder="ex. 20 €" value="${s && !create ? s.budget || '' : ''}"></label>
+                <label class="santa-field"><span>Date de l'échange (facultatif)</span><input type="text" class="form-input" data-santa-field="exchange" maxlength="40" placeholder="ex. 24/12 ou 24 décembre" value="${s && !create ? isoToTyped(s.exchange_date) : ''}"></label>
+                <label class="santa-check"><input type="checkbox" data-santa-field="shipping" ${raw(s && !create && s.shipping ? 'checked' : '')}> Cadeaux envoyés par colis : suivi « envoyé / reçu » et rappel</label>
+                <div class="u-d-flex u-gap-8">
+                    <button class="btn btn-primary btn-sm" data-click="${create ? 'createSecretSanta' : 'changeSecretSanta'}" data-click-args="${actionArgs(serverId, EL)}">${create ? '🎅 Créer la session' : '💾 Enregistrer'}</button>
+                    ${create && !s ? '' : html`<button class="btn btn-ghost btn-sm" data-click="toggleSantaForm" data-click-args="${actionArgs(mode)}">Annuler</button>`}
+                </div>
+            </div>`;
+}
+
+export function santaManageHtml(serverId, data) {
+    const s = data?.session || null;
+    if (!s) {
+        if (data?.can_create) return String(santaSessionFormHtml(serverId, 'create'));
+        return String(html`<p class="u-c-text-muted u-fs-0_85rem">Seul un administrateur du serveur crée une session.</p>`);
+    }
+    const buttons = [];
+    if (data.can_manage && !s.is_drawn) buttons.push(html`<button class="btn btn-ghost btn-sm" data-click="toggleSantaForm" data-click-args="${actionArgs('change')}">✏️ Modifier</button>`);
+    if (data.can_manage) buttons.push(html`<button class="btn btn-ghost btn-sm u-c-danger" data-click="cancelSecretSanta" data-click-args="${actionArgs(serverId, EL)}">Annuler la session</button>`);
+    if (data.can_create) buttons.push(html`<button class="btn btn-ghost btn-sm" data-click="toggleSantaForm" data-click-args="${actionArgs('create')}">🎅 Nouvelle session</button>`);
+    if (!buttons.length) return '';
+    return String(html`
+            <div class="santa-manage">${buttons}</div>
+            ${data.can_manage && !s.is_drawn ? santaSessionFormHtml(serverId, 'change', s) : ''}
+            ${data.can_create ? santaSessionFormHtml(serverId, 'create', s) : ''}`);
+}
+
+export function toggleSantaForm(mode) {
+    const form = document.getElementById(`santa-${mode}-form`);
+    if (form) form.hidden = !form.hidden;
+}
+
+function santaFormValues(form) {
+    const field = name => form.querySelector(`[data-santa-field="${name}"]`);
+    return {
+        channel_id: channelPickerValue(field('channel')),
+        budget: field('budget')?.value ?? null,
+        exchange: field('exchange')?.value ?? null,
+        shipping: !!field('shipping')?.checked,
+    };
+}
+
+async function santaSession(serverId, method, body, done, btn) {
+    if (btn) btn.disabled = true;
+    try {
+        await api(`/api/servers/${encodeURIComponent(serverId)}/secretsanta/session`, {
+            method,
+            ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        toast(done, 'success');
+        loadSecretSanta(serverId);
+    } catch (e) {
+        if (btn) btn.disabled = false;  // handled by api()
+    }
+}
+
+export async function createSecretSanta(serverId, btn) {
+    const form = document.getElementById('santa-create-form');
+    if (!form) return;
+    const values = santaFormValues(form);
+    if (!values.channel_id) {
+        toast("Choisis le salon de l'annonce.", 'warning');
+        return;
+    }
+    await santaSession(serverId, 'POST', values, "Session créée : l'annonce est postée.", btn);
+}
+
+export async function changeSecretSanta(serverId, btn) {
+    const form = document.getElementById('santa-change-form');
+    if (!form) return;
+    const { budget, exchange, shipping } = santaFormValues(form);
+    await santaSession(serverId, 'PUT', { budget, exchange, shipping }, 'Session mise à jour.', btn);
+}
+
+export async function cancelSecretSanta(serverId, btn) {
+    if (!(await askConfirm("La session, les inscriptions et les listes d'envies sont supprimées, et l'annonce le dit. On ne peut pas revenir en arrière.", { title: 'Annuler la session ?', confirm: 'Annuler la session', danger: true }))) return;
+    await santaSession(serverId, 'DELETE', null, 'Session annulée.', btn);
+}
+
 // The pairs who mustn't draw each other (P42): only for whom may change them,
 // as /secretsanta paires-exclues (the API checks it again), until the draw.
 export function santaExclusionsHtml(serverId, data) {
@@ -117,8 +210,9 @@ export async function loadSecretSanta(serverId) {
     if (!container) return;
     try {
         const data = await api(`/api/servers/${encodeURIComponent(serverId)}/secretsanta`);
-        container.innerHTML = secretSantaHtml(serverId, data?.session || null) + santaExclusionsHtml(serverId, data);
+        container.innerHTML = secretSantaHtml(serverId, data?.session || null) + santaManageHtml(serverId, data) + santaExclusionsHtml(serverId, data);
         populateMemberPickers(container);
+        populateChannelPickers(container);
     } catch (e) {
         container.innerHTML = String(html`<div class="empty-state"><h3>Erreur</h3><p>${String(e.message || e)}</p></div>`);
     }
@@ -178,6 +272,10 @@ export async function drawSecretSanta(serverId, btn) {
 
 registerActions({
     allowSecretSantaPair,
+    cancelSecretSanta,
+    changeSecretSanta,
+    createSecretSanta,
+    toggleSantaForm,
     drawSecretSanta,
     excludeSecretSantaPair,
     hideSecretSantaPairs,

@@ -26,7 +26,8 @@ class SecretSantaConfig(SchemaBase):
     __help__ = ModuleHelp(
         "Le Père Noël secret : inscriptions avec liste d'envies, tirage, messages anonymes.",
         ("/secretsanta creer", "/secretsanta tirage", "/secretsanta participants"),
-        "Après le tirage, chacun reçoit en MP le nom de la personne à gâter, et peut lui écrire anonymement.",
+        "Un administrateur crée la session ; après le tirage, chacun reçoit en MP le nom de la "
+        "personne à gâter, et peut lui écrire anonymement.",
     )
 
     enabled: bool = enabled_field()

@@ -323,7 +323,47 @@ async def refresh_announcement(bot: Any, session: SecretSantaSession) -> None:
         log_failure(logger, "Failed to update the Secret Santa announcement: %s", e)
 
 
+async def post_session(
+    repo: SecretSantaRepository, session: SecretSantaSession, channel: Any
+) -> SecretSantaSession:
+    """Post the new session's announcement in *channel* and store the session (P45).
+
+    Shared by ``/secretsanta creer`` and the module page's « Créer la session »;
+    the caller has checked that its user is an administrator.
+    """
+    message = await channel.send(
+        embed=announcement_embed(session, []), components=join_buttons(session.context_id)
+    )
+    session.channel_id = int(channel.id)
+    session.message_id = int(message.id)
+    await repo.create_session(session)
+    logger.info("Secret Santa session created by %s in %s", session.created_by, session.context_id)
+    return session
+
+
+async def close_announcement(bot: Any, session: SecretSantaSession) -> None:
+    """Mark the announcement of a cancelled session: no more buttons (P45)."""
+    guild_id = context_guild_id(session.context_id)
+    if guild_id is None or not session.message_id:
+        return
+    try:
+        channel = await fetch_guild_channel(bot, guild_id, session.channel_id)
+        if channel is None:
+            return
+        message = await channel.fetch_message(session.message_id)
+        embed = card(
+            "moduleSecretSanta",
+            title="🎅 Session annulée",
+            description="Cette session de Père Noël Secret a été annulée.",
+        )
+        await edit_message_if_changed(message, embed=embed, components=[], logger=logger)
+    except Exception as e:
+        log_failure(logger, "Failed to update cancelled session message: %s", e)
+
+
 __all__ = [
+    "close_announcement",
+    "post_session",
     "participant_mentions",
     "refresh_announcement",
     "DrawOutcome",
