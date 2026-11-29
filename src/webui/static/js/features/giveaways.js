@@ -5,6 +5,7 @@ import { api } from '../core/api.js';
 import { html } from '../core/html.js';
 import { SPINNER, cardHtml, loadCard } from '../ui/card.js';
 import { askConfirm } from '../ui/confirm.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { toast } from '../ui/toast.js';
 
 const BODY = 'giveaways-running';
@@ -89,3 +90,5 @@ registerActions({
     drawGiveaway,
     loadGiveaways,
 });
+
+registerModuleCard('moduleGiveaway', { html: giveawaysCardHtml, load: loadGiveaways });

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from interactions import (
     ActionRow,
+    AutocompleteContext,
     BaseChannel,
     Button,
     ButtonStyle,
@@ -33,6 +34,7 @@ from interactions import (
 
 from features.reactionroles import ReactionRolesRepository, RoleMenu, RoleMenuEntry
 from src.core import clock
+from src.discord_ext.autocomplete import matching_choices
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.errors import failure_reply
 from src.discord_ext.look import card, ok, oops
@@ -360,9 +362,10 @@ class CommandsMixin:
     )
     @slash_option(
         "menu",
-        "ID du menu (visible via /menu-roles liste)",
+        "Le menu (choisis-le dans la liste)",
         opt_type=OptionType.STRING,
         required=True,
+        autocomplete=True,
         argument_name="menu_id",
     )
     @slash_default_member_permission(Permissions.MANAGE_ROLES)
@@ -395,9 +398,10 @@ class CommandsMixin:
     )
     @slash_option(
         "menu",
-        "ID du menu (visible via /menu-roles liste)",
+        "Le menu (choisis-le dans la liste)",
         opt_type=OptionType.STRING,
         required=True,
+        autocomplete=True,
         argument_name="menu_id",
     )
     @slash_option(
@@ -452,3 +456,20 @@ class CommandsMixin:
                 logger.warning("Could not edit role menu message %s: %s", menu.message_id, e)
 
         await send_success(ctx, "Menu modifié.")
+
+    @rolemenu_delete.autocomplete("menu")
+    @rolemenu_edit.autocomplete("menu")
+    async def menu_choices(self, ctx: AutocompleteContext) -> None:
+        """The server's role menus, by title and channel (P43); the value is the menu's id."""
+        if not REACTION_ROLES.enabled(guild_id_of(ctx)):
+            await ctx.send(choices=[])
+            return
+        guild = guild_of(ctx)
+        items = []
+        for menu in await self.repository(guild_id_of(ctx)).list():
+            if menu.id is None:
+                continue
+            channel = guild.get_channel(int(menu.channel_id))
+            where = f" · #{channel.name}" if channel is not None else ""
+            items.append((f"{menu.title}{where}", menu.id))
+        await ctx.send(choices=matching_choices(items, ctx.input_text))

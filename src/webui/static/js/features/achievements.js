@@ -1,6 +1,7 @@
 // The Succès module page's card: each badge, in play or not, and how many won it (P25).
 import { html } from '../core/html.js';
 import { cardHtml, loadCard } from '../ui/card.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 
 export function achievementsCardHtml() {
     return cardHtml({
@@ -22,3 +23,5 @@ export async function loadAchievements(sid) {
             <span class="badge-stat-count">${b.holders} membre${b.holders > 1 ? 's' : ''}</span>
         </li>`)}</ul>`);
 }
+
+registerModuleCard('moduleAchievements', { html: achievementsCardHtml, load: loadAchievements });

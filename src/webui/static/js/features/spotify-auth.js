@@ -2,6 +2,8 @@
 import { html } from '../core/html.js';
 import { actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
+import { cardHtml } from '../ui/card.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 
 function spotifyBadgeAndBody(s) {
     if (s.error) {
@@ -64,4 +66,14 @@ export function startSpotifyAuth(serverId) {
 
 registerActions({
     startSpotifyAuth,
+});
+
+registerModuleCard('moduleSpotify', {
+    html: () => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'spotify-auth',
+        title: '🔌 Compte Spotify',
+        subtitle: "Le compte qui gère la playlist de ce serveur, avec l'application Spotify des réglages ci-dessus.",
+    }),
+    load: loadSpotifyAuth,
 });

@@ -7,8 +7,9 @@ export const SPINNER = '<div class="loading"><div class="spinner"></div></div>';
 export const UNAVAILABLE = 'Indisponible pour le moment : réessaie dans un instant.';
 
 // The frame: a header (title, subtitle, tools on the right) and a body to fill,
-// with a spinner until loadCard() does. *tools* and *body* are markup.
-export function cardHtml({ id = '', bodyId, title, subtitle = '', tools = '', body = SPINNER, className = '' }) {
+// with a spinner until loadCard() does. *tools* and *body* are markup; *bodyClass*
+// styles the body (the charts' `viz-root`).
+export function cardHtml({ id = '', bodyId, bodyClass = '', title, subtitle = '', tools = '', body = SPINNER, className = '' }) {
     return html`
         <div class="${className ? `${className} ` : ''}card"${raw(id ? String(html` id="${id}"`) : '')}>
             <div class="card-header">
@@ -18,7 +19,7 @@ export function cardHtml({ id = '', bodyId, title, subtitle = '', tools = '', bo
                 </div>
                 ${tools && html`<div class="card-actions">${raw(String(tools))}</div>`}
             </div>
-            <div id="${bodyId}">${raw(String(body))}</div>
+            <div id="${bodyId}"${raw(bodyClass ? String(html` class="${bodyClass}"`) : '')}>${raw(String(body))}</div>
         </div>`;
 }
 

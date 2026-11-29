@@ -4,7 +4,9 @@ import { actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { render } from '../core/render.js';
 import { state } from '../core/state.js';
+import { SPINNER } from '../ui/card.js';
 import { askConfirm } from '../ui/confirm.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { toast } from '../ui/toast.js';
 
 // ── Short Links (Shlink) ──────────────────────────
@@ -101,7 +103,7 @@ export function renderShortLinksCards() {
                 </div>
             `;
     }
-    if (!s.status) return '<div class="u-mt-16 card"><div class="loading"><div class="spinner"></div></div></div>';
+    if (!s.status) return `<div class="u-mt-16 card">${SPINNER}</div>`;
     const pag = s.pagination || {};
     const currentPage = pag.currentPage || s.page || 1;
     const pagesCount = pag.pagesCount || 1;
@@ -155,7 +157,7 @@ export function renderShortLinksCards() {
                     </div>
                 </div>
                 ${raw(s.loading
-                ? '<div class="loading"><div class="spinner"></div></div>'
+                ? SPINNER
                 : s.items.length === 0
                     ? `<div class="empty-state"><h3>Aucun lien</h3><p>Crée-en un avec le formulaire ci-dessus.</p></div>`
                     : s.items.map(renderShortLinkRow).join(''))}
@@ -271,3 +273,6 @@ registerActions({
     startEditShortLink,
     'search-on-enter': (event) => { if (event.key === 'Enter') searchShortLinks(); },
 });
+
+// Loaded by the router with the page (loadShortLinks), drawn from the state.
+registerModuleCard('moduleShlink', { html: () => renderShortLinksCards() });

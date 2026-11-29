@@ -21,7 +21,8 @@ from features.secretsanta import SecretSantaSession
 @pytest.fixture
 def setup(monkeypatch, tmp_path, store_config):
     store_config({"servers": {"1": {"moduleSecretSanta": {"enabled": True}}}})
-    monkeypatch.setattr(draw_module, "DATA_DIR", tmp_path)
+    # A draw leaves nothing on disk: the results live in MongoDB alone (P43).
+    monkeypatch.chdir(tmp_path)
 
     async def edit(message, **kwargs):
         await message.edit(**kwargs)
@@ -55,7 +56,7 @@ async def test_the_creator_draws_and_everyone_gets_their_dm(setup):
     assert all(g != r for g, r in repo.results)
     for member in members:
         assert len(member.dms) == 1  # one DM each (an embed, no text)
-    assert list(tmp_path.glob("draw_guild_1_*.txt"))
+    assert not list(tmp_path.rglob("*")), "the draw wrote a file"
     assert ctx.replies[-1]["embed"].title == "🎅 Tirage effectué"
 
 

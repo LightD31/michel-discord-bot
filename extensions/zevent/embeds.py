@@ -21,6 +21,7 @@ from ._common import (
     GOALS_OFFLINE_FACTOR,
     GOALS_PROGRESS_WEIGHT,
     GOALS_VELOCITY_WEIGHT,
+    LOGO_URL,
     PLANNING_COUNT,
     SHOW_OFFLINE_STREAMERS,
     STATS_API_URL,
@@ -171,7 +172,8 @@ class EmbedsMixin(ZeventBase):
             )
 
         embed.timestamp = utils.timestamp_converter(clock.now())
-        embed.set_thumbnail("attachment://Zevent_logo.png")
+        if LOGO_URL:
+            embed.set_thumbnail(LOGO_URL)
         sign(
             embed,
             "moduleZevent",

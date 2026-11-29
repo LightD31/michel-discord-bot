@@ -5,7 +5,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-from interactions import Embed, File, IntervalTrigger, MessageFlags, Task, utils
+from interactions import Embed, IntervalTrigger, MessageFlags, Task, utils
 
 from features.zevent.history import compare_milestone, format_euros, record_message
 from features.zevent.repository import ZeventStateRepository
@@ -110,7 +110,6 @@ class TasksMixin(ZeventBase):
                     guild.message,
                     components=embeds_to_v2(embeds),
                     flags=MessageFlags.IS_COMPONENTS_V2,
-                    files=[File("data/Zevent_logo.png")],
                     logger=logger,
                 )
             except Exception as e:  # noqa: BLE001 — a guild's message must not stop the others

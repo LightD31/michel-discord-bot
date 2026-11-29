@@ -5,7 +5,8 @@
 import { EL, VALUE, actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { setDirty } from '../core/dirty.js';
-import { html } from '../core/html.js';
+import { html, raw } from '../core/html.js';
+import { SPINNER } from '../ui/card.js';
 import { navigate, routeHash } from '../core/router.js';
 import { state } from '../core/state.js';
 import { askConfirm } from '../ui/confirm.js';
@@ -132,7 +133,7 @@ const _agendas = {};  // sid -> the agenda last read, so a re-render keeps it
 function agendaCardHtml(data) {
     const cached = _agendas[state.currentServerId];
     return html`<div class="card me-card me-agenda" id="me-agenda"><div class="card-title">🗓️ Les ${data.agenda?.days ?? 14} prochains jours</div>
-        <div id="me-agenda-body">${cached ? agendaGridHtml(cached) : html`<div class="loading"><div class="spinner"></div></div>`}</div></div>`;
+        <div id="me-agenda-body">${cached ? agendaGridHtml(cached) : raw(SPINNER)}</div></div>`;
 }
 
 export async function loadMeAgenda(sid) {

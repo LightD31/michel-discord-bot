@@ -8,7 +8,7 @@ Slash commands (admin-only):
 - ``/rss tester url:<url>`` — preview the latest entries from a URL without
   registering it.
 - ``/rss liste`` — list configured feeds and their last-seen state.
-- ``/rss reinitialiser feed_id:<id>`` — clear the dedupe state so the next poll
+- ``/rss reinitialiser flux:`` (autocompleted) — clear the dedupe state so the next poll
   re-initializes from scratch (useful if a feed swapped its guid scheme).
 
 Per-guild config: ``moduleRss``. The polling task respects per-feed channel
@@ -25,6 +25,7 @@ from typing import cast
 
 from interactions import (
     ActionRow,
+    AutocompleteContext,
     BaseChannel,
     Button,
     ButtonStyle,
@@ -64,6 +65,7 @@ from src.core.text import (
     format_template,
 )
 from src.core.urls import redact_url
+from src.discord_ext.autocomplete import matching_choices
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.look import card, sign
 from src.discord_ext.mentions import mentions_written_in
@@ -466,9 +468,10 @@ class RssExtension(Extension):
     )
     @slash_option(
         "flux",
-        "Identifiant interne du flux (visible via /rss liste)",
+        "Le flux (choisis-le dans la liste)",
         opt_type=OptionType.STRING,
         required=True,
+        autocomplete=True,
         argument_name="feed_id",
     )
     @slash_default_member_permission(Permissions.MANAGE_GUILD)
@@ -478,6 +481,15 @@ class RssExtension(Extension):
             await send_error(ctx, "Aucun état trouvé pour ce flux.")
             return
         await send_success(ctx, "État réinitialisé. Le prochain cycle re-seed le flux.")
+
+    @rss_reset.autocomplete("flux")
+    async def feed_choices(self, ctx: AutocompleteContext) -> None:
+        """The server's feeds by name (P43); the value is the feed's internal id."""
+        items = [
+            (str(feed_cfg.get("label") or feed_id), feed_id)
+            for feed_id, feed_cfg in _iter_feeds(RSS.get(guild_id_of(ctx)))
+        ]
+        await ctx.send(choices=matching_choices(items, ctx.input_text))
 
 
 def setup(bot: Client) -> None:

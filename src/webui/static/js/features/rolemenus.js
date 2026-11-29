@@ -7,6 +7,8 @@ import { confirmDiscard, setDirty } from '../core/dirty.js';
 import { state } from '../core/state.js';
 import { fetchServerChannels } from '../forms/pickers/channels.js';
 import { askConfirm } from '../ui/confirm.js';
+import { SPINNER, cardHtml } from '../ui/card.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { toast } from '../ui/toast.js';
 
 // ── Reaction Roles builder ────────────────────────
@@ -99,7 +101,7 @@ export async function openRoleMenuBuilder(serverId, menuId) {
     _rolemenuEditing = menuId || null;
     titleEl.textContent = menuId ? 'Modifier le menu' : 'Nouveau menu';
 
-    body.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    body.innerHTML = SPINNER;
     card.hidden = false;
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -317,4 +319,29 @@ registerActions({
     deleteRoleMenu,
     openRoleMenuBuilder,
     saveRoleMenu,
+});
+
+// The module page: the menus, and the builder hidden until « Nouveau menu » (P43 registry).
+registerModuleCard('moduleReactionRoles', {
+    html: sid => html`${raw(cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'rolemenu-list',
+        title: 'Menus de rôles',
+        subtitle: "Boutons que les membres cliquent pour s'auto-attribuer un rôle.",
+        tools: html`<button class="btn btn-primary btn-sm" data-click="openRoleMenuBuilder" data-click-args="${actionArgs(sid, null)}">✨ Nouveau menu</button>`,
+    }))}
+            <div class="u-mt-16 card" hidden id="rolemenu-builder-card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title" id="rolemenu-builder-title">Nouveau menu</div>
+                        <div class="card-subtitle">Le menu est posté immédiatement dans le salon choisi.</div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-ghost btn-sm" data-click="closeRoleMenuBuilder">Annuler</button>
+                        <button class="btn btn-success btn-sm" data-click="saveRoleMenu">💾 Enregistrer</button>
+                    </div>
+                </div>
+                <div id="rolemenu-builder-body"></div>
+            </div>`,
+    load: loadRoleMenus,
 });

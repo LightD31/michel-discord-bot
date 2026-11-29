@@ -2,8 +2,10 @@
 import { actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { html, raw } from '../core/html.js';
-import { getDiscord2NameMap, memberOptionLabel, memberStore, resolveServerMembers } from '../forms/pickers/members.js';
+import { getDiscord2NameMap, memberOptionLabel, memberPickerHtml, memberStore, resolveServerMembers } from '../forms/pickers/members.js';
+import { SPINNER, cardHtml } from '../ui/card.js';
 import { askConfirm } from '../ui/confirm.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { toast } from '../ui/toast.js';
 
 // ── Moderation: infraction browser ──────────────────────────────────
@@ -16,7 +18,7 @@ export const INFRACTION_TYPE_LABELS = {
 export async function loadInfractions(serverId) {
     const container = document.getElementById('infractions-list');
     if (!container) return;
-    container.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    container.innerHTML = SPINNER;
     const userId = (document.getElementById('inf-filter-user')?.value || '').trim();
     const type = document.getElementById('inf-filter-type')?.value || '';
     const active = document.getElementById('inf-filter-active')?.value || '';
@@ -83,7 +85,7 @@ export const REPORT_STATUS_LABELS = {
 export async function loadReports(serverId) {
     const container = document.getElementById('reports-list');
     if (!container) return;
-    container.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    container.innerHTML = SPINNER;
     const status = document.getElementById('report-filter')?.value ?? 'open';
     let data;
     try {
@@ -159,4 +161,54 @@ registerActions({
     loadInfractions,
     loadReports,
     revokeInfraction,
+});
+
+// The module page: the infractions with their filters, then the reports (P43 registry).
+function infractionFiltersHtml(sid) {
+    return html`
+            <div class="inf-filters">
+                <div class="inf-filter-member" aria-label="Filtrer par membre">${raw(memberPickerHtml('', 'id="inf-filter-user"'))}</div>
+                <select id="inf-filter-type" class="u-w-150 form-input">
+                    <option value="">Tous les types</option>
+                    <option value="warn">Avertissement</option>
+                    <option value="timeout">Timeout</option>
+                    <option value="untimeout">Fin de timeout</option>
+                    <option value="kick">Expulsion</option>
+                    <option value="ban">Bannissement</option>
+                    <option value="unban">Débannissement</option>
+                    <option value="automod">Automod</option>
+                    <option value="note">Note</option>
+                </select>
+                <select id="inf-filter-active" class="u-w-120 form-input">
+                    <option value="">Tous</option>
+                    <option value="true">Actifs</option>
+                    <option value="false">Révoqués</option>
+                </select>
+                <button class="btn btn-primary btn-sm" data-click="loadInfractions" data-click-args="${actionArgs(sid)}">🔍 Filtrer</button>
+            </div>
+            <div id="infractions-list">${raw(SPINNER)}</div>`;
+}
+
+registerModuleCard('moduleModeration', {
+    html: sid => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'infractions-card',
+        title: 'Infractions',
+        subtitle: 'Historique des sanctions enregistrées pour ce serveur.',
+        body: infractionFiltersHtml(sid),
+    }),
+    load: loadInfractions,
+});
+registerModuleCard('moduleModeration', {
+    html: sid => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'reports-list',
+        title: '🚩 Signalements',
+        subtitle: 'Les messages signalés par les membres. On les traite avec les boutons de leur carte, dans le salon de modération.',
+        tools: html`<select id="report-filter" class="form-input" aria-label="Signalements à afficher" data-change="loadReports" data-change-args="${actionArgs(sid)}">
+                    <option value="open">À traiter</option>
+                    <option value="">Tous</option>
+                </select>`,
+    }),
+    load: loadReports,
 });

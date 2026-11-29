@@ -1,9 +1,11 @@
 // XP: activity statistics and charts.
-import { registerActions } from '../core/actions.js';
+import { VALUE, actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { html, raw } from '../core/html.js';
-import { publicApi } from '../pages/public.js';
+import { publicApi, publicPageButton } from '../pages/public.js';
+import { SPINNER, cardHtml } from '../ui/card.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { applyChartTheme, cssVar, ensureChartJs, withAlpha } from '../ui/charts.js';
 
 export const XP_STATS_RANGES = [7, 30, 90, 365];
@@ -47,7 +49,7 @@ export async function loadXpStats(serverId) {
     const seq = ++_xpStatsSeq;
     const stale = () => seq !== _xpStatsSeq || !container.isConnected;
     destroyXpCharts();
-    container.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    container.innerHTML = SPINNER;
     let data;
     try {
         const sid = encodeURIComponent(serverId);
@@ -312,4 +314,19 @@ export function drawXpCharts(data) {
 registerActions({
     loadXpStats,
     setXpStatsRange,
+});
+
+registerModuleCard('moduleXp', {
+    html: (sid, { modConfig }) => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'xp-stats',
+        title: '📊 Statistiques',
+        subtitle: "Activité XP du serveur, heures de Paris. L'XP vocal n'est journalisé que depuis l'ajout de ce tableau de bord.",
+        tools: html`${raw(publicPageButton(sid, 'xp', modConfig))}
+                <select id="xp-stats-range" class="u-w-150 form-input" data-change="setXpStatsRange" data-change-args="${actionArgs(sid, VALUE)}">
+                    ${XP_STATS_RANGES.map(d => html`<option value="${d}" ${raw(state.xpStatsDays === d ? 'selected' : '')}>${d} jours</option>`)}
+                </select>
+                <button class="btn btn-ghost btn-sm" data-click="loadXpStats" data-click-args="${actionArgs(sid)}">🔄 Actualiser</button>`,
+    }),
+    load: loadXpStats,
 });

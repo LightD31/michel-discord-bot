@@ -13,7 +13,6 @@ and the bot finds their Santa from the draw.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from interactions import ActionRow, Button, ButtonStyle, Client, Embed, spread_to_rows
@@ -25,7 +24,6 @@ from features.secretsanta import (
     generate_valid_assignments,
 )
 from features.secretsanta.dates import format_exchange_date
-from src.core import clock
 from src.core import logging as logutil
 from src.core.config import load_discord2name
 from src.core.logging import log_failure
@@ -36,7 +34,6 @@ from src.discord_ext.messages import edit_message_if_changed, fetch_user_safe
 
 logger = logutil.init_logger(__name__)
 
-DATA_DIR = Path("data/secret_santa")
 WISHLIST_LIMIT = 1000
 
 JOIN = "secretsanta_join"
@@ -249,7 +246,6 @@ async def run_draw(
             failed.append(giver_id)
 
     await repo.save_draw_results(context_id, assignments)
-    await save_human_readable_draw(bot, assignments, session, context_name)
     await _announce(bot, session, guild_id, announce_channel)
     logger.info("Secret Santa drawn in %s (%s subgroup(s))", context_id, subgroups)
     return DrawOutcome(count=len(session.participants), subgroups=subgroups, failed_dms=failed)
@@ -295,45 +291,6 @@ async def _announce(
         log_failure(logger, "Failed to announce the Secret Santa draw: %s", e)
 
 
-async def save_human_readable_draw(
-    bot: Client,
-    assignments: list[tuple[int, int]],
-    session: SecretSantaSession,
-    context_name: str,
-) -> None:
-    """A text copy of the draw for the Operator, under ``data/secret_santa``."""
-    stamp = clock.local_now()
-    lines = [
-        "=" * 50,
-        "🎅 PÈRE NOËL SECRET - RÉSULTATS DU TIRAGE 🎅",
-        "=" * 50,
-        "",
-        f"📅 Date du tirage : {stamp.strftime('%d/%m/%Y à %H:%M')}",
-        f"📍 Contexte : {context_name}",
-        f"👥 Nombre de participants : {len(assignments)}",
-    ]
-    if session.budget:
-        lines.append(f"💰 Budget suggéré : {session.budget}")
-    if session.exchange_day:
-        lines.append(f"📆 Échange : {format_exchange_date(session.exchange_day)}")
-    lines.extend(["", "-" * 50, "ATTRIBUTIONS :", "-" * 50, ""])
-    for giver_id, receiver_id in assignments:
-        names = []
-        for uid in (giver_id, receiver_id):
-            _, user = await fetch_user_safe(bot, uid)
-            names.append(f"{user.display_name} (@{user.username})" if user else f"#{uid}")
-        lines.append(f"  🎁 {names[0]}  →  {names[1]}")
-    lines.extend(["", "=" * 50, "Fichier généré automatiquement par Michel Bot", "=" * 50])
-    try:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        path = DATA_DIR / (
-            f"draw_{session.context_id.replace(':', '_')}_{stamp.strftime('%Y%m%d_%H%M%S')}.txt"
-        )
-        path.write_text("\n".join(lines), encoding="utf-8")
-    except OSError as e:
-        log_failure(logger, "Could not write the Secret Santa draw file: %s", e)
-
-
 async def participant_mentions(bot: Any, session: SecretSantaSession) -> list[str]:
     mentions = []
     for user_id in session.participants:
@@ -369,7 +326,6 @@ async def refresh_announcement(bot: Any, session: SecretSantaSession) -> None:
 __all__ = [
     "participant_mentions",
     "refresh_announcement",
-    "DATA_DIR",
     "DrawOutcome",
     "announcement_embed",
     "context_guild_id",

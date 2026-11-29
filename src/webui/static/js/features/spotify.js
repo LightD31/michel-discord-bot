@@ -1,10 +1,12 @@
 // Spotify: playlist and vote statistics.
 import { html, raw } from '../core/html.js';
-import { registerActions } from '../core/actions.js';
+import { actionArgs, registerActions } from '../core/actions.js';
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { getDiscord2NameMap, resolveServerMembers } from '../forms/pickers/members.js';
-import { publicApi } from '../pages/public.js';
+import { publicApi, publicPageButton } from '../pages/public.js';
+import { cardHtml } from '../ui/card.js';
+import { registerModuleCard } from '../ui/module-cards.js';
 import { applyChartTheme, cssVar, ensureChartJs } from '../ui/charts.js';
 import { fmtNum, parseIsoDay } from './xp.js';
 
@@ -469,4 +471,18 @@ export function drawSpotifyCharts(d, nameOf) {
 
 registerActions({
     loadSpotifyStats,
+});
+
+registerModuleCard('moduleSpotify', {
+    order: 1,  // under the account card (spotify-auth.js)
+    html: (sid, { modConfig }) => cardHtml({
+        className: 'u-mt-16',
+        bodyId: 'spotify-stats',
+        bodyClass: 'viz-root',
+        title: '📊 Statistiques de la playlist',
+        subtitle: 'Playlist et votes tels que le bot les a enregistrés.',
+        tools: html`${raw(publicPageButton(sid, 'spotify', modConfig))}
+                <button class="btn btn-ghost btn-sm" data-click="loadSpotifyStats" data-click-args="${actionArgs(sid, true)}">↻ Actualiser</button>`,
+    }),
+    load: sid => loadSpotifyStats(sid),
 });
