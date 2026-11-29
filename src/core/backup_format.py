@@ -34,6 +34,9 @@ from src.core.clock import LOCAL_TZ
 FORMAT_VERSION = 1
 # A backup folder's name, and its manifest's ``created_at``: local time.
 BACKUP_TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
+# Where backups go unless the ``backup`` section says otherwise.
+DEFAULT_BACKUP_DIR = "data/backups"
+DEFAULT_MAX_BACKUPS = 7
 MANIFEST_FILENAME = "manifest.json"
 # A backup is written under this suffix and renamed once complete.
 PARTIAL_SUFFIX = ".partial"

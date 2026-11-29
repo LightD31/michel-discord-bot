@@ -106,8 +106,15 @@ def test_no_session(santa):
     repo, _, call, _ = santa
     repo.session = None
     # Organised by nobody: only an administrator sees and sets the exclusions.
-    assert call("GET") == {"session": None, "exclusions": None, "can_exclude": False}
-    assert call("GET", permissions=ADMINISTRATOR)["can_exclude"] is True
+    assert call("GET") == {
+        "session": None,
+        "exclusions": None,
+        "can_exclude": False,
+        "can_create": False,
+        "can_manage": False,
+    }
+    admin = call("GET", permissions=ADMINISTRATOR)
+    assert admin["can_exclude"] is True and admin["can_create"] is True
 
 
 def test_the_creator_draws_from_the_dashboard(santa):

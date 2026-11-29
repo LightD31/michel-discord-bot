@@ -36,8 +36,15 @@ SECTIONS: dict[str, str] = {
     "santa": "moduleSecretSanta",
     "badges": "moduleAchievements",
     "agenda": "moduleAgenda",
+    # Read by its own route (routes/lldap.py, P45): the account lives on the LLDAP server.
+    "lldap": "moduleLldap",
 }
 DEFAULT_CURRENCY = "€"
+
+
+async def lldap(guild_id: str, user_id: str) -> dict[str, Any]:  # noqa: ARG001
+    """Nothing here: the card reads ``GET /api/me/servers/{id}/lldap`` once shown."""
+    return {}
 
 
 def sections_on(guild_id: str) -> list[str]:

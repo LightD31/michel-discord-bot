@@ -30,7 +30,8 @@ class FakeWebUI:
     *manages* lists the guilds the session administers (``None``: every one;
     set it to ``set()`` to refuse them all),
     *member_of* those it is a member of, *developer* whether it passes
-    ``require_developer``. ``mutate_config`` is atomic like the real one: a
+    ``require_developer``, *permissions* and *owner* what ``guild_access``
+    reads live (the Discord rule a route applies on top of its tier). ``mutate_config`` is atomic like the real one: a
     mutator that raises writes nothing. ``call_bot`` runs the function on the
     test's loop.
     """
@@ -44,6 +45,8 @@ class FakeWebUI:
         manages: Iterable[str] | None = None,
         member_of: Iterable[str] = (),
         developer: bool = False,
+        permissions: int = 0,
+        owner: bool = False,
     ) -> None:
         self.data: dict[str, Any] = config if config is not None else {"config": {}, "servers": {}}
         self.session = session
@@ -51,6 +54,8 @@ class FakeWebUI:
         self.manages = None if manages is None else {str(g) for g in manages}
         self.member_of = {str(g) for g in member_of}
         self.developer = developer
+        self.permissions = permissions
+        self.owner = owner
         self.written: list[dict[str, Any]] = []
         self.checked: list[str] = []  # the guilds require_guild_admin was asked about
         self.oauth = SimpleNamespace(is_developer=lambda _session: self.developer)
@@ -74,6 +79,12 @@ class FakeWebUI:
 
     async def user_is_member(self, session: Any, guild_id: Any) -> bool:  # noqa: ARG002
         return str(guild_id) in self.member_of
+
+    async def guild_access(self, session: Any, guild_id: Any) -> Any:  # noqa: ARG002
+        """The session's standing, as Discord reports it: ``permissions`` and ``owner``."""
+        from src.webui.guild_access import GuildAccess
+
+        return GuildAccess(is_member=True, is_owner=self.owner, permissions=self.permissions)
 
     async def require_guild_member(self, request: Any, guild_id: Any) -> Any:  # noqa: ARG002
         if str(guild_id) not in self.member_of:
@@ -106,7 +117,14 @@ class FakeWebUI:
     def bot_loop_alive(self) -> bool:
         return False
 
-    async def call_bot(self, func: Any, *args: Any, what: str = "", **kwargs: Any) -> Any:  # noqa: ARG002
+    async def call_bot(
+        self,
+        func: Any,
+        *args: Any,
+        what: str = "",
+        timeout: float = 30,
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Any:
         return await func(*args, **kwargs)
 
     def module_extension_map(self, *, on_save: bool = False) -> dict[str, Any]:  # noqa: ARG002

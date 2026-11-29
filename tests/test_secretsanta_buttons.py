@@ -17,7 +17,6 @@ from discord_fakes import (
 )
 from santa_fakes import MemorySanta
 
-import extensions.secretsanta.sessions as sessions_module
 from extensions.secretsanta import SecretSantaExtension
 from extensions.secretsanta.buttons import ALREADY_IN, DRAWN, GONE, NOT_IN, WISHLIST_FIELD
 from features.secretsanta import SecretSantaSession
@@ -40,7 +39,6 @@ def santa(monkeypatch):
     async def edit(message, **kwargs):
         edits.append(kwargs)
 
-    monkeypatch.setattr(sessions_module, "edit_message_if_changed", edit)
     monkeypatch.setattr("src.discord_ext.secretsanta.edit_message_if_changed", edit)
     guild = FakeGuild(1)
     channel = guild.add_channel(FakeChannel(10))

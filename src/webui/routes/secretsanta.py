@@ -28,12 +28,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from features.secretsanta import SecretSantaRepository, SecretSantaSession
-from features.secretsanta.dates import format_exchange_date
+from features.secretsanta.dates import format_exchange_date, parse_exchange_date, participant_expiry
+from src.core import clock
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, load_discord2name
 from src.core.permissions import ADMINISTRATOR, has_any
-from src.discord_ext.messages import fetch_user_safe
-from src.discord_ext.secretsanta import run_draw
+from src.discord_ext.channels import fetch_guild_channel, member_can
+from src.discord_ext.messages import CAN_SEND, fetch_user_safe
+from src.discord_ext.secretsanta import (
+    close_announcement,
+    post_session,
+    refresh_announcement,
+    run_draw,
+)
 from src.webui import audit
 from src.webui.auth import Session
 from src.webui.context import WebUIContext
@@ -54,6 +61,61 @@ class PairRequest(BaseModel):
 
     user1: str = Field(pattern=r"^[0-9]{1,20}$")
     user2: str = Field(pattern=r"^[0-9]{1,20}$")
+
+
+class SessionRequest(BaseModel):
+    """A new session from the card (P45): where it is announced, and its details."""
+
+    channel_id: str = Field(pattern=r"^[0-9]{1,20}$")
+    budget: str | None = Field(default=None, max_length=100)
+    exchange: str | None = Field(default=None, max_length=40)
+    shipping: bool = False
+
+
+class SessionChange(BaseModel):
+    """What « Modifier » changes; a field left out stays as it is."""
+
+    budget: str | None = Field(default=None, max_length=100)
+    exchange: str | None = Field(default=None, max_length=40)
+    shipping: bool | None = None
+
+
+def _exchange_day(text: str | None) -> str | None:
+    """The exchange date typed on the card, as /secretsanta reads it; 422 when unreadable."""
+    if not text or not text.strip():
+        return None
+    try:
+        return parse_exchange_date(text, clock.local_now().date()).isoformat()
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+async def create_on_bot(
+    bot: Any, server_id: str, user_id: str, body: SessionRequest
+) -> SecretSantaSession:
+    """Post the announcement in the chosen channel and store the session (bot loop)."""
+    channel = await fetch_guild_channel(bot, server_id, body.channel_id)
+    if channel is None or not hasattr(channel, "send"):
+        raise HTTPException(
+            status_code=422, detail="Ce salon est introuvable : choisis-en un autre."
+        )
+    guild = bot.get_guild(int(server_id))
+    member = guild.get_member(int(user_id)) if guild is not None else None
+    if not member_can(member, channel, CAN_SEND):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Tu ne peux pas écrire dans #{getattr(channel, 'name', channel.id)} : "
+            "choisis un salon où tu peux.",
+        )
+    session = SecretSantaSession(
+        context_id=f"guild_{server_id}",
+        channel_id=int(body.channel_id),
+        created_by=int(user_id),
+        budget=(body.budget or "").strip() or None,
+        exchange_date=_exchange_day(body.exchange),
+        shipping=body.shipping,
+    )
+    return await post_session(SecretSantaRepository(), session, channel)
 
 
 async def member_names(bot: Any, guild_id: str, ids: list[int]) -> dict[str, str]:
@@ -191,9 +253,13 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         santa = await _session(server_id)
         # The excluded pairs only to whom may change them (P42), as /secretsanta paires-exclues.
         organiser = await _may_organise(ctx, session, server_id, santa)
+        administrator = await _is_administrator(ctx, session, server_id)
         extra = {
             "exclusions": await _exclusions(server_id) if organiser else None,
             "can_exclude": organiser and not (santa is not None and santa.is_drawn),
+            # P45: creating takes an administrator; a drawn session can be replaced.
+            "can_create": administrator and (santa is None or santa.is_drawn),
+            "can_manage": santa is not None and organiser,
         }
         if santa is None:
             return JSONResponse({"session": None, **extra})
@@ -245,6 +311,99 @@ def create_router(ctx: WebUIContext) -> APIRouter:
             )
         await audit.record(server_id, session, "secretsanta.allow")
         return JSONResponse({"exclusions": await _exclusions(server_id)})
+
+    # ── The session itself (P45): created by an administrator, changed or
+    # cancelled by its creator or an administrator, as in Discord ────────
+
+    @router.post("/api/servers/{server_id}/secretsanta/session")
+    async def api_secretsanta_create(request: Request, server_id: str, body: SessionRequest):
+        session = await ctx.require_guild_admin(request, server_id)
+        if not SANTA.enabled(server_id):
+            raise HTTPException(
+                status_code=409,
+                detail="Le Père Noël Secret est désactivé : active le module d'abord.",
+            )
+        if not await _is_administrator(ctx, session, server_id):
+            raise HTTPException(
+                status_code=403,
+                detail="Seuls les administrateurs du serveur créent une session de Père Noël Secret.",
+            )
+        existing = await _session(server_id)
+        if existing is not None and not existing.is_drawn:
+            raise HTTPException(
+                status_code=409,
+                detail="Une session est déjà en cours : annule-la d'abord pour en créer une autre.",
+            )
+        created = await ctx.call_bot(
+            create_on_bot,
+            ctx.bot,
+            server_id,
+            str(session.user_id),
+            body,
+            what=f"create a Secret Santa session in {server_id}",
+        )
+        forget = ctx.extension_method("moduleSecretSanta", "forget_relay")
+        if forget is not None:
+            forget(created.context_id)
+        logger.info("Secret Santa session created in %s by %s", server_id, session.username)
+        await audit.record(server_id, session, "secretsanta.create")
+        return JSONResponse({"created": True})
+
+    @router.put("/api/servers/{server_id}/secretsanta/session")
+    async def api_secretsanta_change(request: Request, server_id: str, body: SessionChange):
+        session = await ctx.require_guild_admin(request, server_id)
+        santa = await _session(server_id)
+        if santa is None:
+            raise HTTPException(status_code=404, detail="Aucune session de Père Noël Secret.")
+        if not await _may_organise(ctx, session, server_id, santa):
+            raise HTTPException(
+                status_code=403,
+                detail="Seul le créateur de la session ou un administrateur peut la modifier.",
+            )
+        changes: dict[str, Any] = {}
+        if body.budget is not None:
+            changes["budget"] = body.budget.strip() or None
+        if body.exchange is not None:
+            changes["exchange_date"] = _exchange_day(body.exchange)
+        if body.shipping is not None:
+            changes["shipping"] = body.shipping
+        if not changes:
+            raise HTTPException(status_code=422, detail="Indique au moins un changement.")
+        for name, value in changes.items():
+            setattr(santa, name, value)
+        repo = SecretSantaRepository()
+        updated = await repo.update_settings(
+            santa.context_id, changes, participant_expiry(santa.exchange_day, santa.created)
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Cette session n'existe plus.")
+        await ctx.call_bot(
+            refresh_announcement, ctx.bot, updated, what=f"refresh the Secret Santa of {server_id}"
+        )
+        await audit.record(server_id, session, "secretsanta.change", changes=sorted(changes))
+        return JSONResponse({"changed": sorted(changes)})
+
+    @router.delete("/api/servers/{server_id}/secretsanta/session")
+    async def api_secretsanta_cancel(request: Request, server_id: str):
+        session = await ctx.require_guild_admin(request, server_id)
+        santa = await _session(server_id)
+        if santa is None:
+            raise HTTPException(status_code=404, detail="Aucune session de Père Noël Secret.")
+        if not await _may_organise(ctx, session, server_id, santa):
+            raise HTTPException(
+                status_code=403,
+                detail="Seul le créateur de la session ou un administrateur peut l'annuler.",
+            )
+        await ctx.call_bot(
+            close_announcement, ctx.bot, santa, what=f"close the Secret Santa of {server_id}"
+        )
+        await SecretSantaRepository().delete_session(santa.context_id)
+        forget = ctx.extension_method("moduleSecretSanta", "forget_relay")
+        if forget is not None:
+            forget(santa.context_id)
+        logger.info("Secret Santa session of %s cancelled by %s", server_id, session.username)
+        await audit.record(server_id, session, "secretsanta.cancel")
+        return JSONResponse({"cancelled": True})
 
     @router.post("/api/servers/{server_id}/secretsanta/draw")
     async def api_secretsanta_draw(request: Request, server_id: str, body: DrawRequest):

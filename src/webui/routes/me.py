@@ -114,6 +114,7 @@ async def server_overview(server_id: str, user_id: str) -> dict[str, Any]:
         "santa": member_space.santa,
         "badges": member_space.badges,
         "agenda": member_space.agenda,
+        "lldap": member_space.lldap,
     }
     out: dict[str, Any] = {"sections": sections, "unavailable": []}
     for name in sections:

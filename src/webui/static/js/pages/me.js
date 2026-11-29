@@ -93,6 +93,7 @@ function serverHtml(sid) {
         data.sections.includes('birthday') && birthdayCardHtml(sid, data),
         data.sections.includes('tricount') && tricountCardHtml(sid, data),
         data.sections.includes('santa') && santaCardHtml(sid, data),
+        data.sections.includes('lldap') && lldapCardHtml(sid),
     ].filter(Boolean);
     if (!cards.length) {
         return html`<div class="card"><p class="me-empty">Rien à régler sur ${server.name} pour l'instant :
@@ -134,6 +135,64 @@ function agendaCardHtml(data) {
     const cached = _agendas[state.currentServerId];
     return html`<div class="card me-card me-agenda" id="me-agenda"><div class="card-title">🗓️ Les ${data.agenda?.days ?? 14} prochains jours</div>
         <div id="me-agenda-body">${cached ? agendaGridHtml(cached) : raw(SPINNER)}</div></div>`;
+}
+
+// ── My LLDAP account (P45) ────────────────────────
+// Read from the server's LLDAP by its own route once the card is shown.
+function lldapCardHtml() {
+    return html`<div class="card me-card" id="me-lldap"><div class="card-title">🔑 Mon compte</div>
+        <div id="me-lldap-body">${raw(SPINNER)}</div></div>`;
+}
+
+function lldapBodyHtml(sid, data) {
+    if (data.account) {
+        const groups = data.account.groups.length ? data.account.groups.join(', ') : 'aucun';
+        return html`<p>Ton compte : <strong>${data.account.user_id}</strong></p>
+            <p class="me-row-sub">Groupes : ${groups}. Ils suivent tes rôles Discord.</p>`;
+    }
+    return html`<p class="me-row-sub">Tu n'as pas encore de compte. Il faut l'un des rôles que les administrateurs ont reliés à un groupe.</p>
+        <div class="me-lldap-form">
+            <input type="email" class="form-input" id="me-lldap-email" maxlength="254" placeholder="Ton adresse e-mail" aria-label="Adresse e-mail">
+            <input type="text" class="form-input" id="me-lldap-username" maxlength="64" placeholder="Nom d'utilisateur (par défaut : ton pseudo Discord)" aria-label="Nom d'utilisateur">
+            <button class="btn btn-primary btn-sm" data-click="registerLldap" data-click-args="${actionArgs(sid, EL)}">Créer mon compte</button>
+        </div>`;
+}
+
+export async function loadMeLldap(sid) {
+    const el = document.getElementById('me-lldap-body');
+    if (!el) return;
+    let data;
+    try {
+        data = await api(`${base(sid)}/lldap`, { quiet: true });
+    } catch (e) {
+        el.innerHTML = String(html`<p class="me-empty">Le serveur de comptes ne répond pas pour l'instant : réessaie dans un instant.</p>`);
+        return;
+    }
+    if (document.getElementById('me-lldap-body') === el) el.innerHTML = String(lldapBodyHtml(sid, data));
+}
+
+export async function registerLldap(sid, button) {
+    const email = document.getElementById('me-lldap-email')?.value.trim() || '';
+    if (!email) {
+        toast('Indique ton adresse e-mail.', 'warning');
+        return;
+    }
+    if (button) button.disabled = true;
+    try {
+        const created = await api(`${base(sid)}/lldap`, {
+            method: 'POST',
+            body: JSON.stringify({ email, username: document.getElementById('me-lldap-username')?.value.trim() || null }),
+        });
+        const el = document.getElementById('me-lldap-body');
+        if (el) {
+            el.innerHTML = String(html`<p>Ton compte ${created.service} est créé.</p>
+                <dl class="me-credentials"><dt>Nom d'utilisateur</dt><dd><code>${created.user_id}</code></dd>
+                <dt>Mot de passe temporaire</dt><dd><code>${created.password}</code></dd></dl>
+                <p class="me-row-sub">Note-le maintenant : il ne sera plus affiché. Change-le dès ta première connexion${created.login ? html` sur <a href="${created.login}" target="_blank" rel="noopener noreferrer">${created.login}</a>` : ''}.</p>`);
+        }
+    } catch (e) {
+        if (button) button.disabled = false;  // handled by api()
+    }
 }
 
 export async function loadMeAgenda(sid) {
@@ -370,6 +429,7 @@ async function loadMeServer(sid) {
     me().data[sid] = data;
     if (state.currentServerId === sid) refreshBody();
     if (data?.sections?.includes('agenda')) loadMeAgenda(sid);
+    if (data?.sections?.includes('lldap')) loadMeLldap(sid);
 }
 
 async function write(btn, url, options, success) {
@@ -563,4 +623,5 @@ registerActions({
     meSaveWishlist,
     meSettle,
     meWhenTyped,
+    registerLldap,
 });

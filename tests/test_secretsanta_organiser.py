@@ -79,12 +79,14 @@ async def test_without_a_session_only_an_admin_manages_exclusions(setup):
     assert repo.banned == [(4, 6)]
 
 
-async def test_a_member_cannot_recreate_over_a_drawn_session(setup):
-    ctx_for, repo, creator, member, _, _ = setup
+async def test_only_an_administrator_recreates_over_a_drawn_session(setup):
+    """Creating is for administrators (P45), the last session's creator included."""
+    ctx_for, repo, creator, member, admin, _ = setup
     repo.session.is_drawn = True
-    ext, ctx = ctx_for(member)
+    for who in (member, creator):
+        ext, ctx = ctx_for(who)
+        await run(SecretSantaExtension.create_session, ext, ctx)
+        assert repo.saved == [] and repo.session.created_by == 3
+    ext, ctx = ctx_for(admin)
     await run(SecretSantaExtension.create_session, ext, ctx)
-    assert repo.saved == [] and repo.session.created_by == 3
-    ext, ctx = ctx_for(creator)
-    await run(SecretSantaExtension.create_session, ext, ctx)
-    assert repo.saved and repo.session.created_by == 3 and not repo.session.is_drawn
+    assert repo.saved and repo.session.created_by == 5 and not repo.session.is_drawn

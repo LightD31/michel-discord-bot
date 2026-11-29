@@ -15,7 +15,6 @@ from discord_fakes import (
 from interactions import Permissions
 from santa_fakes import MemorySanta
 
-import extensions.secretsanta.sessions as sessions_module
 from extensions.secretsanta import SecretSantaExtension
 from features.secretsanta import SecretSantaSession
 from features.secretsanta.relay import RelayLimiter
@@ -33,12 +32,21 @@ def setup(store_config, monkeypatch):
     async def edit(message, **kwargs):
         edits.append(kwargs)
 
-    monkeypatch.setattr(sessions_module, "edit_message_if_changed", edit)
     monkeypatch.setattr("src.discord_ext.secretsanta.edit_message_if_changed", edit)
     guild = FakeGuild(1)
     channel = guild.add_channel(FakeChannel(10))
     channel.messages[77] = FakeMessage(77, channel=channel)
-    members = {uid: guild.add_member(FakeMember(uid, f"m{uid}")) for uid in (3, 4, 5)}
+    # 3 organises and is an administrator: only administrators create a session (P45).
+    members = {
+        uid: guild.add_member(
+            FakeMember(
+                uid,
+                f"m{uid}",
+                permissions=Permissions.ADMINISTRATOR if uid == 3 else Permissions.NONE,
+            )
+        )
+        for uid in (3, 4, 5)
+    }
     repo = MemorySanta()
 
     def call(command, uid, **options):
@@ -67,10 +75,12 @@ async def test_create_reads_the_date_and_defaults_to_an_in_person_exchange(setup
     coro, ctx = call(SecretSantaExtension.create_session, 3, budget="20 €", exchange="24/12")
     await coro
     assert repo.session.exchange_date == "2026-12-24" and repo.session.shipping is False
-    text = ctx.replies[-1]["embed"].description
+    announcement = ctx.channel.messages[repo.session.message_id]
+    text = announcement.embeds[0].description
     assert "jeudi 24 décembre 2026" in text and "20 €" in text and "colis" not in text
-    labels = [b.label for row in ctx.replies[-1]["components"] for b in row.components]
+    labels = [b.label for row in announcement.components for b in row.components]
     assert labels == ["Participer 🎁", "📝 Ma liste", "Se retirer"]
+    assert "Session créée" in ctx.last
 
 
 async def test_create_with_parcels(setup):
@@ -78,7 +88,16 @@ async def test_create_with_parcels(setup):
     coro, ctx = call(SecretSantaExtension.create_session, 3, shipping=True)
     await coro
     assert repo.session.shipping is True and repo.session.exchange_date is None
-    assert "📦 **Cadeaux envoyés par colis**" in ctx.replies[-1]["embed"].description
+    announcement = ctx.channel.messages[repo.session.message_id]
+    assert "📦 **Cadeaux envoyés par colis**" in announcement.embeds[0].description
+
+
+async def test_only_an_administrator_creates_a_session(setup):
+    repo, _, call, _ = setup
+    coro, ctx = call(SecretSantaExtension.create_session, 4)
+    await coro
+    assert repo.session is None
+    assert "Seuls les administrateurs" in ctx.last and "tableau de bord" in ctx.last
 
 
 async def test_an_unreadable_date_creates_nothing(setup):

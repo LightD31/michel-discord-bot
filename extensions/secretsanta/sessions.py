@@ -17,13 +17,14 @@ from src.core import logging as logutil
 from src.core.logging import log_failure
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.look import card
-from src.discord_ext.messages import edit_message_if_changed, fetch_user_safe, send_error
+from src.discord_ext.messages import fetch_user_safe, send_error, send_success
 from src.discord_ext.scopes import guild_scopes
 from src.discord_ext.secretsanta import (
-    announcement_embed,
+    close_announcement,
     context_guild_id,
     join_buttons,
     participant_mentions,
+    post_session,
     refresh_announcement,
     session_details,
 )
@@ -86,6 +87,16 @@ class SessionsMixin:
         exchange: str | None = None,
         shipping: bool = False,
     ) -> None:
+        # Administrators only (decided on #280), here and on the dashboard. The
+        # check is in the handler: Discord's default permission would hide all
+        # of /secretsanta, members' subcommands included.
+        if not is_guild_admin(ctx):
+            await send_error(
+                ctx,
+                "Seuls les administrateurs du serveur créent une session de Père Noël Secret : "
+                "demande à l'un d'eux, ou crée-la depuis le tableau de bord si tu en es un.",
+            )
+            return
         context_id = get_context_id(ctx)
         existing = await self.repository.get_session(context_id)
 
@@ -94,14 +105,6 @@ class SessionsMixin:
                 ctx,
                 "Une session de Père Noël Secret est déjà en cours !\n"
                 "Annule-la d'abord avec `/secretsanta annuler`.",
-            )
-            return
-        if existing and not may_organise(ctx, existing):
-            # Re-creating drops the drawn session (and so /secretsanta reveler).
-            await send_error(
-                ctx,
-                "Seul le créateur de la dernière session ou un administrateur peut en créer "
-                "une nouvelle.",
             )
             return
         try:
@@ -118,13 +121,23 @@ class SessionsMixin:
             exchange_date=day.isoformat() if day else None,
             shipping=bool(shipping),
         )
-        embed = announcement_embed(session, [] if ctx.guild else None)
-        msg = await ctx.send(embed=embed, components=join_buttons(context_id))
+        try:
+            await post_session(self.repository, session, ctx.channel)
+        except Exception as e:
+            log_failure(logger, "Could not post the Secret Santa announcement: %s", e)
+            await send_error(
+                ctx,
+                "Je n'ai pas pu poster l'annonce ici : vérifie que je peux écrire dans ce salon.",
+            )
+            return
+        self.forget_relay(context_id)
+        await send_success(
+            ctx, "Session créée : l'annonce est postée, les membres peuvent s'inscrire."
+        )
 
-        session.message_id = msg.id
-        await self.repository.create_session(session)
+    def forget_relay(self, context_id: str) -> None:
+        """A new session starts with no anonymous messages counted (the dashboard too, P45)."""
         self.relay_limiter.forget(context_id)
-        logger.info(f"Secret Santa session created by {ctx.author.id} in {context_id}")
 
     @slash_command(
         name="secretsanta",
@@ -277,21 +290,7 @@ class SessionsMixin:
             )
             return
 
-        if session.message_id and ctx.guild:
-            try:
-                channel = await fetch_guild_channel(self.bot, ctx.guild.id, session.channel_id)
-                if channel:
-                    message = await channel.fetch_message(session.message_id)
-                    embed = card(
-                        "moduleSecretSanta",
-                        title="🎅 Session annulée",
-                        description="Cette session de Père Noël Secret a été annulée.",
-                    )
-                    await edit_message_if_changed(
-                        message, embed=embed, components=[], logger=logger
-                    )
-            except Exception as e:
-                log_failure(logger, f"Failed to update cancelled session message: {e}")
+        await close_announcement(self.bot, session)
 
         await self.repository.delete_session(context_id)
         self.relay_limiter.forget(context_id)

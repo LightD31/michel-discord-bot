@@ -8,6 +8,7 @@ import { populateMemberPickers } from '../forms/pickers/members.js';
 import { refreshAiModelSelects } from '../forms/widgets/models.js';
 import { populateUptimeMonitors } from '../forms/widgets/uptime.js';
 import { loadModuleCards } from '../ui/module-cards.js';
+import { loadBackups } from '../features/backups.js';
 import { loadAudit } from '../pages/audit.js';
 import { loadBotMessages } from '../pages/bot-messages.js';
 import { renderExtensionsPage } from '../pages/extensions.js';
@@ -108,6 +109,7 @@ export function render() {
     // Global settings: the bot's own audit log (developers only).
     if (state.currentPage === 'global') {
         loadAudit(null);
+        loadBackups();
     }
     // A module's page: the cards its features registered (P43, js/ui/module-cards.js).
     if (state.currentPage === 'module' && state.currentModule && state.currentServerId) {
