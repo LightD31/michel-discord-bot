@@ -1,12 +1,10 @@
 """Read commands over the Notion bases: `/texte`, `/auteur`, `/outil`."""
 
-import os
 import random
 import time
 
 from interactions import (
     AutocompleteContext,
-    Embed,
     OptionType,
     SlashContext,
     slash_command,
@@ -193,13 +191,7 @@ class BrowseMixin(ConfrerieBase):
 
     @auteur.autocomplete("nom")
     async def auteur_autocomplete(self, ctx: AutocompleteContext):
-        await autocomplete_options(
-            ctx,
-            self.notion,
-            CONFRERIE.get(guild_id_of(ctx)),
-            "confrerieNotionDbOeuvresId",
-            COL_AUTHOR,
-        )
+        await autocomplete_options(ctx, self.notion, "confrerieNotionDbOeuvresId", COL_AUTHOR)
 
     # ── /outil ───────────────────────────────────────────────────────────
 
@@ -273,10 +265,4 @@ class BrowseMixin(ConfrerieBase):
 
     @outil.autocomplete("theme")
     async def outil_autocomplete(self, ctx: AutocompleteContext):
-        await autocomplete_options(
-            ctx,
-            self.notion,
-            CONFRERIE.get(guild_id_of(ctx)),
-            "confrerieNotionDbOutilsId",
-            COL_TOOL_THEME,
-        )
+        await autocomplete_options(ctx, self.notion, "confrerieNotionDbOutilsId", COL_TOOL_THEME)

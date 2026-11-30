@@ -7,8 +7,8 @@ from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember, bare_exte
 
 from extensions.reminders import MAX_REMINDERS_PER_MEMBER, RemindersExtension
 from features.reminders import Reminder
-from features.secretsanta.dates import WEEKDAYS
 from src.core import clock
+from src.core.clock import WEEKDAYS
 
 
 class MemoryReminders:

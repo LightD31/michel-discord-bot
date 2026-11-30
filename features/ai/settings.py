@@ -19,20 +19,13 @@ from features.ai.models import (
 )
 from features.ai.prompt import DEFAULT_PERSONA, MAX_SERVER_CONTEXT_CHARS
 from features.ai.quota import AiLimits
+from src.core.text import clamp_int
 
 DEFAULT_MODELS_TO_COMPARE = 3
 DEFAULT_VOTE_MINUTES = 10
 DEFAULT_HISTORY_LIMIT = 10
 DEFAULT_MAX_TOKENS = 500
 DEFAULT_MENTION_COOLDOWN = 20
-
-
-def _int(value: Any, default: int, low: int, high: int) -> int:
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return default
-    return min(max(number, low), high)
 
 
 @dataclass
@@ -54,7 +47,7 @@ class AiGlobalSettings:
             problems.append("aucun modèle valide configuré, liste par défaut utilisée")
         return cls(
             models=models,
-            models_to_compare=_int(
+            models_to_compare=clamp_int(
                 section.get("modelsToCompare"), DEFAULT_MODELS_TO_COMPARE, 2, MAX_COMPARED_MODELS
             ),
             default_model=str(section.get("defaultModel") or "").strip(),
@@ -85,12 +78,14 @@ class GuildAiSettings:
         return cls(
             persona=persona,
             compare_by_default=bool(raw.get("compareByDefault", True)),
-            vote_minutes=_int(raw.get("voteDurationMinutes"), DEFAULT_VOTE_MINUTES, 1, 24 * 60),
-            history_limit=_int(raw.get("historyLimit"), DEFAULT_HISTORY_LIMIT, 0, 50),
-            max_tokens=_int(raw.get("maxResponseTokens"), DEFAULT_MAX_TOKENS, 50, 4000),
+            vote_minutes=clamp_int(
+                raw.get("voteDurationMinutes"), DEFAULT_VOTE_MINUTES, 1, 24 * 60
+            ),
+            history_limit=clamp_int(raw.get("historyLimit"), DEFAULT_HISTORY_LIMIT, 0, 50),
+            max_tokens=clamp_int(raw.get("maxResponseTokens"), DEFAULT_MAX_TOKENS, 50, 4000),
             default_model=str(raw.get("defaultModel") or "").strip(),
             mention_replies=bool(raw.get("mentionReplies", False)),
-            mention_cooldown=_int(
+            mention_cooldown=clamp_int(
                 raw.get("mentionCooldownSeconds"), DEFAULT_MENTION_COOLDOWN, 0, 3600
             ),
             server_context=str(raw.get("serverContext") or "").strip()[:MAX_SERVER_CONTEXT_CHARS],

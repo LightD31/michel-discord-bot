@@ -27,10 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from src.core.clock import LOCAL_TZ
-
-_WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-
+from src.core.clock import LOCAL_TZ, WEEKDAYS
 
 # The audience's clock (src/core/clock.py).
 DISPLAY_TZ = LOCAL_TZ
@@ -215,7 +212,7 @@ def format_moment(when: datetime) -> str:
     meaning is which day of the marathon it was, and at what hour.
     """
     local = when.astimezone(DISPLAY_TZ)
-    return f"{_WEEKDAYS[local.weekday()]} à {local.hour} h {local.minute:02d}"
+    return f"{WEEKDAYS[local.weekday()]} à {local.hour} h {local.minute:02d}"
 
 
 def format_duration(seconds: float) -> str:

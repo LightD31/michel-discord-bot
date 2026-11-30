@@ -8,6 +8,7 @@ import pytest
 from fastapi import HTTPException
 
 import src.webui.routes.module_copy as copy_routes
+from src.webui.context import ConfigViews
 from src.webui.module_copy import copied_settings
 
 SCHEMA = {
@@ -56,7 +57,7 @@ def test_without_the_right_the_secret_and_where_it_goes_stay_the_targets():
     assert "apiKey" not in out and "Clé" in to_fill
 
 
-class Ctx:
+class Ctx(ConfigViews):
     bot = object()
 
     def __init__(self, manages=("1", "2"), admin_of=("2",)):

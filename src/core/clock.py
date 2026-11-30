@@ -22,6 +22,24 @@ from zoneinfo import ZoneInfo
 LOCAL_TZ = ZoneInfo("Europe/Paris")
 
 
+# Day and month names, independent of the process locale.
+WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+MONTH_NAMES = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+
+
 def now() -> datetime:
     """The current instant, in UTC."""
     return datetime.now(UTC)
@@ -73,8 +91,16 @@ def next_at_local(hour: int, minute: int) -> datetime:
     return moment
 
 
+def french_date(day: date) -> str:
+    """``samedi 10 octobre 2026``."""
+    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTH_NAMES[day.month - 1]} {day.year}"
+
+
 __all__ = [
     "LOCAL_TZ",
+    "MONTH_NAMES",
+    "WEEKDAYS",
+    "french_date",
     "as_utc",
     "at_local",
     "local_now",

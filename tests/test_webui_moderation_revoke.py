@@ -12,6 +12,7 @@ from features.moderation import Infraction
 from src.core import clock
 from src.core.permissions import MANAGE_GUILD, MODERATE_MEMBERS
 from src.discord_ext.mentions import NO_PINGS
+from src.webui.context import ConfigViews
 from src.webui.guild_access import GuildAccess
 
 GUILD = "1"
@@ -44,7 +45,7 @@ class Channel:
         self.sent.append((content, kwargs))
 
 
-class Ctx:
+class Ctx(ConfigViews):
     def __init__(self, permissions: int):
         self.bot = object()
         self.oauth = SimpleNamespace(is_developer=lambda session: False)

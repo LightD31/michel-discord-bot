@@ -38,8 +38,29 @@ GUILD_ACCESS_TIMEOUT_SECONDS = 10.0
 BOT_CALL_TIMEOUT_SECONDS = 30.0
 
 
+class ConfigViews:
+    """Reads of one server's saved settings, for the routes (P49).
+
+    Mixed into :class:`WebUIContext` and the tests' ``FakeWebUI``: both answer
+    ``get_full_config()``, and these read through it.
+    """
+
+    def get_full_config(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def server_settings(self, server_id: str) -> dict[str, Any]:
+        """``servers.<id>`` as saved; ``{}`` when the server has none."""
+        server = self.get_full_config().get("servers", {}).get(str(server_id))
+        return server if isinstance(server, dict) else {}
+
+    def module_settings(self, server_id: str, module_name: str) -> dict[str, Any]:
+        """A module's saved settings in a server, even while it is off; ``{}`` when none."""
+        settings = self.server_settings(server_id).get(module_name)
+        return settings if isinstance(settings, dict) else {}
+
+
 @dataclass
-class WebUIContext:
+class WebUIContext(ConfigViews):
     """Everything a route handler needs besides the request itself."""
 
     bot: Any

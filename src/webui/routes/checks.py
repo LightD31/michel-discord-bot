@@ -222,9 +222,8 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         check = CHECKS.get(module_name)
         if check is None:
             raise HTTPException(status_code=404, detail="Ce module ne se vérifie pas")
-        server = ctx.get_full_config().get("servers", {}).get(server_id)
-        settings = server.get(module_name) if isinstance(server, dict) else None
-        if not isinstance(settings, dict) or not settings:
+        settings = ctx.module_settings(server_id, module_name)
+        if not settings:
             raise HTTPException(
                 status_code=422, detail="Enregistre d'abord les réglages du module."
             )

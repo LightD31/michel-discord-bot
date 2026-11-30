@@ -94,7 +94,7 @@ async def require_own_channels(
     model = schemas.module_model(module_name)
     if model is None or ctx.bot is None:
         return
-    stored = ctx.get_full_config().get("servers", {}).get(server_id, {}).get(module_name)
+    stored = ctx.module_settings(server_id, module_name)
     added = sorted(schemas.channel_ids(model, incoming) - schemas.channel_ids(model, stored))
     if not added:
         return
@@ -131,7 +131,7 @@ async def require_allowed_additions(
     model = schemas.module_model(module_name)
     if model is None or ctx.bot is None:
         return
-    stored = ctx.get_full_config().get("servers", {}).get(server_id, {}).get(module_name)
+    stored = ctx.module_settings(server_id, module_name)
     roles = schemas.role_refs(model, incoming) - schemas.role_refs(model, stored)
     mass_mentions = bool(schemas.mass_mention_texts(incoming) - schemas.mass_mention_texts(stored))
     if not roles and not mass_mentions:

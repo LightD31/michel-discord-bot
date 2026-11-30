@@ -5,8 +5,6 @@ with the server's saved URL and key, as the bot does, and gives each
 monitor's id, name and status. The key never reaches the browser.
 """
 
-from typing import Any
-
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -17,20 +15,13 @@ from src.webui.context import WebUIContext
 logger = logutil.init_logger("webui.routes.uptime")
 
 
-def _saved_settings(ctx: WebUIContext, server_id: str) -> dict[str, Any]:
-    """The module's saved settings, even while it is off (alerts are set before)."""
-    server = ctx.get_full_config().get("servers", {}).get(server_id) or {}
-    module = server.get("moduleUptime") if isinstance(server, dict) else None
-    return module if isinstance(module, dict) else {}
-
-
 def create_router(ctx: WebUIContext) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/servers/{server_id}/uptime/monitors")
     async def api_uptime_monitors(request: Request, server_id: str):
         await ctx.require_guild_admin(request, server_id)
-        kuma = UptimeKumaSettings.from_section(_saved_settings(ctx, server_id))
+        kuma = UptimeKumaSettings.from_section(ctx.module_settings(server_id, "moduleUptime"))
         if not kuma.metrics_configured:
             raise HTTPException(
                 status_code=422,

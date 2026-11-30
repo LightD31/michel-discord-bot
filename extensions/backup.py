@@ -31,7 +31,7 @@ from interactions import (
     slash_option,
 )
 
-from src.core import clock
+from src.core import backup_format, clock
 from src.core import logging as logutil
 from src.core.config import global_config
 from src.core.db import mongo_manager
@@ -42,7 +42,7 @@ from src.webui.schemas import ModuleHelp
 logger = logutil.init_logger(__name__)
 
 # ── Defaults (overridden by config) ──────────────────────────────────
-DEFAULT_BACKUP_DIR = "data/backups"
+DEFAULT_BACKUP_DIR = backup_format.DEFAULT_BACKUP_DIR
 DEFAULT_MAX_BACKUPS = 7
 DEFAULT_BACKUP_HOUR = 4  # 04:00 local time
 

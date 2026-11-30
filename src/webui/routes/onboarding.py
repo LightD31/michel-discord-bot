@@ -56,8 +56,7 @@ class AnnounceBody(BaseModel):
 
 
 def _server(ctx: WebUIContext, server_id: str) -> dict[str, Any]:
-    server = ctx.get_full_config().get("servers", {}).get(server_id)
-    return server if isinstance(server, dict) else {}
+    return ctx.server_settings(server_id)
 
 
 async def _audit_facts(server_id: str) -> tuple[bool, bool]:

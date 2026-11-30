@@ -14,6 +14,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from src.webui.context import ConfigViews
+
 ADMIN = SimpleNamespace(username="admin", user_id="1")
 DEVELOPER = SimpleNamespace(username="dev", user_id="2")
 
@@ -23,7 +25,7 @@ def member_session(user_id: str, guilds: list[dict[str, str]]) -> SimpleNamespac
     return SimpleNamespace(user_id=user_id, username="moi", guilds=guilds)
 
 
-class FakeWebUI:
+class FakeWebUI(ConfigViews):
     """The dashboard's context as a route sees it.
 
     *config* is the whole ``config.json`` (``{"config": …, "servers": …}``).

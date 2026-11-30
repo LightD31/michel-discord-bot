@@ -37,9 +37,9 @@ from features.polls.repository import PollRepository
 from features.rss import RssRepository
 from features.rss.feeds import iter_feeds
 from features.rss.scheduling import next_poll_at, poll_interval
-from features.secretsanta.dates import format_exchange_date
 from src.core import clock
 from src.core import logging as logutil
+from src.core.clock import french_date
 from src.core.config import ModuleConfig, config_store
 from src.discord_ext.messages import jump_url
 from src.webui import audit
@@ -64,7 +64,7 @@ async def birthdays_on_bot(bot: Any, server_id: str) -> dict[str, Any]:
             {
                 "name": names.get(str(entry.user), str(entry.user)),
                 "day": day.isoformat(),
-                "label": format_exchange_date(day),
+                "label": french_date(day),
                 "in_days": (day - today).days,
                 "age": age_on(entry.date, day)
                 if has_year(entry.date) and not entry.hideyear

@@ -321,6 +321,17 @@ class ModuleConfig:
             return {}
         return self._module(servers.get(_guild_key(guild_id))) or {}
 
+    def saved(self, guild_id: object) -> dict[str, Any]:
+        """The module's settings in *guild_id* as saved, even while it is off (P49).
+
+        For what must work before the module is switched on: connecting its
+        account, listing what its service has. ``{}`` when nothing is saved.
+        """
+        servers = config_store.get().get("servers")
+        server = servers.get(_guild_key(guild_id)) if isinstance(servers, dict) else None
+        module = server.get(self.key) if isinstance(server, dict) else None
+        return module if isinstance(module, dict) else {}
+
     def enabled(self, guild_id: object) -> bool:
         """Whether the module is on in *guild_id* (``None``, a DM: never)."""
         servers = config_store.get().get("servers")

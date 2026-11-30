@@ -29,7 +29,7 @@ import spotipy
 
 from src.core import logging as logutil
 from src.core.backup_format import make_private_dir, open_private
-from src.core.config import config_store
+from src.core.config import ModuleConfig, config_store
 from src.core.errors import NotConnected, register_expected_failure
 
 logger = logutil.init_logger(__name__)
@@ -56,8 +56,7 @@ def token_path(guild_id: object) -> Path:
 
 def app_credentials(guild_id: object) -> tuple[str, str]:
     """The server's Spotify app, read even while the module is off (to connect first)."""
-    server = config_store.get().get("servers", {}).get(str(guild_id)) or {}
-    settings = server.get("moduleSpotify") or {}
+    settings = ModuleConfig("moduleSpotify").saved(guild_id)
     return (
         str(settings.get("spotifyClientId") or "").strip(),
         str(settings.get("spotifyClientSecret") or "").strip(),

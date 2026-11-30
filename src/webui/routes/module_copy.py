@@ -28,9 +28,7 @@ class CopyBody(BaseModel):
 
 
 def _settings(ctx: WebUIContext, guild_id: str, module_name: str) -> dict[str, Any]:
-    server = ctx.get_full_config().get("servers", {}).get(guild_id) or {}
-    settings = server.get(module_name) if isinstance(server, dict) else None
-    return settings if isinstance(settings, dict) else {}
+    return ctx.module_settings(guild_id, module_name)
 
 
 def module_schema(module_name: str) -> dict[str, Any] | None:

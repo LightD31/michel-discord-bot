@@ -5,13 +5,13 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from features.secretsanta.dates import (
-    format_exchange_date,
     parse_exchange_date,
     participant_expiry,
     reminder_due,
 )
 from features.secretsanta.relay import BURST, PER_DAY, RelayLimiter
 from src.core import clock
+from src.core.clock import french_date
 
 TODAY = date(2026, 11, 17)
 
@@ -54,8 +54,8 @@ def test_what_is_refused_says_why(text, message):
 
 
 def test_a_date_reads_in_french():
-    assert format_exchange_date(date(2026, 12, 24)) == "jeudi 24 décembre 2026"
-    assert format_exchange_date(date(2027, 1, 1)) == "vendredi 1 janvier 2027"
+    assert french_date(date(2026, 12, 24)) == "jeudi 24 décembre 2026"
+    assert french_date(date(2027, 1, 1)) == "vendredi 1 janvier 2027"
 
 
 def paris(day, hour=0, minute=0):

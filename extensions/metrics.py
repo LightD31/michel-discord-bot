@@ -52,6 +52,7 @@ from features.metrics import (
 from features.spotify import SpotifyRepository, aggregate
 from features.userinfo import UserInfoRepository, member_label_resolver
 from features.xp import XpRepository
+from src.core import backup_format
 from src.core import logging as logutil
 from src.core.backup_format import latest_backup_time
 from src.core.config import bind_host, config_store
@@ -66,7 +67,7 @@ DEFAULT_REFRESH_SECONDS = 300
 DEFAULT_TOP_MEMBERS = 25
 MIN_REFRESH_SECONDS = 60
 UNKNOWN_MEMBER = "Membre inconnu"
-DEFAULT_BACKUP_DIR = "data/backups"
+DEFAULT_BACKUP_DIR = backup_format.DEFAULT_BACKUP_DIR
 LOOP_LAG_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0)
 
 LIVE_METRICS: tuple[MetricSpec, ...] = (

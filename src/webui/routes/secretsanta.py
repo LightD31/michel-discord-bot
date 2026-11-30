@@ -28,9 +28,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from features.secretsanta import SecretSantaRepository, SecretSantaSession
-from features.secretsanta.dates import format_exchange_date, parse_exchange_date, participant_expiry
+from features.secretsanta.dates import parse_exchange_date, participant_expiry
 from src.core import clock
 from src.core import logging as logutil
+from src.core.clock import french_date
 from src.core.config import ModuleConfig, load_discord2name
 from src.core.permissions import ADMINISTRATOR, has_any
 from src.discord_ext.channels import fetch_guild_channel, member_can
@@ -143,9 +144,7 @@ async def summary(
         "is_drawn": session.is_drawn,
         "budget": session.budget,
         "exchange_date": session.exchange_date,
-        "exchange_label": (
-            format_exchange_date(session.exchange_day) if session.exchange_day else None
-        ),
+        "exchange_label": (french_date(session.exchange_day) if session.exchange_day else None),
         "shipping": session.shipping,
         "created_by": names.get(str(session.created_by), str(session.created_by)),
         "participants": [

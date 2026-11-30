@@ -25,6 +25,7 @@ import extensions.zunivers._common  # noqa: F401 — registers moduleZunivers
 import src.webui.routes.servers as servers_routes
 from src.discord_ext.role_grants import MASS_MENTION_REFUSAL
 from src.webui import schemas
+from src.webui.context import ConfigViews
 
 GUILD = "1"
 EDITOR = 7
@@ -47,7 +48,7 @@ class Bot:
         return self.guild if int(gid) == self.guild.id else None
 
 
-class Ctx:
+class Ctx(ConfigViews):
     def __init__(self, permissions: Permissions, stored: dict | None = None, *, dev=False):
         guild = FakeGuild(int(GUILD))
         for role in (MEMBER_ROLE, VIP, STAFF, PINGABLE, EDITOR_TOP, HELPER):

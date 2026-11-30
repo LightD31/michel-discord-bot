@@ -31,11 +31,11 @@ from interactions import (
 
 from features.achievements import AchievementsRepository, Badge, active_badges
 from features.profile import Footprint, ProfileRepository
-from features.secretsanta.dates import MONTH_NAMES
 from features.xp import XpRepository, calculate_level, render_rank_card
 from features.xp.seasons import season_of, thousands
 from src.core import clock
 from src.core import logging as logutil
+from src.core.clock import MONTH_NAMES
 from src.core.config import ModuleConfig
 from src.core.errors import DatabaseError
 from src.discord_ext.look import card

@@ -15,7 +15,7 @@ from features.ai import (
     replace_user_mentions,
     strip_user_mention,
 )
-from features.ai.prompt import french_date
+from src.core.clock import french_date
 
 
 def test_history_skips_empty_and_marks_attachments():

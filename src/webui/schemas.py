@@ -32,6 +32,7 @@ from typing import Any, ClassVar, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from src.core import backup_format
 from src.core.text import template_problem
 
 _UNSET = object()
@@ -827,7 +828,7 @@ class BackupSection(SchemaBase):
     backupDir: str = ui(
         "Dossier de sauvegarde",
         "string",
-        default="data/backups",
+        default=backup_format.DEFAULT_BACKUP_DIR,
         description="Chemin du dossier où les sauvegardes sont stockées.",
     )
     maxBackups: int = ui(

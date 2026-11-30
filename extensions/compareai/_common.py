@@ -14,7 +14,7 @@ from features.ai.settings import (
     DEFAULT_VOTE_MINUTES,
 )
 from src.core import logging as logutil
-from src.core.config import config_store
+from src.core.config import ModuleConfig, config_store
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -152,34 +152,16 @@ def global_settings() -> AiGlobalSettings:
     return AiGlobalSettings.from_config(config_store.get().get("config", {}))
 
 
-def _module_raw(guild_id: str | int | None) -> dict | None:
-    if guild_id is None:
-        return None
-    servers = config_store.get().get("servers") or {}
-    raw = (servers.get(str(guild_id)) or {}).get(MODULE_KEY)
-    return raw if isinstance(raw, dict) else None
-
-
-def module_enabled(guild_id: str | int | None) -> bool:
-    raw = _module_raw(guild_id)
-    return bool(raw and raw.get("enabled", False))
+IA = ModuleConfig(MODULE_KEY)
+# The names the mixins call (and the tests replace), read live from the store.
+module_enabled = IA.enabled
+enabled_guild_ids = IA.guild_ids
 
 
 def guild_settings(guild_id: str | int | None) -> GuildAiSettings:
     """The guild's settings when the module is enabled there, else the defaults."""
-    raw = _module_raw(guild_id)
-    if not raw or not raw.get("enabled", False):
-        return GuildAiSettings()
-    return GuildAiSettings.from_config(raw)
-
-
-def enabled_guild_ids() -> list[str]:
-    servers = config_store.get().get("servers") or {}
-    return [
-        str(gid)
-        for gid, server in servers.items()
-        if isinstance(server, dict) and (server.get(MODULE_KEY) or {}).get("enabled", False)
-    ]
+    raw = IA.get(guild_id)
+    return GuildAiSettings.from_config(raw) if raw else GuildAiSettings()
 
 
 def repo_for(guild_id: str | int) -> AiComparisonRepository:

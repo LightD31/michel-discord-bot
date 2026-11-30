@@ -34,6 +34,15 @@ def test_module_settings_are_empty_where_it_is_off(store_config):
     assert XP.enabled(10)
 
 
+def test_saved_settings_are_read_even_while_the_module_is_off(store_config):
+    """P49: connecting an account or listing a service comes before switching the module on."""
+    store_config(_config())
+    assert XP.saved("20") == {"enabled": False, "xpRate": 3}
+    assert XP.saved(10) == XP.get("10")
+    for guild_id in ("30", "40", "50", "99", None):
+        assert XP.saved(guild_id) == {}
+
+
 def test_module_reads_follow_every_store_update(store_config):
     config = store_config(_config())
     assert XP.get("10")["xpRate"] == 2

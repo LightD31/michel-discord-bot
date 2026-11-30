@@ -12,6 +12,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from src.core import clock
+from src.core.clock import WEEKDAYS
 
 MONTHS = {
     "janvier": 1,
@@ -40,21 +41,6 @@ MONTHS = {
     "déc": 12,
     "dec": 12,
 }
-MONTH_NAMES = (
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
-)
-WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 # A date further than this is a typo (a year too many), not a plan.
 MAX_DAYS_AHEAD = 400
@@ -102,11 +88,6 @@ def parse_exchange_date(text: str, today: date) -> date:
     return result
 
 
-def format_exchange_date(day: date) -> str:
-    """``jeudi 24 décembre 2026``."""
-    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTH_NAMES[day.month - 1]} {day.year}"
-
-
 def reminder_due(exchange: date, days_before: int, now: datetime) -> bool:
     """Whether the parcel reminder should go out at *now*.
 
@@ -128,7 +109,6 @@ def participant_expiry(exchange: date | None, created_at: datetime) -> datetime:
 
 __all__ = [
     "MAX_DAYS_AHEAD",
-    "format_exchange_date",
     "parse_exchange_date",
     "participant_expiry",
     "reminder_due",

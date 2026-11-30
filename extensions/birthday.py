@@ -38,9 +38,9 @@ from features.birthday import (
     parse_birth_date,
     strip_year_from_format,
 )
-from features.secretsanta.dates import MONTH_NAMES
 from src.core import clock, log_context
 from src.core import logging as logutil
+from src.core.clock import MONTH_NAMES
 from src.core.config import ModuleConfig
 from src.core.errors import DatabaseError, ValidationError
 from src.core.logging import log_failure

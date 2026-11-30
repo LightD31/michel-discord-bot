@@ -24,13 +24,6 @@ class StarboardRepository(GuildRepository):
             ("", [("mirror_message_id", pymongo.ASCENDING)], {"name": "mirror_message_id_idx"}),
         ]
 
-    @staticmethod
-    def _doc_to_entry(doc: dict) -> StarEntry:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return StarEntry(**doc)
-
     @translates_db_errors
     async def get_by_original(self, original_message_id: str) -> StarEntry | None:
         """The mirror of a message, or ``None`` if it isn't on the starboard.
@@ -39,7 +32,7 @@ class StarboardRepository(GuildRepository):
         would post the message a second time.
         """
         doc = await self._col().find_one({"_id": str(original_message_id)})
-        return self._doc_to_entry(doc) if doc else None
+        return self._model(doc, StarEntry) if doc else None
 
     @translates_db_errors
     async def upsert(self, entry: StarEntry) -> None:

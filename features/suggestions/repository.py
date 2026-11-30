@@ -28,9 +28,6 @@ class SuggestionsRepository(GuildRepository):
 
     COLLECTION = COLLECTION
 
-    def _meta_col(self):
-        return self._col(META_COLLECTION)
-
     def indexes(self) -> list[IndexSpec]:
         return [
             ("", [("id", pymongo.ASCENDING)], {"unique": True, "name": "id_idx"}),
@@ -38,22 +35,8 @@ class SuggestionsRepository(GuildRepository):
             ("", [("status", pymongo.ASCENDING)], {"name": "status_idx"}),
         ]
 
-    @translates_db_errors
     async def next_id(self) -> int:
-        doc = await self._meta_col().find_one_and_update(
-            {"_id": COUNTER_ID},
-            {"$inc": {"value": 1}},
-            upsert=True,
-            return_document=ReturnDocument.AFTER,
-        )
-        return int(doc["value"])
-
-    @staticmethod
-    def _doc_to_suggestion(doc: dict) -> Suggestion:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return Suggestion(**doc)
+        return await self.next_number(META_COLLECTION, COUNTER_ID)
 
     @translates_db_errors
     async def add(self, suggestion: Suggestion) -> Suggestion:
@@ -64,13 +47,13 @@ class SuggestionsRepository(GuildRepository):
     @translates_db_errors
     async def get(self, sugg_id: int) -> Suggestion | None:
         doc = await self._col().find_one({"id": sugg_id})
-        return self._doc_to_suggestion(doc) if doc else None
+        return self._model(doc, Suggestion) if doc else None
 
     @translates_db_errors
     async def list(self, status: SuggestionStatus | None = None) -> list[Suggestion]:
         query = {"status": status} if status else {}
         cursor = self._col().find(query).sort("created_at", pymongo.DESCENDING)
-        return [self._doc_to_suggestion(d) for d in await cursor.to_list()]
+        return [self._model(d, Suggestion) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def set_message(self, sugg_id: int, message_id: str) -> None:
@@ -91,7 +74,7 @@ class SuggestionsRepository(GuildRepository):
             .sort("created_at", pymongo.DESCENDING)
             .limit(limit)
         )
-        return [self._doc_to_suggestion(d) for d in await cursor.to_list()]
+        return [self._model(d, Suggestion) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def list_by_author(self, author_id: str, limit: int) -> builtins.list[Suggestion]:
@@ -102,7 +85,7 @@ class SuggestionsRepository(GuildRepository):
             .sort("created_at", pymongo.DESCENDING)
             .limit(limit)
         )
-        return [self._doc_to_suggestion(d) for d in await cursor.to_list()]
+        return [self._model(d, Suggestion) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def decide(
@@ -131,7 +114,7 @@ class SuggestionsRepository(GuildRepository):
             },
             return_document=ReturnDocument.AFTER,
         )
-        return self._doc_to_suggestion(doc) if doc else None
+        return self._model(doc, Suggestion) if doc else None
 
     @translates_db_errors
     async def toggle_vote(
@@ -158,4 +141,4 @@ class SuggestionsRepository(GuildRepository):
             ],
             return_document=ReturnDocument.AFTER,
         )
-        return self._doc_to_suggestion(doc) if doc else None
+        return self._model(doc, Suggestion) if doc else None

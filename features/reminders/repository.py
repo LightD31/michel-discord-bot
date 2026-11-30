@@ -30,13 +30,6 @@ class ReminderRepository(GuildRepository):
             ("", [("user_id", pymongo.ASCENDING)], {"name": "user_id_idx"}),
         ]
 
-    @staticmethod
-    def _doc_to_reminder(doc: dict) -> Reminder:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return Reminder(**doc)
-
     @translates_db_errors
     async def add(self, reminder: Reminder) -> str:
         result = await self._col().insert_one(reminder.model_dump(exclude={"id"}))
@@ -114,9 +107,9 @@ class ReminderRepository(GuildRepository):
     @translates_db_errors
     async def list_for_user(self, user_id: str) -> list[Reminder]:
         cursor = self._col().find({"user_id": user_id}).sort("remind_time", pymongo.ASCENDING)
-        return [self._doc_to_reminder(d) for d in await cursor.to_list()]
+        return [self._model(d, Reminder) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def list_due(self, now: datetime) -> list[Reminder]:
         cursor = self._col().find({"remind_time": {"$lte": now}})
-        return [self._doc_to_reminder(d) for d in await cursor.to_list()]
+        return [self._model(d, Reminder) for d in await cursor.to_list()]

@@ -29,13 +29,6 @@ class PollRepository(GuildRepository):
             ),
         ]
 
-    @staticmethod
-    def _doc_to_poll(doc: dict) -> Poll:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return Poll(**doc)
-
     @translates_db_errors
     async def add(self, poll: Poll) -> str:
         result = await self._col().insert_one(poll.model_dump(exclude={"id"}))
@@ -49,14 +42,14 @@ class PollRepository(GuildRepository):
             .find({"closed": False})
             .sort([("closes_at", pymongo.ASCENDING), ("_id", pymongo.ASCENDING)])
         )
-        polls = [self._doc_to_poll(d) for d in await cursor.to_list()]
+        polls = [self._model(d, Poll) for d in await cursor.to_list()]
         # MongoDB sorts a missing closes_at first; an open-ended poll goes last.
         return [p for p in polls if p.closes_at] + [p for p in polls if not p.closes_at]
 
     @translates_db_errors
     async def get_by_message(self, message_id: str) -> Poll | None:
         doc = await self._col().find_one({"message_id": str(message_id)})
-        return self._doc_to_poll(doc) if doc else None
+        return self._model(doc, Poll) if doc else None
 
     @staticmethod
     def _vote_field(user_id: str) -> str:
@@ -73,7 +66,7 @@ class PollRepository(GuildRepository):
             {"$set": {self._vote_field(user_id): ranking}},
             return_document=pymongo.ReturnDocument.AFTER,
         )
-        return self._doc_to_poll(doc) if doc else None
+        return self._model(doc, Poll) if doc else None
 
     @translates_db_errors
     async def add_to_ranking(self, poll_id: str, user_id: str, option: int) -> Poll | None:
@@ -103,7 +96,7 @@ class PollRepository(GuildRepository):
             ],
             return_document=pymongo.ReturnDocument.AFTER,
         )
-        return self._doc_to_poll(doc) if doc else None
+        return self._model(doc, Poll) if doc else None
 
     @translates_db_errors
     async def clear_vote(self, poll_id: str, user_id: str) -> Poll | None:
@@ -113,12 +106,12 @@ class PollRepository(GuildRepository):
             {"$unset": {self._vote_field(user_id): ""}},
             return_document=pymongo.ReturnDocument.AFTER,
         )
-        return self._doc_to_poll(doc) if doc else None
+        return self._model(doc, Poll) if doc else None
 
     @translates_db_errors
     async def list_due(self, now: datetime) -> list[Poll]:
         cursor = self._col().find({"closed": False, "closes_at": {"$ne": None, "$lte": now}})
-        return [self._doc_to_poll(d) for d in await cursor.to_list()]
+        return [self._model(d, Poll) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def edit(
@@ -138,7 +131,7 @@ class PollRepository(GuildRepository):
         doc = await self._col().find_one_and_update(
             query, {"$set": change}, return_document=pymongo.ReturnDocument.AFTER
         )
-        return self._doc_to_poll(doc) if doc else None
+        return self._model(doc, Poll) if doc else None
 
     @translates_db_errors
     async def mark_closed(self, poll_id: str) -> None:

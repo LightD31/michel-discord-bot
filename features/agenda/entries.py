@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from features.secretsanta.dates import MONTH_NAMES
 from src.core import clock
+from src.core.clock import MONTH_NAMES, WEEKDAYS
+from src.core.text import clamp_int
 
 Kind = Literal["event", "birthday", "giveaway", "poll", "santa"]
 ICONS: dict[str, str] = {
@@ -22,7 +23,6 @@ ICONS: dict[str, str] = {
     "poll": "📊",
     "santa": "🎅",
 }
-WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 MIN_DAYS, MAX_DAYS, DEFAULT_DAYS = 3, 31, 14
 LINES_PER_DAY = 10  # a day with more says how many it left out
 
@@ -41,11 +41,7 @@ class Entry:
 
 
 def bounded_days(value: object) -> int:
-    try:
-        days = int(value)  # type: ignore[call-overload]
-    except (TypeError, ValueError):
-        return DEFAULT_DAYS
-    return max(MIN_DAYS, min(days, MAX_DAYS))
+    return clamp_int(value, DEFAULT_DAYS, MIN_DAYS, MAX_DAYS)
 
 
 def window(now: datetime, days: int) -> tuple[datetime, datetime]:

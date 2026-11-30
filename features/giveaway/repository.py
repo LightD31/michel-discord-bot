@@ -29,13 +29,6 @@ class GiveawayRepository(GuildRepository):
         ]
 
     @staticmethod
-    def _doc_to_giveaway(doc: dict) -> Giveaway:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return Giveaway(**doc)
-
-    @staticmethod
     def _oid(giveaway_id: str) -> ObjectId | None:
         """The id a command was given, or None when it isn't one (an ordinary "not found")."""
         try:
@@ -51,18 +44,18 @@ class GiveawayRepository(GuildRepository):
     @translates_db_errors
     async def get_by_message(self, message_id: str) -> Giveaway | None:
         doc = await self._col().find_one({"message_id": str(message_id)})
-        return self._doc_to_giveaway(doc) if doc else None
+        return self._model(doc, Giveaway) if doc else None
 
     @translates_db_errors
     async def list_active(self) -> list[Giveaway]:
         cursor = self._col().find({"drawn": False, "cancelled": False}).sort("ends_at", 1)
-        return [self._doc_to_giveaway(d) for d in await cursor.to_list()]
+        return [self._model(d, Giveaway) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def list_drawn(self, limit: int) -> list[Giveaway]:
         """The *limit* most recently ended giveaways that were drawn (for a reroll)."""
         cursor = self._col().find({"drawn": True}).sort("ends_at", -1).limit(limit)
-        return [self._doc_to_giveaway(d) for d in await cursor.to_list()]
+        return [self._model(d, Giveaway) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def list_for_member(self, user_id: str, limit: int) -> list[Giveaway]:
@@ -81,12 +74,12 @@ class GiveawayRepository(GuildRepository):
             .sort("ends_at", -1)
             .limit(limit)
         )
-        return [self._doc_to_giveaway(d) for d in await cursor.to_list()]
+        return [self._model(d, Giveaway) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def list_due(self, now: datetime) -> list[Giveaway]:
         cursor = self._col().find({"drawn": False, "cancelled": False, "ends_at": {"$lte": now}})
-        return [self._doc_to_giveaway(d) for d in await cursor.to_list()]
+        return [self._model(d, Giveaway) for d in await cursor.to_list()]
 
     async def add_entrant(self, message_id: str, user_id: str, now: datetime) -> Giveaway | None:
         """Enter *user_id* in the giveaway of *message_id* if it is still open at *now*.
@@ -115,7 +108,7 @@ class GiveawayRepository(GuildRepository):
             update,
             return_document=ReturnDocument.BEFORE,
         )
-        return self._doc_to_giveaway(doc) if doc else None
+        return self._model(doc, Giveaway) if doc else None
 
     @translates_db_errors
     async def claim_draw(self, giveaway_id: str) -> Giveaway | None:
@@ -133,7 +126,7 @@ class GiveawayRepository(GuildRepository):
             {"$set": {"drawn": True, "winners": []}},
             return_document=ReturnDocument.AFTER,
         )
-        return self._doc_to_giveaway(doc) if doc else None
+        return self._model(doc, Giveaway) if doc else None
 
     @translates_db_errors
     async def release_draw(self, giveaway_id: str) -> None:
