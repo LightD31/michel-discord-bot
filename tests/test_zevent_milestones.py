@@ -12,6 +12,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from discord_fakes import FakeChannel
 
 from extensions.zevent import tasks as module
 from extensions.zevent._common import ZeventGuild
@@ -19,15 +20,6 @@ from extensions.zevent.tasks import TasksMixin
 from src.core.errors import DatabaseError
 
 INTERVAL = 100_000
-
-
-class FakeChannel:
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-
-    async def send(self, content):
-        self.sent.append(content)
-        return SimpleNamespace(id=1)
 
 
 class Tracker(TasksMixin):
@@ -92,7 +84,7 @@ def test_the_first_milestone_of_an_edition_is_announced() -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 93_384.62))
     run(tracker.check_and_send_milestone(tracker.guild, 100_501.17))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
 
 
 def test_the_first_reading_only_sets_the_baseline() -> None:
@@ -101,7 +93,7 @@ def test_the_first_reading_only_sets_the_baseline() -> None:
 
     run(tracker.check_and_send_milestone(tracker.guild, 5_243_000))
 
-    assert tracker.channel.sent == []
+    assert tracker.channel.texts == []
     assert tracker.guild.last_milestone == 5_200_000
 
 
@@ -111,7 +103,7 @@ def test_a_restart_still_announces_the_next_milestone() -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 5_243_000))
     run(tracker.check_and_send_milestone(tracker.guild, 5_301_000))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 5 300 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 5 300 000 € récoltés ! 🎉"]
 
 
 def test_a_milestone_is_announced_once() -> None:
@@ -121,7 +113,7 @@ def test_a_milestone_is_announced_once() -> None:
     for total in (100_501, 120_000, 199_999):
         run(tracker.check_and_send_milestone(tracker.guild, total))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_several_milestones_at_once_announce_the_highest() -> None:
@@ -131,7 +123,7 @@ def test_several_milestones_at_once_announce_the_highest() -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 10_000))
     run(tracker.check_and_send_milestone(tracker.guild, 430_000))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 400 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 400 000 € récoltés ! 🎉"]
 
 
 def test_a_total_that_dips_does_not_re_announce() -> None:
@@ -143,7 +135,7 @@ def test_a_total_that_dips_does_not_re_announce() -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 99_800))
     run(tracker.check_and_send_milestone(tracker.guild, 100_600))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_the_comparison_line_is_appended_when_available() -> None:
@@ -157,7 +149,7 @@ def test_the_comparison_line_is_appended_when_available() -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 93_000))
     run(tracker.check_and_send_milestone(tracker.guild, 100_501))
 
-    assert tracker.channel.sent[0].endswith("\n4 h d'avance sur 2025")
+    assert tracker.channel.texts[0].endswith("\n4 h d'avance sur 2025")
 
 
 # ─── Surviving a reboot ───────────────────────────────────────────────
@@ -181,7 +173,7 @@ def test_a_reboot_resumes_from_the_stored_marker(store) -> None:
     # Back up with the total already past the next palier.
     run(tracker.check_and_send_milestone(tracker.guild, 205_000))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 200 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 200 000 € récoltés ! 🎉"]
 
 
 def test_a_reboot_does_not_re_announce_the_stored_marker(store) -> None:
@@ -191,7 +183,7 @@ def test_a_reboot_does_not_re_announce_the_stored_marker(store) -> None:
     run(tracker.load_milestone_marker(tracker.guild))
     run(tracker.check_and_send_milestone(tracker.guild, 205_000))
 
-    assert tracker.channel.sent == []
+    assert tracker.channel.texts == []
 
 
 def test_a_new_edition_ignores_last_year_s_marker(store) -> None:
@@ -203,7 +195,7 @@ def test_a_new_edition_ignores_last_year_s_marker(store) -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 40_000))
     run(tracker.check_and_send_milestone(tracker.guild, 101_000))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
 
 
 def test_an_unreachable_database_still_announces(store) -> None:
@@ -215,7 +207,7 @@ def test_an_unreachable_database_still_announces(store) -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 93_000))
     run(tracker.check_and_send_milestone(tracker.guild, 100_501))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
 
 
 def test_an_unconfigured_database_still_announces(store) -> None:
@@ -228,7 +220,7 @@ def test_an_unconfigured_database_still_announces(store) -> None:
     run(tracker.check_and_send_milestone(tracker.guild, 93_000))
     run(tracker.check_and_send_milestone(tracker.guild, 100_501))
 
-    assert tracker.channel.sent == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
+    assert tracker.channel.texts == ["🎉 Nouveau palier atteint : 100 000 € récoltés ! 🎉"]
 
 
 @pytest.mark.parametrize(

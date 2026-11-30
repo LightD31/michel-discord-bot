@@ -18,7 +18,7 @@ Michel is a modular Discord bot. It offers, among other things:
 - notifications (RSS, YouTube, Twitch, events…);
 - AI-generated answers.
 
-Each server's administrators choose which modules are enabled and how they are configured. A few commands (such as `/random`) can also be used outside servers, through Discord's user install; `/ask` cannot.
+Each server's administrators choose which modules are enabled and how they are configured. A few commands (such as `/choisir (/pick)`) can also be used outside servers, through Discord's user install; `/demander (/ask)` cannot.
 
 The Bot is provided **free of charge**, as a hobby project. There is no subscription, no payment and no service-level commitment.
 
@@ -57,7 +57,7 @@ You keep the rights to what you submit through the Bot: questions, suggestions, 
 
 ## 7. AI-generated answers
 
-`/ask` and the replies to mentions are produced by third-party language models (via OpenRouter and/or NanoGPT).
+`/demander (/ask)` and the replies to mentions are produced by third-party language models (via OpenRouter and/or NanoGPT).
 
 - **Reliability:** answers can be wrong, incomplete, outdated or inappropriate. They are not professional advice (medical, legal, financial or other), and you use them at your own risk.
 - **Third-party terms:** using these features also means accepting the usage policies of the AI providers involved.

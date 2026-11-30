@@ -12,6 +12,8 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from discord_fakes import FakeBot, FakeGuild, FakeMember
+from interactions import Permissions
 from starlette.requests import Request
 
 import src.webui.auth as auth_module
@@ -313,34 +315,13 @@ def test_developer_bypasses_guild_check():
 # run_coroutine_threadsafe accepts as long as it keeps running.
 
 
-class FakeMember:
-    def __init__(self, user_id: int, permissions: int) -> None:
-        self.id = user_id
-        self.guild_permissions = permissions
-
-
-class FakeGuild:
-    def __init__(self, guild_id: int, owner_id: int, members: dict[int, FakeMember]) -> None:
-        self.id = guild_id
-        self.owner_id = owner_id
-        self.members = members
-        self.fetches = 0
-
-    async def fetch_member(self, user_id: int):
-        self.fetches += 1
-        return self.members.get(int(user_id))
-
-    def is_owner(self, user_id) -> bool:
-        return int(user_id) == self.owner_id
-
-
-class FakeBot:
-    def __init__(self, *guilds: FakeGuild) -> None:
-        self.guilds = list(guilds)
-        self.is_ready = True
-
-    def get_guild(self, guild_id: int):
-        return next((g for g in self.guilds if g.id == int(guild_id)), None)
+def guild_with(gid: int, owner_id: int, members: dict[int, int]) -> FakeGuild:
+    """A guild of *owner_id*, whose members hold these permission bits."""
+    guild = FakeGuild(gid)
+    guild.owner_id = owner_id
+    for uid, bits in members.items():
+        guild.add_member(FakeMember(uid, permissions=Permissions(bits)))
+    return guild
 
 
 def live_ctx(bot) -> WebUIContext:
@@ -356,7 +337,7 @@ def run_live(ctx: WebUIContext, coro_factory):
 
 
 def test_read_guild_access_resolves_membership_and_permissions():
-    guild = FakeGuild(1, owner_id=5, members={7: FakeMember(7, 0x20), 5: FakeMember(5, 0)})
+    guild = guild_with(1, owner_id=5, members={7: 0x20, 5: 0})
     bot = FakeBot(guild)
     read = lambda gid, uid: asyncio.run(read_guild_access(bot, gid, uid))  # noqa: E731
     assert read("1", "7") == GuildAccess(is_member=True, permissions=0x20)
@@ -369,7 +350,7 @@ def test_live_check_overrides_a_stale_oauth_snapshot():
     """Demoted after login: the snapshot still claims MANAGE_GUILD, the bot knows better."""
     from fastapi import HTTPException
 
-    guild = FakeGuild(1, owner_id=5, members={42: FakeMember(42, 0)})
+    guild = guild_with(1, owner_id=5, members={42: 0})
     ctx = live_ctx(FakeBot(guild))
     session = make_session(guilds=[{"id": "1", "permissions": "32"}])
     ctx.oauth.sessions[session.token_hash] = session
@@ -380,13 +361,13 @@ def test_live_check_overrides_a_stale_oauth_snapshot():
     assert exc.value.status_code == 403
 
     # Promoted: allowed even though the snapshot says nothing.
-    guild.members[42] = FakeMember(42, 0x8)
+    guild.add_member(FakeMember(42, permissions=Permissions.ADMINISTRATOR))
     ctx._access_cache.clear()
     assert run_live(ctx, lambda: ctx.require_guild_admin(request, "1")) is session
 
 
 def test_live_check_is_cached_briefly():
-    guild = FakeGuild(1, owner_id=5, members={42: FakeMember(42, 0x20)})
+    guild = guild_with(1, owner_id=5, members={42: 0x20})
     ctx = live_ctx(FakeBot(guild))
     session = make_session()
 
@@ -396,7 +377,7 @@ def test_live_check_is_cached_briefly():
         return first, second
 
     assert run_live(ctx, twice) == (True, True)
-    assert guild.fetches == 1
+    assert guild.member_fetches == 1
 
 
 def test_live_check_fails_closed():
@@ -423,8 +404,8 @@ def test_live_check_fails_closed():
 def test_require_guild_admin_enforces_per_guild_access():
     from fastapi import HTTPException
 
-    guild_one = FakeGuild(1, owner_id=5, members={42: FakeMember(42, 0x20)})
-    guild_two = FakeGuild(2, owner_id=5, members={42: FakeMember(42, 0)})
+    guild_one = guild_with(1, owner_id=5, members={42: 0x20})
+    guild_two = guild_with(2, owner_id=5, members={42: 0})
     ctx = live_ctx(FakeBot(guild_one, guild_two))
     session = make_session()
     ctx.oauth.sessions[session.token_hash] = session
@@ -453,7 +434,7 @@ def test_require_guild_admin_rejects_other_spellings_of_an_id(alias):
     """int() reads all of these as a guild the user manages; config.json would not."""
     from fastapi import HTTPException
 
-    guild = FakeGuild(1, owner_id=5, members={42: FakeMember(42, 0x20)})
+    guild = guild_with(1, owner_id=5, members={42: 0x20})
     ctx = live_ctx(FakeBot(guild))
     session = make_session()
     ctx.oauth.sessions[session.token_hash] = session
@@ -626,7 +607,7 @@ def test_require_guild_member_reads_membership_live():
     """A member of the guild passes, whatever their rights; a former member doesn't."""
     from fastapi import HTTPException
 
-    guild = FakeGuild(1, owner_id=5, members={42: FakeMember(42, 0)})
+    guild = guild_with(1, owner_id=5, members={42: 0})
     ctx = live_ctx(FakeBot(guild))
     session = make_session(guilds=[{"id": "1", "permissions": "0"}])
     ctx.oauth.sessions[session.token_hash] = session
@@ -643,8 +624,8 @@ def test_require_guild_member_reads_membership_live():
 def test_require_guild_member_refuses_other_guilds_odd_ids_and_strangers():
     from fastapi import HTTPException
 
-    guild = FakeGuild(1, owner_id=5, members={42: FakeMember(42, 0)})
-    ctx = live_ctx(FakeBot(guild, FakeGuild(2, owner_id=5, members={})))
+    guild = guild_with(1, owner_id=5, members={42: 0})
+    ctx = live_ctx(FakeBot(guild, guild_with(2, owner_id=5, members={})))
     session = make_session()
     ctx.oauth.sessions[session.token_hash] = session
     request = make_authed_request(session.session_token)
@@ -660,7 +641,7 @@ def test_require_guild_member_refuses_other_guilds_odd_ids_and_strangers():
 def test_a_developer_gets_no_pass_on_the_member_tier():
     from fastapi import HTTPException
 
-    ctx = live_ctx(FakeBot(FakeGuild(1, owner_id=5, members={})))
+    ctx = live_ctx(FakeBot(guild_with(1, owner_id=5, members={})))
     ctx.oauth = make_oauth(developer_ids=lambda: ["42"])
     session = make_session()
     ctx.oauth.sessions[session.token_hash] = session

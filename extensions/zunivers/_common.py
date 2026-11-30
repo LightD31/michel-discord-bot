@@ -195,7 +195,8 @@ class ZuniversNinjaSection(SchemaBase):
         description=(
             "Interface web de ZUnivers Ninja, accessible aux joueurs. /zunivers ninja affiche "
             "un bouton vers la page du joueur, et les membres qui l'activent via /zunivers "
-            "journa set ninja:True reçoivent ce lien dans leurs rappels. Vide = aucun lien."
+            "journa activer ninja:True (ou « Mon espace ») reçoivent ce lien dans leurs rappels. "
+            "Vide = aucun lien."
         ),
     )
 

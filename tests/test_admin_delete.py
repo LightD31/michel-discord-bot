@@ -1,44 +1,41 @@
 """/effacer answers before a long purge, reports what it deleted and checks its message ids."""
 
-from types import SimpleNamespace
-
+from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember
 from interactions import Permissions
 
 from extensions.admin import AdminExtension
 
 
-class FakeChannel:
-    id = 5
+def purge_setup(deleted=3):
+    """A moderator's /effacer in a channel whose purge reports *deleted* messages.
 
-    def __init__(self, events, deleted=3):
-        self.events = events
-        self.deleted = deleted
+    Each step is logged in order: the ack, the purge, the reply.
+    """
+    guild = FakeGuild()
+    channel = guild.add_channel(FakeChannel(5))
+    channel.purge_result = deleted
+    ctx = FakeCtx(guild.add_member(FakeMember(1, "mod", permissions=Permissions.ALL)), channel)
+    events = []
+    purge, defer, send = channel.purge, ctx.defer, ctx.send
 
-    def permissions_for(self, member):
-        return Permissions.ALL
+    async def logged_purge(**kwargs):
+        events.append(("purge", kwargs))
+        return await purge(**kwargs)
 
-    async def purge(self, **kwargs):
-        self.events.append(("purge", kwargs))
-        return self.deleted
+    async def logged_defer(**kwargs):
+        events.append(("defer", kwargs))
+        return await defer(**kwargs)
 
+    async def logged_send(content=None, **kwargs):
+        events.append(("send", content))
+        return await send(content, **kwargs)
 
-class FakeCtx:
-    def __init__(self, channel):
-        self.channel = channel
-        self.user = SimpleNamespace(id=1, username="mod")
-        self.author = self.user
-        self.events = channel.events
-
-    async def defer(self, **kwargs):
-        self.events.append(("defer", kwargs))
-
-    async def send(self, content=None, **kwargs):
-        self.events.append(("send", content))
+    channel.purge, ctx.defer, ctx.send = logged_purge, logged_defer, logged_send
+    return ctx, events
 
 
 async def test_the_purge_runs_after_the_ack_and_reports_its_count():
-    events = []
-    ctx = FakeCtx(FakeChannel(events, deleted=3))
+    ctx, events = purge_setup(deleted=3)
     await AdminExtension.delete.callback(object(), ctx, 50, None, "123", None)
     assert [name for name, _ in events] == ["defer", "purge", "send"]
     assert events[1][1]["before"] == 123 and "after" not in events[1][1]
@@ -46,8 +43,7 @@ async def test_the_purge_runs_after_the_ack_and_reports_its_count():
 
 
 async def test_a_malformed_message_id_purges_nothing():
-    events = []
-    ctx = FakeCtx(FakeChannel(events))
+    ctx, events = purge_setup()
     await AdminExtension.delete.callback(object(), ctx, 50, None, "hier", None)
     assert [name for name, _ in events] == ["send"]
     assert "ID de message" in events[0][1]

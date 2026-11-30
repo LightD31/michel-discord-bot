@@ -11,6 +11,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from discord_fakes import two_guilds_bot
 from fastapi import HTTPException
 from webui_fakes import FakeWebUI
 
@@ -28,35 +29,9 @@ GUILD = "1"
 STORED_PASSWORD = "stored-admin-password"  # pragma: allowlist secret
 
 
-class FakeChannel:
-    def __init__(self, cid: int, guild_id: str) -> None:
-        self.id = cid
-        self._guild_id = guild_id
-
-    async def send(self, *args, **kwargs):  # noqa: ARG002 — never called here
-        raise AssertionError("nothing is posted by a save")
-
-
-class FakeBot:
-    """Channels 1x belong to guild 1, 2x to guild 2; anything else is unknown."""
-
-    def __init__(self) -> None:
-        self.fetched: list[int] = []
-
-    async def fetch_guild(self, gid):
-        return SimpleNamespace(id=int(gid), roles=[])
-
-    async def fetch_channel(self, cid):
-        self.fetched.append(int(cid))
-        owner = str(cid)[0]
-        if len(str(cid)) != 2 or owner not in "12":
-            raise LookupError("Unknown Channel")
-        return FakeChannel(int(cid), owner)
-
-
 def fake_ctx(stored: dict | None = None) -> FakeWebUI:
     return FakeWebUI.with_server(
-        GUILD, stored, session=SimpleNamespace(username="admin", user_id="9"), bot=FakeBot()
+        GUILD, stored, session=SimpleNamespace(username="admin", user_id="9"), bot=two_guilds_bot()
     )
 
 
@@ -112,7 +87,7 @@ def test_only_channels_the_save_adds_are_checked():
     # A channel deleted since the last save doesn't block an unrelated edit.
     ctx = fake_ctx({"moduleXp": {"enabled": True, "xpChannelId": "99"}})
     save(ctx, "moduleXp", {"enabled": True, "xpChannelId": "99", "xpPinMessage": True})
-    assert ctx.bot.fetched == []
+    assert ctx.bot.fetched_channels == []
     assert ctx.writes == 1
 
 
@@ -144,7 +119,7 @@ def test_channel_and_role_lists_are_read_entry_by_entry():
 
 
 def test_a_role_menu_is_only_posted_in_the_guilds_own_channels():
-    bot = FakeBot()
+    bot = two_guilds_bot()
     guild, channel = asyncio.run(rolemenu_routes._resolve_guild_and_channel(bot, GUILD, "12"))
     assert guild.id == 1 and channel.id == 12
 

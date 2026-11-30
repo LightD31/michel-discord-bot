@@ -5,73 +5,17 @@ from datetime import timedelta
 import pytest
 from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember, bare_extension, run
 from interactions import Permissions
+from tricount_fakes import MemoryTricount
 
 import extensions.tricount.recurring as recurring_module
 from extensions.tricount import TricountExtension
 from src.core import clock
 
 
-class MemoryTricount:
-    def __init__(self):
-        self.groups = {
-            "G": {"_id": "G", "name": "Coloc", "members": [3, 4], "creator": 4, "active": True}
-        }
-        self.recurring: dict[str, dict] = {}
-        self.expenses: list[dict] = []
-
-    async def find_active_group(self, name):
-        return next((g for g in self.groups.values() if g["name"] == name and g["active"]), None)
-
-    async def find_active_group_by_id(self, group_id):
-        group = self.groups.get(group_id)
-        return group if group and group["active"] else None
-
-    async def add_recurring(self, data):
-        rid = f"r{len(self.recurring) + 1}"
-        self.recurring[rid] = {**data, "_id": rid}
-        return rid
-
-    async def list_active_recurring(self, user_id, group_name=None):
-        return [
-            d
-            for d in self.recurring.values()
-            if d["active"]
-            and d["added_by"] == user_id
-            and (group_name is None or d["group_name"] == group_name)
-        ]
-
-    async def list_due_recurring(self, now):
-        return [d for d in self.recurring.values() if d["active"] and d["next_run"] <= now]
-
-    async def claim_recurring(self, doc, next_run):
-        stored = self.recurring[doc["_id"]]
-        if stored["next_run"] != doc["next_run"]:
-            return False
-        stored["next_run"] = next_run
-        return True
-
-    async def add_expense(self, data):
-        self.expenses.append(data)
-
-    async def find_active_recurring(self, recurring_id):
-        doc = self.recurring.get(str(recurring_id))
-        return doc if doc and doc["active"] else None
-
-    async def stop_recurring(self, recurring_id):
-        doc = self.recurring.get(recurring_id)
-        if not doc or not doc["active"]:
-            return False
-        doc["active"] = False
-        return True
-
-    async def deactivate_recurring(self, recurring_id):
-        self.recurring[recurring_id]["active"] = False
-
-
 @pytest.fixture
 def setup(monkeypatch, store_config):
     store_config({"servers": {"1": {"moduleTricount": {"enabled": True}}}})
-    repo = MemoryTricount()
+    repo = MemoryTricount({"_id": "G", "name": "Coloc", "members": [3, 4], "creator": 4})
     monkeypatch.setattr(recurring_module, "TricountRepository", lambda guild_id: repo)
     guild = FakeGuild(1)
     channel = guild.add_channel(FakeChannel(10))
@@ -129,7 +73,7 @@ async def test_the_tick_books_a_due_expense_once_and_moves_it_on(setup):
     await TricountExtension.recurring_tick.callback(ext)
     await TricountExtension.recurring_tick.callback(ext)
 
-    (expense,) = repo.expenses
+    (expense,) = repo.expenses.values()
     assert expense["amount"] == 600.0 and expense["participants"] == [3, 4]
     assert expense["description"] == "🔁 Loyer"
     assert doc["next_run"] > clock.now() + timedelta(days=6)
@@ -142,7 +86,7 @@ async def test_a_recurrence_claimed_elsewhere_books_nothing(setup):
     doc["next_run"] = clock.now() - timedelta(minutes=1)
     repo.claim_recurring = _lost
     await TricountExtension.recurring_tick.callback(ext)
-    assert repo.expenses == []
+    assert repo.expenses == {}
 
 
 async def _lost(doc, next_run):
@@ -156,7 +100,7 @@ async def test_a_deleted_group_stops_its_recurrences(setup):
     doc["next_run"] = clock.now() - timedelta(minutes=1)
     repo.groups["G"]["active"] = False
     await TricountExtension.recurring_tick.callback(ext)
-    assert not doc["active"] and repo.expenses == []
+    assert not doc["active"] and repo.expenses == {}
 
 
 async def test_list_and_stop(setup):
@@ -179,7 +123,7 @@ async def test_a_recurrence_whose_payer_left_stops_instead_of_booking(setup):
     doc["next_run"] = clock.now() - timedelta(minutes=1)
     repo.groups["G"]["members"] = [4]
     await TricountExtension.recurring_tick.callback(ext)
-    assert not doc["active"] and repo.expenses == []
+    assert not doc["active"] and repo.expenses == {}
 
 
 async def test_another_member_cannot_stop_a_recurrence(setup):

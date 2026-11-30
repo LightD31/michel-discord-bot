@@ -12,6 +12,7 @@ import pytest
 from discord_fakes import bare_extension
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from giveaway_fakes import MemoryGiveaways
 from webui_fakes import FakeWebUI, member_session
 
 import extensions.giveaway as giveaway_ext
@@ -251,30 +252,16 @@ def giveaway(message_id, **kw):
     )
 
 
-class MemoryGiveaways:
-    def __init__(self, *items):
-        self.items = {g.message_id: g for g in items}
-
-    async def remove_entrant(self, message_id, user_id, now):
-        g = self.items.get(message_id)
-        if g is None or g.drawn or g.ends_at <= now:
-            return None
-        before = g.model_copy(deep=True)
-        g.entrants = [e for e in g.entrants if e != user_id]
-        return before
-
-    async def list_for_member(self, user_id, limit):
-        return [g for g in self.items.values() if user_id in g.entrants + g.winners][:limit]
-
-
 @pytest.fixture
 def giveaways(store_config, monkeypatch):
     on(store_config, "moduleGiveaway")
-    repo = MemoryGiveaways(
+    repo = MemoryGiveaways()
+    for g in (
         giveaway("10", entrants=[ME, "7"]),
         giveaway("11", entrants=["7"]),
         giveaway("12", drawn=True, entrants=[ME], winners=[ME], ends_at=NOW - timedelta(days=1)),
-    )
+    ):
+        repo.items[g.message_id] = g
     refreshed = []
     ext = bare_extension(
         GiveawayExtension,

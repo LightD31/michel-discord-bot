@@ -61,7 +61,7 @@ class FakeScheduledEvent:
         self.deleted = True
 
 
-class FakeGuild:
+class EventsGuild:
     def __init__(self, events: list[FakeScheduledEvent] | None = None):
         self.events = events or []
         self.created: list[dict] = []
@@ -85,7 +85,7 @@ class FakeGuild:
 class FakeClient:
     user = SimpleNamespace(id=BOT_ID)
 
-    def __init__(self, guild: FakeGuild):
+    def __init__(self, guild: EventsGuild):
         self.guild = guild
 
     async def fetch_guild(self, guild_id):
@@ -95,7 +95,7 @@ class FakeClient:
 class Tracker(ApiMixin, DiscordEventMixin):
     """The two mixins under test, wired up the way ``Zevent`` wires them."""
 
-    def __init__(self, guild: FakeGuild, event_end: datetime | None = EVENT_END):
+    def __init__(self, guild: EventsGuild, event_end: datetime | None = EVENT_END):
         self.guild = guild
         self.client = FakeClient(guild)
         # The guild's tracker state and its module settings, as ``Zevent._guilds``
@@ -147,7 +147,7 @@ def run(coro):
 
 
 def test_creates_an_active_event_mid_marathon(now) -> None:
-    guild = FakeGuild()
+    guild = EventsGuild()
     tracker = Tracker(guild)
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
@@ -169,7 +169,7 @@ def test_an_unchanged_cycle_makes_no_discord_call(now) -> None:
     ``edit()`` never refreshes the model, so a diff run against the fetched
     object would re-send the same payload on every tick.
     """
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     event = tracker.state.scheduled_event
     event.edits.clear()
@@ -182,7 +182,7 @@ def test_an_unchanged_cycle_makes_no_discord_call(now) -> None:
 
 def test_a_moving_total_is_pushed_once_per_change(now) -> None:
     """Name and description move together, in a single edit."""
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     event = tracker.state.scheduled_event
     event.edits.clear()
@@ -197,7 +197,7 @@ def test_a_moving_total_is_pushed_once_per_change(now) -> None:
 
 def test_announced_event_is_started_when_the_edition_opens(now) -> None:
     now["now"] = EVENT_START - timedelta(days=2)
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(0), None, concert_active=False))
     event = tracker.state.scheduled_event
     assert event.start_time == EVENT_START
@@ -211,7 +211,7 @@ def test_announced_event_is_started_when_the_edition_opens(now) -> None:
 
 def test_an_api_outage_leaves_the_announced_total_alone(now) -> None:
     """A failed fetch is not news: the total only grows, so keep the last one."""
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     event = tracker.state.scheduled_event
     event.edits.clear()
@@ -226,7 +226,7 @@ def test_an_api_outage_leaves_the_announced_total_alone(now) -> None:
 
 def test_running_event_is_completed_past_the_end(now) -> None:
     """Completed, not deleted — even though the model still reads SCHEDULED."""
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     event = tracker.state.scheduled_event
     assert event.status == ScheduledEventStatus.SCHEDULED  # edit() never refreshes it
@@ -242,7 +242,7 @@ def test_running_event_is_completed_past_the_end(now) -> None:
 
 def test_announced_event_is_cancelled_when_the_tracker_is_finished(now) -> None:
     now["now"] = EVENT_START - timedelta(days=2)
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(0), None, concert_active=False))
     event = tracker.state.scheduled_event
 
@@ -255,7 +255,7 @@ def test_announced_event_is_cancelled_when_the_tracker_is_finished(now) -> None:
 def test_finishing_sticks_across_later_refresh_cycles(now) -> None:
     """The refresh loop keeps running after ``/zevent-fin`` — it must not
     resurrect the event that command just closed."""
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     tracker.guild.created.clear()
 
@@ -277,7 +277,7 @@ def test_recovers_the_event_this_bot_created(now) -> None:
         end_time=EVENT_END,
         location=TWITCH_URL,
     )
-    tracker = Tracker(FakeGuild([existing]))
+    tracker = Tracker(EventsGuild([existing]))
 
     run(tracker.recover())
 
@@ -303,7 +303,7 @@ def test_ignores_events_from_other_bots_and_other_channels(now) -> None:
         end_time=EVENT_END,
         location="https://twitch.tv/quelquun",
     )
-    tracker = Tracker(FakeGuild([someone_else, other_stream]))
+    tracker = Tracker(EventsGuild([someone_else, other_stream]))
 
     run(tracker.recover())
 
@@ -319,7 +319,7 @@ def test_ignores_an_already_completed_event(now) -> None:
         location=TWITCH_URL,
     )
     finished.status = ScheduledEventStatus.COMPLETED
-    tracker = Tracker(FakeGuild([finished]))
+    tracker = Tracker(EventsGuild([finished]))
 
     run(tracker.recover())
 
@@ -332,7 +332,7 @@ def test_ignores_an_already_completed_event(now) -> None:
 def test_the_concert_points_at_the_twitch_channel(now) -> None:
     """One channel carries the opening concert, so that is where to send people."""
     now["now"] = EVENT_START + timedelta(hours=1)
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(0), None, concert_active=True))
 
@@ -342,7 +342,7 @@ def test_the_concert_points_at_the_twitch_channel(now) -> None:
 def test_the_location_moves_to_the_site_when_the_marathon_starts(now) -> None:
     """From then on every participant streams on their own channel."""
     now["now"] = EVENT_START + timedelta(hours=1)
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(0), None, concert_active=True))
     event = tracker.state.scheduled_event
     event.edits.clear()
@@ -354,7 +354,7 @@ def test_the_location_moves_to_the_site_when_the_marathon_starts(now) -> None:
 
 
 def test_the_location_is_not_rewritten_every_cycle(now) -> None:
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     event = tracker.state.scheduled_event
     event.edits.clear()
@@ -373,7 +373,7 @@ def test_an_event_created_during_the_concert_is_still_recovered(now) -> None:
         end_time=EVENT_END,
         location=TWITCH_URL,
     )
-    tracker = Tracker(FakeGuild([existing]))
+    tracker = Tracker(EventsGuild([existing]))
 
     run(tracker.recover())
 
@@ -385,7 +385,7 @@ def test_an_event_created_during_the_concert_is_still_recovered(now) -> None:
 
 def test_only_a_twitch_channel_configured_keeps_using_it(now, monkeypatch) -> None:
     monkeypatch.setattr(module, "WEBSITE_URL", "")
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
 
@@ -395,7 +395,7 @@ def test_only_a_twitch_channel_configured_keeps_using_it(now, monkeypatch) -> No
 def test_only_a_site_configured_uses_it_throughout(now, monkeypatch) -> None:
     monkeypatch.setattr(module, "TWITCH_URL", "")
     now["now"] = EVENT_START + timedelta(hours=1)
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(0), None, concert_active=True))
 
@@ -405,7 +405,7 @@ def test_only_a_site_configured_uses_it_throughout(now, monkeypatch) -> None:
 def test_neither_url_configured_disables_the_event(now, monkeypatch) -> None:
     monkeypatch.setattr(module, "TWITCH_URL", "")
     monkeypatch.setattr(module, "WEBSITE_URL", "")
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
 
@@ -447,7 +447,7 @@ def cover(monkeypatch):
 
 
 def test_the_cover_is_uploaded_with_the_new_event(now, cover) -> None:
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
 
@@ -457,7 +457,7 @@ def test_the_cover_is_uploaded_with_the_new_event(now, cover) -> None:
 
 def test_the_cover_is_not_re_uploaded_on_later_cycles(now, cover) -> None:
     """It is decoration, not state: fetching it once per process is enough."""
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     event = tracker.state.scheduled_event
 
@@ -475,7 +475,7 @@ def test_a_recovered_event_gets_the_cover_on_the_next_cycle(now, cover) -> None:
         end_time=EVENT_END,
         location=TWITCH_URL,
     )
-    tracker = Tracker(FakeGuild([existing]))
+    tracker = Tracker(EventsGuild([existing]))
     run(tracker.recover())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
@@ -486,7 +486,7 @@ def test_a_recovered_event_gets_the_cover_on_the_next_cycle(now, cover) -> None:
 def test_an_unreachable_cover_is_attempted_once_and_dropped(now, cover) -> None:
     """A 404 must not cost a download per refresh — the event ships without it."""
     cover["status"] = 404
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
     run(tracker.sync(payload(1_300_000), None, concert_active=False))
@@ -497,7 +497,7 @@ def test_an_unreachable_cover_is_attempted_once_and_dropped(now, cover) -> None:
 
 def test_an_oversized_cover_is_refused(now, cover) -> None:
     cover["body"] = b"x" * (module.MAX_COVER_BYTES + 1)
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
 
@@ -505,7 +505,7 @@ def test_an_oversized_cover_is_refused(now, cover) -> None:
 
 
 def test_no_cover_configured_means_no_upload(now) -> None:
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
 
@@ -516,7 +516,7 @@ def test_no_cover_configured_means_no_upload(now) -> None:
 
 
 def test_does_nothing_when_the_guild_did_not_ask_for_it(now) -> None:
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     tracker.settings = {}
 
     run(tracker.sync(payload(1_250_000), None, concert_active=False))
@@ -528,7 +528,7 @@ def test_does_nothing_when_the_guild_did_not_ask_for_it(now) -> None:
 
 
 def test_each_guild_that_asks_gets_its_own_event_and_one_cover_download(now, cover) -> None:
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     other = ZeventGuild("2")
     no_event = ZeventGuild("3")
 
@@ -548,7 +548,7 @@ def test_each_guild_that_asks_gets_its_own_event_and_one_cover_download(now, cov
 
 
 def test_finishing_in_one_guild_leaves_the_others_running(now) -> None:
-    tracker = Tracker(FakeGuild())
+    tracker = Tracker(EventsGuild())
     other = ZeventGuild("2")
     settings = {"zeventManageDiscordEvent": True}
     run(tracker.sync(payload(1_250_000), None, concert_active=False))

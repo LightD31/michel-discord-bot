@@ -7,55 +7,39 @@ server manager) can fix or remove anyone's expense.
 import pytest
 from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember, bare_extension, run
 from interactions import Permissions
+from tricount_fakes import MemoryTricount
 
 import extensions.tricount.expenses as expenses_module
 import extensions.tricount.groups as groups_module
 from extensions.tricount import TricountExtension
 
 
-class MemoryTricount:
-    def __init__(self):
-        self.group = {"_id": "G", "name": "Coloc", "members": [3, 4], "creator": 4}
-        self.expenses = {
-            "e1": {
-                "_id": "e1",
-                "group_id": "G",
-                "payer": 3,
-                "added_by": 3,
-                "amount": 1e6,
-                "description": "Farce",
-            }
-        }
-        self.stopped_for: list[int] = []
-
-    async def find_active_group(self, name):
-        return self.group if name == self.group["name"] else None
-
-    async def remove_group_member(self, group_id, user_id):
-        self.group["members"].remove(user_id)
-
-    async def stop_member_recurring(self, group_id, user_id):
-        self.stopped_for.append(user_id)
-        return 1
-
-    async def list_group_expenses(self, group_id):
-        return []
-
-    async def find_expense_in_group(self, expense_id, group_id):
-        return self.expenses.get(expense_id)
-
-    async def delete_expense(self, expense_id, group_id):
-        return self.expenses.pop(expense_id, None) is not None
-
-    async def update_expense_fields(self, expense_id, fields, group_id=None):
-        self.expenses[expense_id].update(fields)
-        return True
+def coloc() -> MemoryTricount:
+    """« Coloc »: 3 and 4, created by 4; 3's expense e1 and 3's monthly rent."""
+    repo = MemoryTricount({"_id": "G", "name": "Coloc", "members": [3, 4], "creator": 4})
+    repo.expenses["e1"] = {
+        "_id": "e1",
+        "group_id": "G",
+        "payer": 3,
+        "added_by": 3,
+        "participants": [3],
+        "amount": 1e6,
+        "description": "Farce",
+    }
+    repo.recurring["r1"] = {
+        "_id": "r1",
+        "group_id": "G",
+        "payer": 3,
+        "added_by": 3,
+        "active": True,
+    }
+    return repo
 
 
 @pytest.fixture
 def setup(monkeypatch, store_config):
     store_config({"servers": {"1": {"moduleTricount": {"enabled": True}}}})
-    repo = MemoryTricount()
+    repo = coloc()
     for module in (groups_module, expenses_module):
         monkeypatch.setattr(module, "TricountRepository", lambda guild_id: repo)
     guild = FakeGuild(1)

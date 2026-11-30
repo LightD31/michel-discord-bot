@@ -75,6 +75,7 @@ class FakeRole:
         self.mentionable = mentionable
         self.permissions = permissions
         self.managed = managed
+        self.color = None
         self.mention = f"<@&{self.id}>"
 
 
@@ -146,7 +147,7 @@ class FakeMessage:
         self.components = components
         self.author = author
         self.channel = channel
-        self.guild = channel.guild if channel is not None else None
+        self.guild = getattr(channel, "guild", None)
         self.reactions: list[Any] = []
         self.added_reactions: list[str] = []
         self.edits: list[dict[str, Any]] = []
@@ -209,6 +210,22 @@ class FakeChannel:
         self.messages: dict[int, FakeMessage] = {}
         # Per-member permissions in this channel; members not listed hold their guild ones.
         self.overrides: dict[int, Permissions] = {}
+        self.type = 0  # a text channel
+        self.purges: list[dict[str, Any]] = []
+        self.purge_result = 0  # how many messages a purge reports deleted
+        self.edits: list[dict[str, Any]] = []
+        self.edit_error: Exception | None = None  # raised by edit(), e.g. discord_error()
+        self.permission_changes: list[dict[str, Any]] = []
+
+    @property
+    def texts(self) -> list[str]:
+        """The text of every message sent here, in order."""
+        return [m.content or "" for m in self.sent]
+
+    @property
+    def untouched(self) -> bool:
+        """Nothing was sent, purged, edited or overwritten here."""
+        return not (self.sent or self.purges or self.edits or self.permission_changes)
 
     async def send(self, content: str | None = None, **kwargs: Any) -> FakeMessage:
         message = FakeMessage(content=content, channel=self, **kwargs)
@@ -228,6 +245,19 @@ class FakeChannel:
             return self.overrides[member.id]
         return getattr(member, "guild_permissions", Permissions.NONE)
 
+    async def purge(self, **kwargs: Any) -> int:
+        self.purges.append(kwargs)
+        return self.purge_result
+
+    async def edit(self, **kwargs: Any) -> FakeChannel:
+        if self.edit_error is not None:
+            raise self.edit_error
+        self.edits.append(kwargs)
+        return self
+
+    async def add_permission(self, target: Any, **kwargs: Any) -> None:
+        self.permission_changes.append({"target": target, **kwargs})
+
 
 class FakeThread(FakeChannel):
     """A thread opened on a message (Discord gives it the message's id)."""
@@ -238,6 +268,7 @@ class FakeThread(FakeChannel):
         self.archived = self.locked = False
 
     async def edit(self, **kwargs: Any) -> FakeThread:
+        self.edits.append(kwargs)
         self.archived = kwargs.get("archived", self.archived)
         self.locked = kwargs.get("locked", self.locked)
         return self
@@ -260,6 +291,7 @@ class FakeGuild:
         self.bans: list[tuple[Any, dict[str, Any]]] = []
         self.kicks: list[tuple[Any, dict[str, Any]]] = []
         self.unbans: list[tuple[Any, dict[str, Any]]] = []
+        self.member_fetches = 0
         self.me = self.add_member(FakeMember(99, "Michel", bot=True, roles=[FakeRole(position=50)]))
 
     def add_member(self, member: FakeMember) -> FakeMember:
@@ -276,6 +308,7 @@ class FakeGuild:
         return self.members.get(int(uid))
 
     async def fetch_member(self, uid: Any) -> FakeMember | None:
+        self.member_fetches += 1
         return self.members.get(int(uid))
 
     def get_role(self, rid: Any) -> FakeRole | None:
@@ -308,10 +341,12 @@ class FakeGuild:
 
 
 class FakeBot:
-    def __init__(self, guild: FakeGuild | None = None):
+    def __init__(self, *guilds: FakeGuild | None):
         self.user = FakeUser(99, "Michel", bot=True)
-        self.guilds = [guild] if guild else []
+        self.guilds = [g for g in guilds if g is not None]
         self.users: dict[int, FakeUser] = {}
+        self.fetched_channels: list[int] = []  # every fetch_channel, found or not
+        self.is_ready = True
 
     def _channels(self) -> dict[int, FakeChannel]:
         return {cid: ch for guild in self.guilds for cid, ch in guild.channels.items()}
@@ -320,6 +355,7 @@ class FakeBot:
         return self._channels().get(int(cid))
 
     async def fetch_channel(self, cid: Any) -> FakeChannel | None:
+        self.fetched_channels.append(int(cid))
         return self.get_channel(cid)
 
     def get_guild(self, gid: Any) -> FakeGuild | None:
@@ -341,6 +377,17 @@ class FakeBot:
     async def fetch_member(self, uid: Any, gid: Any, **_: Any) -> FakeMember | None:
         guild = self.get_guild(gid)
         return guild.get_member(uid) if guild else None
+
+
+def two_guilds_bot() -> FakeBot:
+    """Guilds 1 and 2: channels 10–19 are guild 1's, 20–29 guild 2's; any other is unknown."""
+    bot = FakeBot()
+    for gid in (1, 2):
+        guild = FakeGuild(gid)
+        for n in range(10):
+            guild.add_channel(FakeChannel(gid * 10 + n))
+        bot.guilds.append(guild)
+    return bot
 
 
 class FakeCtx:
@@ -441,4 +488,5 @@ __all__ = [
     "discord_error",
     "not_found",
     "run",
+    "two_guilds_bot",
 ]

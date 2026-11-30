@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from discord_fakes import FakeMember, two_guilds_bot
 from fastapi import HTTPException
 from interactions import Permissions
 from webui_fakes import FakeWebUI
@@ -170,96 +171,58 @@ def test_the_announcement_lists_the_modules_switched_on():
     assert text.endswith("Tape `/aide` pour voir mes commandes, module par module.")
 
 
-class FakeChannel:
-    def __init__(self, cid, guild_id, *, member_rights, bot_rights):
-        self.id = cid
-        self._guild_id = guild_id
-        self.name = "général"
-        self.rights = {"member": member_rights, "bot": bot_rights}
-        self.sent = []
-
-    def permissions_for(self, who):
-        return self.rights[who.kind]
-
-    async def send(self, **kwargs):
-        self.sent.append(kwargs)
-        return SimpleNamespace(id=99)
+def editors_channel(cid, *, member_rights=ALL_RIGHTS, bot_rights=ALL_RIGHTS):
+    """Channel *cid* of the two guilds, where the editor (9) and Michel hold these rights."""
+    bot = two_guilds_bot()
+    channel = bot.get_channel(cid)
+    editor = bot.get_guild(GUILD).add_member(FakeMember(9, "éditeur"))
+    channel.overrides[editor.id] = member_rights
+    channel.overrides[channel.guild.me.id] = bot_rights
+    return bot, channel
 
 
-class FakeAnnounceBot:
-    def __init__(self, channel):
-        self.channel = channel
-        member = SimpleNamespace(kind="member")
-        self.guild = SimpleNamespace(
-            id=int(GUILD), me=SimpleNamespace(kind="bot"), fetch_member=self._member(member)
-        )
-
-    @staticmethod
-    def _member(member):
-        async def fetch(_uid):
-            return member
-
-        return fetch
-
-    def get_guild(self, _gid):
-        return self.guild
-
-    async def fetch_channel(self, cid):
-        return self.channel if cid == self.channel.id else None
-
-
-def announce(channel, *, is_developer=False):
-    bot = FakeAnnounceBot(channel)
+def announce(bot, channel, *, is_developer=False):
     return asyncio.run(
         post_announcement(bot, GUILD, str(channel.id), "9", "Salut", is_developer=is_developer)
     )
 
 
 def test_michel_announces_where_the_editor_can_write():
-    channel = FakeChannel(11, GUILD, member_rights=ALL_RIGHTS, bot_rights=ALL_RIGHTS)
-    assert announce(channel) == f"https://discord.com/channels/{GUILD}/11/99"
+    bot, channel = editors_channel(11)
+    url = announce(bot, channel)
     (sent,) = channel.sent
-    assert sent["embeds"][0].description == "Salut"
+    assert url == f"https://discord.com/channels/{GUILD}/11/{sent.id}"
+    assert sent.embeds[0].description == "Salut"
 
 
 def test_an_editor_who_cant_write_there_is_refused():
-    channel = FakeChannel(11, GUILD, member_rights=Permissions.VIEW_CHANNEL, bot_rights=ALL_RIGHTS)
+    bot, channel = editors_channel(11, member_rights=Permissions.VIEW_CHANNEL)
     with pytest.raises(HTTPException) as exc:
-        announce(channel)
+        announce(bot, channel)
     assert exc.value.status_code == 403 and "Envoyer des messages" in exc.value.detail
     assert channel.sent == []
 
 
 def test_a_channel_michel_cant_write_in_is_said():
-    channel = FakeChannel(11, GUILD, member_rights=ALL_RIGHTS, bot_rights=Permissions.VIEW_CHANNEL)
+    bot, channel = editors_channel(11, bot_rights=Permissions.VIEW_CHANNEL)
     with pytest.raises(HTTPException) as exc:
-        announce(channel)
+        announce(bot, channel)
     assert exc.value.status_code == 409 and channel.sent == []
 
 
 def test_another_guilds_channel_is_refused():
-    channel = FakeChannel(11, "2", member_rights=ALL_RIGHTS, bot_rights=ALL_RIGHTS)
+    bot, channel = editors_channel(21)  # guild 2's
     with pytest.raises(HTTPException) as exc:
-        announce(channel, is_developer=True)
+        announce(bot, channel, is_developer=True)
     assert exc.value.status_code == 422 and channel.sent == []
 
 
 # ── routes ──────────────────────────────────────────────────────────────
 
 
-class FakeBot:
-    """Channels 1x belong to guild 1, 2x to guild 2."""
-
-    async def fetch_channel(self, cid):
-        owner = str(cid)[0]
-        if len(str(cid)) != 2 or owner not in "12":
-            raise LookupError("Unknown Channel")
-        return SimpleNamespace(id=int(cid), _guild_id=owner)
-
-
 def fake_ctx(stored: dict | None = None) -> FakeWebUI:
     return FakeWebUI.with_server(
-        GUILD, stored, session=SimpleNamespace(username="admin", user_id="9"), bot=FakeBot()
+        GUILD, stored, session=SimpleNamespace(username="admin", user_id="9"), bot=two_guilds_bot()
     )
 
 

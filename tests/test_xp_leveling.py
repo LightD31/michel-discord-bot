@@ -14,44 +14,11 @@ from discord_fakes import (
     bare_extension,
 )
 from interactions import Permissions
+from xp_fakes import MemoryXp
 
 import extensions.xp.leveling as leveling_module
 from extensions.xp import XpExtension
 from features.xp import TTLCache, announces_level, level_up_destination
-
-
-class MemoryXp:
-    """One guild's xp collection, with the repository's atomic award."""
-
-    def __init__(self):
-        self.users: dict[str, dict] = {}
-        self.events: list[tuple] = []
-
-    async def ensure_collection(self, guild_name=None):
-        return False
-
-    async def get_user(self, user_id):
-        return self.users.get(user_id)
-
-    async def insert_new_user(self, user_id, initial_xp, timestamp):
-        self.users.setdefault(
-            user_id, {"_id": user_id, "xp": initial_xp, "time": timestamp, "msg": 1, "lvl": 0}
-        )
-
-    async def award_xp(self, user_id, xp_gained, message_delta, timestamp, *, min_interval=None):
-        user = self.users.get(user_id)
-        if user is None or (min_interval is not None and user["time"] > timestamp - min_interval):
-            return None
-        user["xp"] += xp_gained
-        user["msg"] += message_delta
-        user["time"] = timestamp
-        return dict(user)
-
-    async def log_event(self, user_id, xp_gained, new_xp, at, source):
-        self.events.append((user_id, xp_gained, source))
-
-    async def set_level(self, user_id, level):
-        self.users[user_id]["lvl"] = level
 
 
 class IdleTask:

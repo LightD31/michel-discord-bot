@@ -63,6 +63,15 @@ class MemoryGiveaways:
     async def list_active(self):
         return [g for g in self.items.values() if not g.drawn and not g.cancelled]
 
+    async def list_for_member(self, user_id, limit):
+        """The open giveaways *user_id* entered and the ones they won, newest end first."""
+        mine = [
+            g
+            for g in self.items.values()
+            if not g.cancelled and ((not g.drawn and user_id in g.entrants) or user_id in g.winners)
+        ]
+        return sorted(mine, key=lambda g: g.ends_at, reverse=True)[:limit]
+
     async def list_drawn(self, limit):
         drawn = [g for g in self.items.values() if g.drawn]
         return sorted(drawn, key=lambda g: g.ends_at, reverse=True)[:limit]

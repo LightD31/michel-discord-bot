@@ -22,7 +22,7 @@ from src.core.errors import DatabaseError
 ME = "42"
 
 
-class FakeCtx(FakeWebUI):
+class MemberCtx(FakeWebUI):
     """The member tier, with members' names answered by the bot (``bot_calls``)."""
 
     def __init__(self, bot=None, member_of=("1",), guilds=None):
@@ -52,7 +52,7 @@ def test_the_server_list_holds_the_servers_i_am_a_member_of(store_config):
     bot = SimpleNamespace(
         guilds=[SimpleNamespace(id=1), SimpleNamespace(id=2), SimpleNamespace(id=3)]
     )
-    ctx = FakeCtx(bot=bot, guilds=[{"id": "1", "name": "Les Copains"}, {"id": "2"}, {"id": "9"}])
+    ctx = MemberCtx(bot=bot, guilds=[{"id": "1", "name": "Les Copains"}, {"id": "2"}, {"id": "9"}])
     out = json.loads(asyncio.run(endpoint(ctx, "GET", "/api/me/servers")(None)).body)
     # 2: no longer a member; 9: Michel left it; 3: I'm not in it.
     assert out == {
@@ -61,7 +61,7 @@ def test_the_server_list_holds_the_servers_i_am_a_member_of(store_config):
 
 
 def test_a_server_i_am_not_a_member_of_is_refused():
-    ctx = FakeCtx()
+    ctx = MemberCtx()
     for method, path, args in (
         ("GET", "/api/me/servers/{server_id}", ("2",)),
         ("DELETE", "/api/me/servers/{server_id}/birthday", ("2",)),
@@ -75,7 +75,7 @@ def test_a_server_i_am_not_a_member_of_is_refused():
 @pytest.mark.parametrize("module", [me_routes, me_modules_routes, me_tricount_routes])
 def test_every_route_takes_the_member_from_the_session(module):
     """No path parameter or body field names a member: whose data it is comes from the session."""
-    router = module.create_router(FakeCtx())
+    router = module.create_router(MemberCtx())
     for route in router.routes:
         source = inspect.getsource(route.endpoint)
         assert "require_guild_member(" in source or "require_session(" in source, route.path
@@ -88,7 +88,7 @@ def test_every_route_takes_the_member_from_the_session(module):
 
 
 def test_when_reads_the_moment_back():
-    when = endpoint(FakeCtx(), "GET", "/api/me/when")
+    when = endpoint(MemberCtx(), "GET", "/api/me/when")
     found = json.loads(asyncio.run(when(None, q="dans 2h")).body)
     assert found["reading"] and found["at"]
     unread = json.loads(asyncio.run(when(None, q="un jour peut-être")).body)
@@ -106,7 +106,7 @@ def test_an_unreadable_section_is_named_not_fatal(store_config, monkeypatch):
     monkeypatch.setattr(me_routes.member_space, "reminders", reminders)
     # No MongoDB in these tests: the XP card can't be read.
     out = json.loads(
-        asyncio.run(endpoint(FakeCtx(), "GET", "/api/me/servers/{server_id}")(None, "1")).body
+        asyncio.run(endpoint(MemberCtx(), "GET", "/api/me/servers/{server_id}")(None, "1")).body
     )
     assert out["unavailable"] == ["xp"] and out["xp"] is None
     assert out["reminders"] == {"limit": 25, "items": []}
@@ -127,7 +127,7 @@ def test_who_i_owe_is_named(store_config, monkeypatch):
         ]
 
     monkeypatch.setattr(me_routes.member_space, "tricount", tricount)
-    ctx = FakeCtx(bot=SimpleNamespace(guilds=[]))
+    ctx = MemberCtx(bot=SimpleNamespace(guilds=[]))
     out = json.loads(
         asyncio.run(endpoint(ctx, "GET", "/api/me/servers/{server_id}")(None, "1")).body
     )
@@ -137,7 +137,7 @@ def test_who_i_owe_is_named(store_config, monkeypatch):
 
 def test_writes_answer_503_when_the_database_is_down(store_config):
     store_config({"servers": {"1": {"moduleBirthday": {"enabled": True}}}})
-    put = endpoint(FakeCtx(), "PUT", "/api/me/servers/{server_id}/birthday")
+    put = endpoint(MemberCtx(), "PUT", "/api/me/servers/{server_id}/birthday")
     with pytest.raises(DatabaseError):  # the app answers it 503 (src/webui/errors.py)
         asyncio.run(put(None, "1", me_routes.BirthdayBody(date="12/03")))
 
@@ -152,7 +152,7 @@ def test_the_deletion_needs_its_confirmation():
 def test_my_agenda_is_the_servers_and_only_where_it_is_on(store_config):
     store_config({"servers": {"1": {"moduleAgenda": {"enabled": True, "agendaDays": 7}}}})
 
-    class Ctx(FakeCtx):
+    class Ctx(MemberCtx):
         async def call_bot(self, func, *args, what: str, **kwargs):  # noqa: ARG002
             self.bot_calls.append((func.__name__, args[1]))
             return {"days": 7, "today": "2026-11-23", "entries": [], "unavailable": []}

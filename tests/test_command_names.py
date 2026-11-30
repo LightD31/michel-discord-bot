@@ -145,6 +145,7 @@ for entry in sorted(os.listdir("extensions")):
                         for o in obj.options or []
                     ],
                     "localised": localised,
+                    "french": str(getattr(obj.name, "french", "") or ""),
                 })
 from src.webui import schemas
 from src.webui.schemas import ModuleHelp
@@ -160,8 +161,17 @@ for entry in sorted(os.listdir("extensions")):
         own = getattr(cls, "HELP", None) if inspect.isclass(cls) else None
         if isinstance(own, ModuleHelp):
             helps[f"extensions.{name}"] = list(own.commands)
+descriptions = [
+    str(field.get("description") or "")
+    for registry in (schemas.MODULE_SCHEMAS, schemas.GLOBAL_CONFIG_SCHEMAS)
+    for schema in registry.values()
+    for field in (schema.get("fields") or {}).values()
+]
 with open(sys.argv[1], "w", encoding="utf-8") as f:
-    json.dump({"commands": found, "helps": helps, "without_help": missing}, f)
+    json.dump(
+        {"commands": found, "helps": helps, "without_help": missing, "descriptions": descriptions},
+        f,
+    )
 """
 
 
