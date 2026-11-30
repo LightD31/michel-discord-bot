@@ -1,5 +1,6 @@
 """The daily vote: keep or remove a song of the playlist, every evening at 20:00."""
 
+import asyncio
 import re
 from datetime import datetime
 
@@ -26,7 +27,9 @@ from features.spotify.votes import (
 )
 from src.core import clock, log_context
 from src.core import logging as logutil
+from src.core.errors import is_expected_failure
 from src.core.logging import log_failure
+from src.core.tasks import spawn
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.messages import (
     copy_embed,
@@ -52,6 +55,17 @@ from ._common import (
 )
 
 logger = logutil.init_logger(__name__)
+
+# After an outage, a guild's daily run is tried again this many seconds after
+# the previous try, once per delay, rather than the next evening.
+DAILY_RETRY_DELAYS = (60, 300, 900)
+
+
+def daily_vote_state(server: ServerData) -> tuple:
+    """What a daily run changes: the open poll, its song, how often it was extended."""
+    infos = server.vote_infos
+    return (infos.get("message_id"), infos.get("track_id"), infos.get("extensions") or 0)
+
 
 # The daily poll's buttons: ``spotify_vote:<choice>``, answered by one callback.
 DAILY_VOTE_PREFIX = "spotify_vote"
@@ -94,10 +108,67 @@ class DailyVoteMixin(SpotifyBase):
             if not server.connected:
                 continue  # no Spotify account connected here yet (P36)
             with log_context.scope(guild_id=server.guild_id):
+                await self._run_daily_vote(server)
+
+    async def _run_daily_vote(self, server: ServerData) -> None:
+        """One guild's daily run; after an outage, tried again later that evening.
+
+        A connection reset from Discord or Spotify used to leave the vote of the
+        day undone until the next evening (2026-11-30).
+        """
+        due = None
+        try:
+            await self.ensure_state(server)
+            due = daily_vote_state(server)
+            await self._randomvote_for_server(server)
+        except Exception as e:
+            log_failure(logger, "Error in randomvote for server %s: %s", server.guild_id, e)
+            if is_expected_failure(e):
+                self._schedule_daily_retry(server, due)
+
+    def _schedule_daily_retry(self, server: ServerData, due: tuple | None) -> None:
+        """Try *server*'s daily run again soon, unless a retry is already waiting."""
+        pending = self._daily_retries.get(server.guild_id)
+        if pending is not None and not pending.done():
+            return
+        self._daily_retries[server.guild_id] = spawn(
+            self._retry_daily_vote(server, due),
+            name=f"spotify-daily-retry-{server.guild_id}",
+            log=logger,
+        )
+
+    async def _retry_daily_vote(self, server: ServerData, due: tuple | None) -> None:
+        """Run the daily vote again after each delay, until it goes through.
+
+        *due* is the vote's state when the failed run began (``None`` when it
+        couldn't be read). A retry only runs while the state is still that one,
+        or no vote is open (the old one closed, the next didn't open): anything
+        else means the run, or a ``/nextvote`` since, got through, and running
+        again would close a fresh poll or extend one twice.
+        """
+        for attempt, delay in enumerate(DAILY_RETRY_DELAYS, start=1):
+            await asyncio.sleep(delay)
+            with log_context.scope(guild_id=server.guild_id):
+                state = daily_vote_state(server)
+                if due is not None and state != due and state[0] is not None:
+                    logger.info("Vote du jour du serveur %s déjà passé", server.guild_id)
+                    return
+                logger.info(
+                    "Vote du jour du serveur %s : nouvel essai (%s/%s)",
+                    server.guild_id,
+                    attempt,
+                    len(DAILY_RETRY_DELAYS),
+                )
                 try:
+                    await self.ensure_state(server)
+                    if due is None:
+                        due = daily_vote_state(server)
                     await self._randomvote_for_server(server)
+                    return
                 except Exception as e:
                     log_failure(logger, "Error in randomvote for server %s: %s", server.guild_id, e)
+                    if not is_expected_failure(e):
+                        return
 
     async def _randomvote_for_server(self, server: ServerData):
         logger.info("Tache randomvote lancée pour le serveur %s", server.guild_id)
@@ -171,13 +242,29 @@ class DailyVoteMixin(SpotifyBase):
             "keep : %s\nremove : %s\nmenfou : %s", tally.conserver, tally.supprimer, tally.menfou
         )
 
-        await message.unpin()
+        await self._unpin_daily_vote(server, message)
         await self._delete_low_vote_reminder(server, channel)
         await self._close_daily_vote(server, message, track_id, song, track, tally, outcome)
         # Recorded before the next vote opens: if opening it fails, the next
         # run opens one rather than read a closed vote whose song may be gone.
         await self._forget_daily_vote(server)
         await self._start_new_vote(server)
+
+    async def _unpin_daily_vote(self, server: ServerData, message) -> None:
+        """Unpin the closing poll. Never fails the vote cycle.
+
+        A pin left behind is cosmetic, and a run tried again after an outage may
+        find the poll already unpinned.
+        """
+        try:
+            await message.unpin()
+        except Exception as e:
+            logger.warning(
+                "Impossible de désépingler le vote %s (serveur %s) : %s",
+                message.id,
+                server.guild_id,
+                e,
+            )
 
     async def _forget_daily_vote(self, server: ServerData) -> None:
         """Record that no daily vote is open."""
@@ -338,8 +425,8 @@ class DailyVoteMixin(SpotifyBase):
             components=daily_vote_buttons(),
             files=[file] if file else None,
         )
-        await message.pin()
-        await channel.purge(deletion_limit=1, after=message)
+        # Recorded as soon as it is posted: if what follows fails, a retry sees
+        # the vote open and doesn't post a second poll.
         server.vote_infos.update(
             {
                 "message_id": str(message.id),
@@ -360,6 +447,8 @@ class DailyVoteMixin(SpotifyBase):
                 "votes": {},
             },
         )
+        await message.pin()
+        await channel.purge(deletion_limit=1, after=message)
 
     @component_callback(DAILY_VOTE_RE)
     async def on_daily_vote(self, ctx: ComponentContext):
@@ -438,6 +527,9 @@ class DailyVoteMixin(SpotifyBase):
         if str(ctx.author.id) not in configured_developer_ids():
             await ctx.send("Commande réservée aux développeurs du bot.", ephemeral=True)
             return
+        # A run takes longer than the 3 s Discord gives for an answer: without
+        # this, the reply failed ("Unknown interaction") after the vote went through.
+        await ctx.defer(ephemeral=True)
         await self.randomvote()
         await ctx.send("Vote forcé", ephemeral=True)
 

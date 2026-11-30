@@ -8,6 +8,7 @@ time, so the real methods (and the MRO) are those of the extension.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from interactions import Client, Task
@@ -18,6 +19,7 @@ from ._common import ServerData
 class SpotifyBase:
     bot: Client
     randomvote: Task  # daily.py
+    _daily_retries: dict[str, asyncio.Task[None]]  # guild id → its pending daily retry
 
     if TYPE_CHECKING:
         # __init__.py
