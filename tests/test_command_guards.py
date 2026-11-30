@@ -46,8 +46,11 @@ async def test_nextvote_is_for_bot_developers_only(store_config):
         ctx = ctx_with(Permissions.ADMINISTRATOR)
         await votes_mixin._nextvote(votes, ctx)
         assert votes.forced == 0 and "développeurs" in ctx.last
-        await votes_mixin._nextvote(votes, ctx_with(uid=42))
+        dev = ctx_with(uid=42)
+        await votes_mixin._nextvote(votes, dev)
         assert votes.forced == 1
+        # The run outlasts Discord's 3 s: the reply failed once the vote was done.
+        assert dev.deferred is True
     finally:
         for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
             sys.modules.pop(name)

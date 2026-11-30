@@ -175,7 +175,9 @@ async def test_closing_the_daily_vote(votes_mod, monkeypatch, outcome, state):
 CLOSED = {"message_id": None, "track_id": None, "extensions": 0, "reminder_message_id": None}
 
 
-def daily_harness(votes_mod, *, song, start_fails=False, daily_vote=True, spotify=None):
+def daily_harness(
+    votes_mod, *, song, start_fails=False, daily_vote=True, spotify=None, unpin_fails=False
+):
     """A DailyVoteMixin stand-in around one guild whose daily vote is due (B07)."""
     events: list = []
 
@@ -185,6 +187,8 @@ def daily_harness(votes_mod, *, song, start_fails=False, daily_vote=True, spotif
 
         async def unpin(self):
             events.append("unpin")
+            if unpin_fails:
+                raise ConnectionResetError(104, "Connection reset by peer")
 
     class Channel:
         _guild_id = "1"  # the server's
@@ -227,6 +231,9 @@ def daily_harness(votes_mod, *, song, start_fails=False, daily_vote=True, spotif
     harness._forget_daily_vote = lambda server: votes_mod.DailyVoteMixin._forget_daily_vote(
         harness, server
     )
+    harness._unpin_daily_vote = lambda server, message: votes_mod.DailyVoteMixin._unpin_daily_vote(
+        harness, server, message
+    )
     server = SimpleNamespace(
         guild_id="1",
         channel_id="5",
@@ -253,6 +260,93 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
         await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
 
     assert events == ["unpin", "close", ("saved", CLOSED), "start"]
+
+
+async def test_a_failed_unpin_still_closes_the_vote(votes_mod):
+    """A retry finds the poll already unpinned; a leftover pin is only cosmetic."""
+
+    async def track(track_id, market):
+        return {}
+
+    harness, server, events = daily_harness(
+        votes_mod, song={"added_by": "1"}, unpin_fails=True, spotify=SimpleNamespace(track=track)
+    )
+
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
+
+    assert events == ["unpin", "close", ("saved", CLOSED), "start"]
+
+
+def retry_harness(votes_mod, *, outcomes):
+    """A DailyVoteMixin stand-in whose daily runs end as *outcomes* say, in order."""
+    runs: list = []
+    scheduled: list = []
+
+    async def ensure_state(server):
+        return None
+
+    async def run(server):
+        runs.append(dict(server.vote_infos))
+        outcome = outcomes[len(runs) - 1]
+        if isinstance(outcome, BaseException):
+            raise outcome
+        server.vote_infos.update(outcome)
+
+    harness = SimpleNamespace(
+        ensure_state=ensure_state,
+        _randomvote_for_server=run,
+        _schedule_daily_retry=lambda server, due: scheduled.append(due),
+    )
+    server = SimpleNamespace(
+        guild_id="1", vote_infos={"message_id": "9", "track_id": "t", "extensions": 3}
+    )
+    return harness, server, runs, scheduled
+
+
+@pytest.mark.parametrize(
+    ("error", "retried"),
+    [(ConnectionResetError(104, "Connection reset by peer"), True), (KeyError("bug"), False)],
+)
+async def test_an_outage_schedules_a_retry_and_a_bug_does_not(votes_mod, error, retried):
+    """2026-11-30: a connection reset left the day's vote undone until the next evening."""
+    harness, server, _, scheduled = retry_harness(votes_mod, outcomes=[error])
+
+    await votes_mod.DailyVoteMixin._run_daily_vote(harness, server)
+
+    assert scheduled == ([("9", "t", 3)] if retried else [])
+
+
+async def test_the_retry_runs_until_the_vote_goes_through(votes_mod, monkeypatch):
+    monkeypatch.setattr(votes_mod, "DAILY_RETRY_DELAYS", (0, 0, 0))
+    harness, server, runs, _ = retry_harness(
+        votes_mod,
+        outcomes=[ConnectionResetError(), {"message_id": "10", "track_id": "u", "extensions": 0}],
+    )
+
+    await votes_mod.DailyVoteMixin._retry_daily_vote(harness, server, ("9", "t", 3))
+
+    assert len(runs) == 2
+
+
+@pytest.mark.parametrize(
+    ("now", "runs_again"),
+    [
+        ({"message_id": "9", "track_id": "t", "extensions": 3}, True),  # still due
+        ({"message_id": None, "track_id": None, "extensions": 0}, True),  # closed, none opened
+        ({"message_id": "10", "track_id": "u", "extensions": 0}, False),  # /nextvote since
+        ({"message_id": "9", "track_id": "t", "extensions": 4}, False),  # extended already
+    ],
+)
+async def test_the_retry_runs_only_while_the_vote_is_still_due(
+    votes_mod, monkeypatch, now, runs_again
+):
+    monkeypatch.setattr(votes_mod, "DAILY_RETRY_DELAYS", (0,))
+    harness, server, runs, _ = retry_harness(votes_mod, outcomes=[{}])
+    server.vote_infos = dict(now)
+
+    await votes_mod.DailyVoteMixin._retry_daily_vote(harness, server, ("9", "t", 3))
+
+    assert bool(runs) is runs_again
 
 
 async def test_a_vote_whose_song_is_gone_opens_the_next_one(votes_mod):

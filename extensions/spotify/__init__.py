@@ -10,6 +10,7 @@ embed builders are in :mod:`._common`. OAuth re-authorization moved to the
 Web UI dashboard (``src/webui/routes/spotify.py``).
 """
 
+import asyncio
 import os
 from datetime import datetime
 from typing import Any
@@ -46,6 +47,13 @@ class SpotifyExtension(
 
     def __init__(self, bot: Client):
         self.bot: Client = bot
+        self._daily_retries: dict[str, asyncio.Task[None]] = {}
+
+    async def async_drop(self) -> None:
+        """Cancel the daily runs waiting for a retry: the next instance runs its own."""
+        for task in self._daily_retries.values():
+            task.cancel()
+        self._daily_retries.clear()
 
     def get_server(self, guild_id: Any) -> ServerData:
         """Look up the per-guild state container."""
