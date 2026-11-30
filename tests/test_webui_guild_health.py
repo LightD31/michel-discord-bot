@@ -17,6 +17,7 @@ import src.webui.routes.health as health_routes
 from features.rss import RssFeedState
 from src.core.health import HealthSnapshot, TaskRecord
 from src.webui import schemas
+from src.webui.context import ConfigViews
 
 BASE = Permissions.VIEW_CHANNEL | Permissions.SEND_MESSAGES | Permissions.EMBED_LINKS
 
@@ -110,7 +111,7 @@ class Other:
 
 def test_only_the_tasks_serving_the_guild_are_listed():
     bot = SimpleNamespace(ext={"Xp": Ext(), "Rss": Other()})
-    names = guild_health.guild_task_names(bot, {"moduleXp"})
+    names = list(guild_health.guild_tasks(bot, {"moduleXp"}))
     assert names == ["Ext.tick"]
     snapshot = HealthSnapshot(
         tasks={"Ext.tick": TaskRecord(successes=3, failures=1, last_failure=5.0)}
@@ -195,7 +196,7 @@ def test_the_route_without_a_bot_still_reports_the_feeds(monkeypatch, store_conf
 
     monkeypatch.setattr(health_routes, "RssRepository", Repo)
 
-    class Ctx:
+    class Ctx(ConfigViews):
         bot = None
 
         async def require_guild_admin(self, request, guild_id):  # noqa: ARG002
@@ -284,7 +285,7 @@ def test_a_module_without_its_account_is_a_problem_on_the_card(monkeypatch, stor
         health_routes.ACCOUNTS, "moduleSpotify", ("Spotify", lambda guild_id: guild_id == "2")
     )
 
-    class Ctx:
+    class Ctx(ConfigViews):
         bot = None
 
         async def require_guild_admin(self, request, guild_id):  # noqa: ARG002

@@ -11,6 +11,8 @@ from collections import deque
 from collections.abc import Hashable, Mapping
 from typing import Any
 
+from src.core.text import clamp_int
+
 # How often quiet windows are dropped, in seconds.
 SWEEP_INTERVAL_SECONDS = 60.0
 
@@ -25,23 +27,15 @@ MIN_SPAM_WINDOW_SECONDS = 1
 MAX_SPAM_WINDOW_SECONDS = 600
 
 
-def _bounded(raw: Any, default: int, low: int, high: int) -> int:
-    try:
-        value = int(raw)
-    except (TypeError, ValueError):
-        return default
-    return min(max(value, low), high)
-
-
 def spam_rule(settings: Mapping[str, Any]) -> tuple[int, int]:
     """The guild's ``(threshold, window in seconds)``, each within its bounds."""
-    threshold = _bounded(
+    threshold = clamp_int(
         settings.get("spamThreshold"),
         DEFAULT_SPAM_THRESHOLD,
         MIN_SPAM_THRESHOLD,
         MAX_SPAM_THRESHOLD,
     )
-    window = _bounded(
+    window = clamp_int(
         settings.get("spamWindowSeconds"),
         DEFAULT_SPAM_WINDOW_SECONDS,
         MIN_SPAM_WINDOW_SECONDS,

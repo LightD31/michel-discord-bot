@@ -23,7 +23,6 @@ from features.rss.models import RssEntry
 from src.core.errors import IntegrationError
 
 _TAG_RE = re.compile(r"<[^>]+>")
-_ATOM_NS = "{http://www.w3.org/2005/Atom}"
 _IMG_SRC_RE = re.compile(r"""<img[^>]*\bsrc=["']([^"']+)["']""", re.IGNORECASE)
 _BR_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _HR_RE = re.compile(r"<hr\s*/?>", re.IGNORECASE)

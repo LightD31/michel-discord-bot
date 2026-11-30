@@ -24,7 +24,7 @@ from typing import Any
 from openai import AsyncOpenAI
 
 from src.core import logging as logutil
-from src.core.config import config_store
+from src.core.config import ModuleConfig, config_store
 from src.core.errors import IntegrationError
 from src.core.http import fetch
 
@@ -257,9 +257,7 @@ def server_key(name: str, guild_id: object) -> str:
     """The server's own key for *name*, read even while the module is off."""
     if guild_id is None or name not in KEY_FIELDS:
         return ""
-    server = config_store.get().get("servers", {}).get(str(guild_id)) or {}
-    settings = server.get("moduleIA") if isinstance(server, dict) else None
-    return str((settings or {}).get(KEY_FIELDS[name]) or "").strip()
+    return str(ModuleConfig("moduleIA").saved(guild_id).get(KEY_FIELDS[name]) or "").strip()
 
 
 def get_api_settings(name: str, guild_id: object = None) -> ApiSettings:

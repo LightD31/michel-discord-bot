@@ -10,11 +10,11 @@ from src.core import logging as logutil
 from src.core.config import global_config
 from src.core.logging import log_failure
 from src.discord_ext.messages import fetch_user_safe
-from src.webui import audit
+from src.webui import audit, schemas
 from src.webui.botops import reload_extensions, sync_commands
 from src.webui.context import WebUIContext
 from src.webui.schemas import (
-    GLOBAL_CONFIG_SCHEMAS,
+    EXTENSION_SECTIONS,
     MODULE_SCHEMAS,
     section_model,
     validation_errors,
@@ -100,7 +100,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
     async def api_global_schemas(request: Request):
         """Get all global config section schemas."""
         ctx.require_admin(request)
-        return JSONResponse(GLOBAL_CONFIG_SCHEMAS)
+        return JSONResponse(schemas.GLOBAL_CONFIG_SCHEMAS)
 
     @router.get("/api/global-config")
     async def api_get_global_config(request: Request):
@@ -108,8 +108,9 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         ctx.require_developer(request)
         data = ctx.get_full_config()
         global_config = data.get("config", {})
+        section_schemas = schemas.GLOBAL_CONFIG_SCHEMAS
         masked = {
-            section: mask_section(section_data, GLOBAL_CONFIG_SCHEMAS.get(section))
+            section: mask_section(section_data, section_schemas.get(section))
             for section, section_data in global_config.items()
         }
         return JSONResponse(masked)
@@ -123,9 +124,15 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         """
         session = ctx.require_developer(request)
         model = section_model(section)
+        if model is None and section in EXTENSION_SECTIONS:
+            raise HTTPException(
+                status_code=409,
+                detail=f"L'extension « {EXTENSION_SECTIONS[section]} » n'a pas chargé : "
+                "recharge-la depuis la page Extensions avant de modifier ces réglages.",
+            )
         if model is None:
             raise HTTPException(status_code=404, detail=f"Section inconnue : {section}")
-        schema = GLOBAL_CONFIG_SCHEMAS.get(section)
+        schema = schemas.GLOBAL_CONFIG_SCHEMAS.get(section)
 
         changes: list[str] = []
 
@@ -195,10 +202,11 @@ def create_router(ctx: WebUIContext) -> APIRouter:
 
         # Clean up global config sections
         global_config = data.get("config", {})
+        section_schemas = schemas.GLOBAL_CONFIG_SCHEMAS
         for section_name, section_data in global_config.items():
             if not isinstance(section_data, dict):
                 continue
-            schema = GLOBAL_CONFIG_SCHEMAS.get(section_name)
+            schema = section_schemas.get(section_name)
             if not schema or not schema.get("fields"):
                 continue
             allowed_keys = set(schema["fields"].keys())

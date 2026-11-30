@@ -144,36 +144,35 @@ def sanitize_content(content: str) -> str:
     return content
 
 
-def remove_punctuation(input_string: str) -> str:
-    """Remove all punctuation from the input string."""
-    translator = str.maketrans("", "", string.punctuation)
-    return input_string.translate(translator).strip()
+def clamp_int(value: object, default: int, low: int, high: int | None = None) -> int:
+    """*value* as a whole number within *low*–*high* (no ceiling when *high* is ``None``).
+
+    A setting as stored: ``12``, ``"12"`` or ``12.7`` (→ 12). *default* when it
+    isn't a number at all; a number outside the bounds is brought back to the
+    nearest one.
+    """
+    number: int
+    try:
+        number = int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError, OverflowError):
+        try:
+            number = int(float(value))  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return default
+    number = max(low, number)
+    return number if high is None else min(number, high)
 
 
-def search_dict_by_sentence(my_dict: dict[Any, Any], sentence: str) -> Any:
-    """Return the first value whose key (or any tuple-key element) matches a word in *sentence*."""
-    words = set(sentence.lower().split())
-    for key, value in my_dict.items():
-        if isinstance(key, tuple):
-            key_lower = tuple(k.lower() for k in key)
-            if any(word in key_lower for word in words):
-                return value
-        else:
-            if key.lower() in words:
-                return value
-    return None
-
-
-def extract_answer(text: str) -> str | None:
-    """Extract content between ``<answer>`` tags."""
-    pattern = r"<answer>(.*?)</answer>"
-    match = re.search(pattern, text, re.DOTALL)
-    return match.group(1) if match else None
-
-
-# ---------------------------------------------------------------------------
-# Weighted random message picker
-# ---------------------------------------------------------------------------
+def clamp_float(value: object, default: float, low: float, high: float | None = None) -> float:
+    """:func:`clamp_int` for a decimal setting; ``NaN`` is no number."""
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if number != number:  # NaN
+        return default
+    number = max(low, number)
+    return number if high is None else min(number, high)
 
 
 # ---------------------------------------------------------------------------
@@ -352,17 +351,16 @@ __all__ = [
     "EMBED_FOOTER_LIMIT",
     "EMBED_TITLE_LIMIT",
     "MESSAGE_LIMIT",
+    "clamp_float",
+    "clamp_int",
     "clip",
     "escape_md",
-    "extract_answer",
     "TemplateError",
     "format_number",
     "format_template",
     "mentions_in",
     "milliseconds_to_string",
     "pick_weighted_message",
-    "remove_punctuation",
     "sanitize_content",
-    "search_dict_by_sentence",
     "template_problem",
 ]

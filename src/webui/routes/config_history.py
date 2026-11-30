@@ -28,9 +28,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
     router = APIRouter()
 
     def current_settings(server_id: str, module_name: str) -> dict:
-        server = ctx.get_full_config().get("servers", {}).get(server_id)
-        settings = server.get(module_name) if isinstance(server, dict) else None
-        return settings if isinstance(settings, dict) else {}
+        return ctx.module_settings(server_id, module_name)
 
     @router.get("/api/servers/{server_id}/modules/{module_name}/history")
     async def api_history(request: Request, server_id: str, module_name: str):

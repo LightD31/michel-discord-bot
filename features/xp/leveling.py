@@ -1,6 +1,7 @@
 """Pure leveling helpers — curve math and rank-to-display conversion."""
 
 from features.xp.constants import RANK_MEDALS
+from src.core.text import clamp_int
 
 
 def calculate_level(xp: int) -> tuple[int, int, int]:
@@ -53,11 +54,7 @@ def announces_level(level: int, every: object, reward_levels: set[int]) -> bool:
 
     *every* is clamped to 1–100 like the dashboard's field (1 when unreadable).
     """
-    try:
-        step = int(every)  # type: ignore[call-overload]
-    except (TypeError, ValueError):
-        step = MIN_LEVEL_UP_EVERY
-    step = max(MIN_LEVEL_UP_EVERY, min(step, MAX_LEVEL_UP_EVERY))
+    step = clamp_int(every, MIN_LEVEL_UP_EVERY, MIN_LEVEL_UP_EVERY, MAX_LEVEL_UP_EVERY)
     return level % step == 0 or level in reward_levels
 
 

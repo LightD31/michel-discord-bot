@@ -26,13 +26,6 @@ class ReactionRolesRepository(GuildRepository):
         ]
 
     @staticmethod
-    def _doc_to_menu(doc: dict) -> RoleMenu:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return RoleMenu(**doc)
-
-    @staticmethod
     def _oid(menu_id: str) -> ObjectId | None:
         """The menu's ``ObjectId``, ``None`` for an id that can't be one (a typo)."""
         try:
@@ -56,12 +49,12 @@ class ReactionRolesRepository(GuildRepository):
         if oid is None:
             return None
         doc = await self._col().find_one({"_id": oid})
-        return self._doc_to_menu(doc) if doc else None
+        return self._model(doc, RoleMenu) if doc else None
 
     @translates_db_errors
     async def list(self) -> list[RoleMenu]:
         cursor = self._col().find().sort("created_at", pymongo.DESCENDING)
-        return [self._doc_to_menu(d) for d in await cursor.to_list()]
+        return [self._model(d, RoleMenu) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def first_message_in(self, channel_id: str) -> str | None:

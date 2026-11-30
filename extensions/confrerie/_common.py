@@ -1,7 +1,7 @@
 """Shared config, domain exceptions, and Notion-backed autocomplete helpers."""
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from interactions import AutocompleteContext
@@ -10,6 +10,7 @@ from features.confrerie import notion_props as np
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
 from src.core.errors import BotError, NotConnected
+from src.discord_ext.messages import guild_id_of
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -169,16 +170,20 @@ def notion_secret(settings: dict) -> str:
 async def autocomplete_options(
     ctx: AutocompleteContext,
     notion: Callable[[dict], Any],
-    settings: dict,
     db_key: str,
-    column: str,
+    column: str | Mapping[str, str],
+    default: str = "",
 ) -> None:
     """Answer an autocomplete with the options configured on a Notion column.
 
     Options come from the live data-source schema, so a genre added or renamed
     in Notion shows up here without a code change. *notion* gives the server's
-    client for its *settings*; the base is ``settings[db_key]``.
+    client for its settings; the base is ``settings[db_key]``. *column* is the
+    column, or the column of each option name (*default* for the others).
     """
+    settings = CONFRERIE.get(guild_id_of(ctx))
+    if not isinstance(column, str):
+        column = column.get(str(ctx.focussed_option.name), default)
     options: list[str] = []
     database_id = settings.get(db_key)
     if database_id:

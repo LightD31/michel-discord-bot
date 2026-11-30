@@ -16,6 +16,7 @@ from features.zevent.stats import (
 from features.zevent.streams import StreamerInfo
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, global_config
+from src.core.text import clamp_float, clamp_int
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -355,100 +356,77 @@ EVENT_COVER_URL = _cfg.get("zeventEventCoverUrl") or ""
 LOGO_URL = _cfg.get("zeventLogoUrl") or ""
 
 
-def _parse_at_least(value: object, default: int, name: str, minimum: int) -> int:
-    """Read a whole number the tracker divides or waits by, never below *minimum*."""
-    try:
-        number = int(float(value))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    if number < minimum:
-        logger.warning(f"Zevent: {name} trop petit ({number}), {minimum} utilisé.")
-        return minimum
-    return number
+def _whole(value: object, default: int, name: str, low: int, high: int | None = None) -> int:
+    """A whole number from the section, brought within bounds (and said so in the log)."""
+    used = clamp_int(value, default, low, high)
+    read = clamp_int(value, default, -(2**63))
+    if used != read:
+        logger.warning(f"Zevent: {name} hors limites ({read}), {used} utilisé.")
+    return used
+
+
+def _decimal(value: object, default: float, name: str, high: float | None = None) -> float:
+    """A goals-ranking knob, never negative, brought within bounds (and said so)."""
+    used = clamp_float(value, default, 0.0, high)
+    read = clamp_float(value, default, float("-inf"))
+    if used != read:
+        logger.warning(f"Zevent: {name} hors limites ({read}), {used} utilisé.")
+    return used
 
 
 # A Task every 0 s would spin, and a milestone of 0 divides by zero.
-UPDATE_INTERVAL = _parse_at_least(
-    _cfg.get("zeventUpdateInterval", 30), 30, "intervalle de mise à jour", minimum=10
-)
-MILESTONE_INTERVAL = _parse_at_least(
-    _cfg.get("zeventMilestoneInterval", 100000), 100000, "intervalle des paliers", minimum=1000
+UPDATE_INTERVAL = _whole(_cfg.get("zeventUpdateInterval", 30), 30, "intervalle de mise à jour", 10)
+MILESTONE_INTERVAL = _whole(
+    _cfg.get("zeventMilestoneInterval", 100000), 100000, "intervalle des paliers", 1000
 )
 
 
-def _parse_weight(value: object, default: float, name: str, maximum: float | None = None) -> float:
-    """Read one goals-ranking knob, falling back on an unusable setting."""
-    try:
-        weight = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    if weight < 0:
-        logger.warning(f"Zevent: {name} négatif ({weight}), 0 utilisé.")
-        return 0.0
-    if maximum is not None and weight > maximum:
-        logger.warning(f"Zevent: {name} au-delà de {maximum} ({weight}), {maximum} utilisé.")
-        return maximum
-    return weight
-
-
-GOALS_PROGRESS_WEIGHT = _parse_weight(
+GOALS_PROGRESS_WEIGHT = _decimal(
     _cfg.get("zeventGoalsProgressWeight", DEFAULT_PROGRESS_WEIGHT),
     DEFAULT_PROGRESS_WEIGHT,
     "poids de progression",
 )
 
 
-def _parse_count(value: object, default: int, name: str, maximum: int) -> int:
-    """Read a whole-number display limit, falling back on an unusable setting."""
-    try:
-        count = int(float(value))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    if count < 0:
-        logger.warning(f"Zevent: {name} négatif ({count}), 0 utilisé.")
-        return 0
-    if count > maximum:
-        logger.warning(f"Zevent: {name} au-delà de {maximum} ({count}), {maximum} utilisé.")
-        return maximum
-    return count
-
-
 # Discord allows 25 fields per embed; beyond that the 1024-character field cap
 # truncates anyway, so there is nothing to gain from a larger setting.
-GOALS_COUNT = _parse_count(
+GOALS_COUNT = _whole(
     _cfg.get("zeventGoalsCount", DEFAULT_GOALS_COUNT),
     DEFAULT_GOALS_COUNT,
     "nombre de donation goals",
-    maximum=25,
+    0,
+    25,
 )
 # Même plafond que les donation goals : Discord n'accepte que 25 champs par
 # embed, et le budget de 6000 caractères mord bien avant.
 SHOW_OFFLINE_STREAMERS = bool(_cfg.get("zeventShowOfflineStreamers", True))
 
-PLANNING_COUNT = _parse_count(
+PLANNING_COUNT = _whole(
     _cfg.get("zeventPlanningCount", DEFAULT_PLANNING_COUNT),
     DEFAULT_PLANNING_COUNT,
     "nombre d'évènements du planning",
-    maximum=25,
+    0,
+    25,
 )
 # Une seule ligne par streamer, toutes dans le même champ : c'est le plafond
 # de 1024 caractères qui mord en premier, d'où la même limite haute.
-TOP_DONATIONS_COUNT = _parse_count(
+TOP_DONATIONS_COUNT = _whole(
     _cfg.get("zeventTopDonationsCount", DEFAULT_TOP_DONATIONS_COUNT),
     DEFAULT_TOP_DONATIONS_COUNT,
     "nombre de streamers du top donations",
-    maximum=25,
+    0,
+    25,
 )
-GOALS_VELOCITY_WEIGHT = _parse_weight(
+GOALS_VELOCITY_WEIGHT = _decimal(
     _cfg.get("zeventGoalsVelocityWeight", DEFAULT_VELOCITY_WEIGHT),
     DEFAULT_VELOCITY_WEIGHT,
     "poids de vitesse",
 )
-GOALS_OFFLINE_FACTOR = _parse_weight(
+GOALS_OFFLINE_FACTOR = _decimal(
     _cfg.get("zeventGoalsOfflineFactor", DEFAULT_OFFLINE_FACTOR),
     DEFAULT_OFFLINE_FACTOR,
     "pénalité hors ligne",
-    maximum=1.0,
+    1.0,
 )
 
 # Set only to pin the countdown by hand; otherwise the dates come from the

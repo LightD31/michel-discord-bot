@@ -5,7 +5,6 @@ holding a single counter document used to mint per-guild case numbers.
 """
 
 import pymongo
-from pymongo import ReturnDocument
 
 from features.moderation.models import Infraction, InfractionType
 from src.core.db import GuildRepository, IndexSpec, translates_db_errors
@@ -23,9 +22,6 @@ class ModerationRepository(GuildRepository):
 
     COLLECTION = COLLECTION
 
-    def _meta_col(self):
-        return self._col(META_COLLECTION)
-
     def indexes(self) -> list[IndexSpec]:
         return [
             ("", [("id", pymongo.ASCENDING)], {"unique": True, "name": "id_idx"}),
@@ -34,22 +30,8 @@ class ModerationRepository(GuildRepository):
             ("", [("active", pymongo.ASCENDING)], {"name": "active_idx"}),
         ]
 
-    @translates_db_errors
     async def next_case_id(self) -> int:
-        doc = await self._meta_col().find_one_and_update(
-            {"_id": COUNTER_ID},
-            {"$inc": {"value": 1}},
-            upsert=True,
-            return_document=ReturnDocument.AFTER,
-        )
-        return int(doc["value"])
-
-    @staticmethod
-    def _doc_to_infraction(doc: dict) -> Infraction:
-        doc = dict(doc)
-        if "_id" in doc:
-            doc["_id"] = str(doc["_id"])
-        return Infraction(**doc)
+        return await self.next_number(META_COLLECTION, COUNTER_ID)
 
     @translates_db_errors
     async def add(self, infraction: Infraction) -> Infraction:
@@ -62,12 +44,12 @@ class ModerationRepository(GuildRepository):
     async def get(self, case_id: int) -> Infraction | None:
         """The case, or ``None`` when there is none (an outage raises, it isn't "not found")."""
         doc = await self._col().find_one({"id": case_id})
-        return self._doc_to_infraction(doc) if doc else None
+        return self._model(doc, Infraction) if doc else None
 
     @translates_db_errors
     async def list_for_user(self, user_id: str) -> list[Infraction]:
         cursor = self._col().find({"user_id": str(user_id)}).sort("created_at", pymongo.DESCENDING)
-        return [self._doc_to_infraction(d) for d in await cursor.to_list()]
+        return [self._model(d, Infraction) for d in await cursor.to_list()]
 
     @translates_db_errors
     async def list(
@@ -88,7 +70,7 @@ class ModerationRepository(GuildRepository):
         cursor = self._col().find(query).sort("created_at", pymongo.DESCENDING)
         if limit:
             cursor = cursor.limit(limit)
-        return [self._doc_to_infraction(d) for d in await cursor.to_list(length=limit)]
+        return [self._model(d, Infraction) for d in await cursor.to_list(length=limit)]
 
     @translates_db_errors
     async def set_active(self, case_id: int, active: bool) -> bool:

@@ -12,9 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from features.secretsanta.dates import MONTH_NAMES, WEEKDAYS
 from features.xp.seasons import thousands
 from src.core import clock
+from src.core.clock import MONTH_NAMES, WEEKDAYS
 from src.core.text import EMBED_FIELD_VALUE_LIMIT, clip
 
 TOP_MEMBERS = 5

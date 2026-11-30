@@ -48,8 +48,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
     @router.get("/api/servers/{server_id}/overview")
     async def api_overview(request: Request, server_id: str):
         await ctx.require_guild_admin(request, server_id)
-        server = ctx.get_full_config().get("servers", {}).get(server_id)
-        xp = server.get(XP_MODULE) if isinstance(server, dict) else None
+        xp = ctx.module_settings(server_id, XP_MODULE) or None
         out: dict[str, Any] = {
             "activity": None,
             "recent": None,

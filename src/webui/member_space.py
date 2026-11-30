@@ -20,13 +20,13 @@ from features.birthday import BirthdayRepository, has_year
 from features.giveaway import GiveawayRepository
 from features.reminders import MAX_REMINDERS_PER_MEMBER, ReminderRepository, schedule_label
 from features.secretsanta import SecretSantaRepository
-from features.secretsanta.dates import MONTH_NAMES, format_exchange_date
 from features.suggestions import SuggestionsRepository
 from features.tricount.balances import compute_balances, settlement_plan
 from features.tricount.repository import TricountRepository
 from features.xp import XpRepository, calculate_level
 from features.xp.seasons import season_of
 from src.core import clock
+from src.core.clock import MONTH_NAMES, french_date
 from src.core.config import ModuleConfig
 from src.core.text import clip
 from src.discord_ext.messages import jump_url
@@ -221,9 +221,7 @@ async def santa(guild_id: str, user_id: str) -> dict[str, Any] | None:
         "participant": taking_part,
         "participants": len(session.participants),
         "wishlist": (mine.wishlist if mine else None) or "",
-        "exchangeLabel": format_exchange_date(session.exchange_day)
-        if session.exchange_day
-        else None,
+        "exchangeLabel": french_date(session.exchange_day) if session.exchange_day else None,
         "budget": session.budget,
         "shipping": session.shipping,
     }

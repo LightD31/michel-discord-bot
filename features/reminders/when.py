@@ -12,8 +12,9 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
-from features.secretsanta.dates import MAX_DAYS_AHEAD, MONTH_NAMES, WEEKDAYS, parse_exchange_date
+from features.secretsanta.dates import MAX_DAYS_AHEAD, parse_exchange_date
 from src.core import clock
+from src.core.clock import MONTH_NAMES, WEEKDAYS
 
 DEFAULT_HOUR = 9
 EVENING_HOUR = 20

@@ -28,7 +28,7 @@ Recognised widget types (``type=`` on ``ui()``):
 """
 
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, get_args
+from typing import Any, ClassVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -579,6 +579,44 @@ def _section_dict(cls: type[SchemaBase]) -> dict[str, Any]:
     return d
 
 
+# Global sections registered by an extension, by the extension that does (P49).
+# Named here, as text (``src`` never imports an extension), so that a section
+# whose extension failed to import is shown unavailable, with every value
+# masked, rather than vanish from the global page or show unmasked.
+EXTENSION_SECTIONS: dict[str, str] = {
+    "AI": "compareai",
+    "NanoGPT": "compareai",
+    "OpenRouter": "compareai",
+    "backup": "backup",
+    "metrics": "metrics",
+    "olympics": "olympics",
+    "raiderio": "mdi",
+    "rss": "rss",
+    "uptimeKuma": "uptime",
+    "vlrgg": "vlrgg",
+    "zevent": "zevent",
+    "zunivers": "zunivers",
+    "zuniversNinja": "zunivers",
+}
+
+
+def missing_sections() -> dict[str, str]:
+    """The extension sections not registered now: their extension didn't import."""
+    return {k: ext for k, ext in EXTENSION_SECTIONS.items() if k not in _SECTION_REGISTRY}
+
+
+def _unavailable_dict(key: str, extension: str) -> dict[str, Any]:
+    return {
+        "label": key,
+        "icon": "⚠️",
+        "fields": {},
+        "unavailable": (
+            f"L'extension « {extension} » n'a pas chargé : ses réglages sont gardés tels quels, "
+            "masqués. Regarde les logs, puis recharge-la depuis la page Extensions."
+        ),
+    }
+
+
 def __getattr__(name: str) -> Any:  # noqa: PLR0911
     """Lazy module attributes: rebuild schema dicts from the current registry.
 
@@ -589,7 +627,10 @@ def __getattr__(name: str) -> Any:  # noqa: PLR0911
     if name == "MODULE_SCHEMAS":
         return {k: _module_dict(cls) for k, cls in _MODULE_REGISTRY.items()}
     if name == "GLOBAL_CONFIG_SCHEMAS":
-        return {k: _section_dict(cls) for k, cls in _SECTION_REGISTRY.items()}
+        schemas = {k: _section_dict(cls) for k, cls in _SECTION_REGISTRY.items()}
+        for key, extension in missing_sections().items():
+            schemas[key] = _unavailable_dict(key, extension)
+        return schemas
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -650,272 +691,6 @@ class TwitchSection(SchemaBase):
 
     twitchClientId: str = ui("Client ID", "string", required=True)
     twitchClientSecret: str = secret_field("Client Secret", required=True)
-
-
-class AiModelEntry(BaseModel):
-    """One entry of the ``models`` widget (``AI.models``), as the SPA writes it.
-
-    ``api`` names one of ``src.integrations.llm.SUPPORTED_APIS``.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    key: str | None = None
-    api: Literal["openrouter", "nanogpt"] = "openrouter"
-    model_id: str = Field(min_length=1)
-    display_name: str | None = None
-
-
-@register_section("AI")
-class AISection(SchemaBase):
-    __label__ = "Intelligence Artificielle"
-    __icon__ = "🧠"
-
-    models: list[AiModelEntry] = ui(
-        "Modèles IA",
-        "models",
-        description="Modèles utilisés par /ask et les réponses aux mentions. Chaque modèle a une "
-        "clé (identifiant stable des votes), l'API qui le sert (OpenRouter ou NanoGPT), son "
-        "identifiant chez ce fournisseur et un nom d'affichage. « Parcourir les modèles » liste "
-        "les catalogues des API configurées.",
-    )
-    modelsToCompare: int = ui(
-        "Modèles à comparer",
-        "number",
-        ge=2,
-        le=5,
-        default=3,
-        description="Nombre de modèles tirés au sort par question en mode comparaison (2 à 5).",
-    )
-    defaultModel: str | None = ui(
-        "Modèle par défaut",
-        "aimodel",
-        description="Modèle du mode rapide et des réponses aux mentions (clé d'un modèle "
-        "ci-dessus). Vide : le premier modèle utilisable.",
-    )
-    requestTimeoutSeconds: int = ui(
-        "Délai max par requête (s)",
-        "number",
-        ge=5,
-        le=300,
-        default=30,
-        description="Au-delà, le modèle est abandonné et les autres réponses sont affichées.",
-    )
-    appTitle: str = ui(
-        "Nom de l'application",
-        "string",
-        default="Michel Discord Bot",
-        description="Envoyé à OpenRouter (en-tête X-Title) pour identifier le bot.",
-    )
-    paused: bool = ui(
-        "Suspendre l'IA",
-        "boolean",
-        default=False,
-        description="Coupe-circuit : tant que c'est activé, /ask et les réponses aux mentions "
-        "refusent toute question.",
-    )
-    dailyCallLimit: int = ui(
-        "Plafond quotidien global (appels)",
-        "number",
-        ge=0,
-        le=1_000_000,
-        default=1000,
-        description="Appels aux modèles par jour (UTC), tous utilisateurs et serveurs confondus. "
-        "Une comparaison de 3 modèles compte pour 3. 0 : illimité.",
-    )
-    userDailyCallLimit: int = ui(
-        "Plafond quotidien par utilisateur (appels)",
-        "number",
-        ge=0,
-        le=1_000_000,
-        default=60,
-        description="Appels aux modèles par jour (UTC) pour une même personne. 0 : illimité.",
-    )
-
-
-@register_section("OpenRouter")
-class OpenRouterSection(SchemaBase):
-    __label__ = "OpenRouter"
-    __icon__ = "🤖"
-
-    baseUrl: str | None = ui(
-        "URL de l'API",
-        "url",
-        description="Base de l'API compatible OpenAI (celle qui sert /chat/completions et "
-        "/models). Vide : OpenRouter désactivé.",
-    )
-    appUrl: str | None = ui(
-        "URL de l'application",
-        "url",
-        description="Optionnel : envoyée à OpenRouter (en-tête HTTP-Referer) pour attribuer "
-        "l'usage au bot.",
-    )
-
-
-@register_section("NanoGPT")
-class NanoGPTSection(SchemaBase):
-    __label__ = "NanoGPT"
-    __icon__ = "🔹"
-
-    baseUrl: str | None = ui(
-        "URL de l'API",
-        "url",
-        description="Base de l'API compatible OpenAI de NanoGPT (celle qui sert "
-        "/chat/completions et /models). Vide : NanoGPT désactivé.",
-    )
-
-
-@register_section("uptimeKuma")
-class UptimeKumaSection(SchemaBase):
-    __label__ = "Uptime Kuma"
-    __icon__ = "📡"
-
-    uptimeKumaUrl: str | None = ui(
-        "URL",
-        "url",
-        description=(
-            "L'instance Uptime Kuma où le bot signale qu'il tourne (un nom d'hôte seul est "
-            "joint en HTTPS ; /api/push doit passer un éventuel proxy). Les alertes de chaque "
-            "serveur lisent leur propre instance, dans le module Uptime."
-        ),
-    )
-    uptimeKumaToken: str | None = secret_field(
-        "Token push", description="Token push pour le statut du bot."
-    )
-
-
-@register_section("vlrgg")
-class VlrggSection(SchemaBase):
-    __label__ = "VLR.gg"
-    __icon__ = "🎯"
-
-    vlrggApiUrl: str = ui(
-        "URL de l'API",
-        "url",
-        required=True,
-        description=(
-            "URL de base du déploiement de l'API VLR.gg utilisé par le "
-            "tracker Valorant. Vide = aucune requête n'est envoyée."
-        ),
-    )
-    vlrggRateLimitPerMinute: int = ui(
-        "Requêtes par minute (/team, /match/details)",
-        "number",
-        ge=0,
-        le=600,
-        default=18,
-        description=(
-            "Plafond que le bot s'impose sur les routes /team et /match/details, que "
-            "l'API limite par défaut à 20 requêtes par minute et par client. Au-delà, "
-            "les requêtes attendent leur tour. À relever si ton déploiement accorde "
-            "un quota plus large au bot ; 0 = pas de limite côté bot."
-        ),
-    )
-
-
-@register_section("backup")
-class BackupSection(SchemaBase):
-    __label__ = "Sauvegarde BDD"
-    __icon__ = "💾"
-
-    enabled: bool = ui(
-        "Activé",
-        "boolean",
-        default=True,
-        description="Activer la sauvegarde automatique quotidienne.",
-    )
-    backupDir: str = ui(
-        "Dossier de sauvegarde",
-        "string",
-        default="data/backups",
-        description="Chemin du dossier où les sauvegardes sont stockées.",
-    )
-    maxBackups: int = ui(
-        "Nombre de sauvegardes",
-        "number",
-        ge=1,
-        le=365,
-        default=7,
-        description="Nombre de sauvegardes à conserver (les plus anciennes sont supprimées).",
-    )
-    backupHour: int = ui(
-        "Heure de sauvegarde",
-        "number",
-        ge=0,
-        le=23,
-        default=4,
-        description="Heure locale à laquelle la sauvegarde quotidienne est effectuée (0-23).",
-    )
-
-
-@register_section("zuniversNinja")
-class ZuniversNinjaSection(SchemaBase):
-    __label__ = "ZUnivers Ninja"
-    __icon__ = "🥷"
-
-    apiUrl: str | None = ui(
-        "URL de l'API",
-        "url",
-        description=(
-            "Adresse du serveur ZUnivers Ninja que le bot interroge pour /zunivers ninja (ex. "
-            "le nom du conteneur sur le réseau Docker partagé). Vide = /zunivers ninja désactivé."
-        ),
-    )
-    webUrl: str | None = ui(
-        "URL publique",
-        "url",
-        description=(
-            "Interface web de ZUnivers Ninja, accessible aux joueurs. /zunivers ninja affiche "
-            "un bouton vers la page du joueur, et les membres qui l'activent via /zunivers "
-            "journa set ninja:True reçoivent ce lien dans leurs rappels. Vide = aucun lien."
-        ),
-    )
-
-
-@register_section("metrics")
-class MetricsSection(SchemaBase):
-    __label__ = "Métriques Prometheus"
-    __icon__ = "📈"
-
-    enabled: bool = ui(
-        "Activé",
-        "boolean",
-        default=False,
-        description="Exposer les métriques du bot (XP, Spotify, santé) au format Prometheus.",
-    )
-    host: str = ui(
-        "Hôte",
-        "string",
-        default="",
-        description=(
-            "Adresse de liaison de l'endpoint /metrics. Vide : 127.0.0.1, ou 0.0.0.0 "
-            "dans l'image Docker (variable MICHEL_BIND_HOST)."
-        ),
-    )
-    port: int = ui(
-        "Port",
-        "number",
-        ge=1,
-        le=65535,
-        default=9108,
-        description="Port de l'endpoint /metrics (distinct de celui du dashboard).",
-    )
-    refreshSeconds: int = ui(
-        "Intervalle de rafraîchissement (s)",
-        "number",
-        ge=60,
-        le=24 * 3600,
-        default=300,
-        description="Fréquence de recalcul des statistiques XP et Spotify depuis MongoDB.",
-    )
-    topMembers: int = ui(
-        "Membres détaillés",
-        "number",
-        ge=1,
-        le=100,
-        default=25,
-        description="Nombre de membres (classement XP, contributeurs, votants) exportés individuellement.",
-    )
 
 
 @register_section("errorReporting")

@@ -116,7 +116,7 @@ class ReportRepository(GuildRepository):
         ]
 
     @staticmethod
-    def _model(doc: dict | None) -> MessageReport | None:
+    def _report(doc: dict | None) -> MessageReport | None:
         return MessageReport.model_validate(doc) if doc else None
 
     @translates_db_errors
@@ -179,11 +179,11 @@ class ReportRepository(GuildRepository):
             upsert=True,
             return_document=ReturnDocument.AFTER,
         )
-        return self._model(doc)
+        return self._report(doc)
 
     @translates_db_errors
     async def get(self, message_id: str) -> MessageReport | None:
-        return self._model(await self._col().find_one({"_id": str(message_id)}))
+        return self._report(await self._col().find_one({"_id": str(message_id)}))
 
     @translates_db_errors
     async def set_card(self, message_id: str, channel_id: str, card_id: str) -> None:
@@ -202,7 +202,7 @@ class ReportRepository(GuildRepository):
             {"$set": {"status": status, "handled_by": str(handler_id), "handled_at": now}},
             return_document=ReturnDocument.AFTER,
         )
-        return self._model(doc)
+        return self._report(doc)
 
     @translates_db_errors
     async def reopen(self, message_id: str, status: ReportStatus) -> None:

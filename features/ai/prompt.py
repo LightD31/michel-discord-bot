@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date
 
 from features.ai.models import HistoryMessage
+from src.core.clock import french_date
 
 # A single history message longer than this is cut: one wall of text (a pasted
 # log, a copypasta) shouldn't crowd out the rest of the conversation.
@@ -47,28 +48,8 @@ DEFAULT_PERSONA = (
 # The server context is sent with every question; keep it from eating the context window.
 MAX_SERVER_CONTEXT_CHARS = 2000
 
-_DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-_MONTHS = (
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
-)
 
 _USER_MENTION = re.compile(r"<@!?(\d+)>")
-
-
-def french_date(day: date) -> str:
-    """``samedi 10 octobre 2026`` — independent of the process locale."""
-    return f"{_DAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1]} {day.year}"
 
 
 def replace_user_mentions(content: str, names: Mapping[str, str]) -> str:

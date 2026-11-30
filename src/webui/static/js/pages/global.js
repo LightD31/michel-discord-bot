@@ -59,7 +59,8 @@ export function renderGlobalConfig() {
             const sectionData = globalConfig[section] || {};
             const sectionLabel = schema?.label || section;
             const sectionIcon = schema?.icon || '📁';
-            const fieldCount = Object.keys(schema?.fields || sectionData).length;
+            const known = schema && !schema.unavailable;  // P49: an extension that didn't load
+            const fieldCount = Object.keys(known ? schema.fields || {} : sectionData).length;
 
             return `
                     <div class="card">
@@ -68,16 +69,17 @@ export function renderGlobalConfig() {
                                 <div class="card-title">${sectionIcon} ${sectionLabel}</div>
                                 <div class="card-subtitle">${fieldCount} paramètre(s)</div>
                             </div>
-                            <div class="card-actions">
+                            ${schema?.unavailable ? '' : `<div class="card-actions">
                                 <button class="btn btn-ghost btn-sm" data-click="editGlobalSectionJson" data-click-args="${actionArgs(section)}">
                                     { } JSON
                                 </button>
                                 <button class="btn btn-primary btn-sm" data-click="editGlobalSection" data-click-args="${actionArgs(section)}">
                                     ✏️ Éditer
                                 </button>
-                            </div>
+                            </div>`}
                         </div>
-                        ${schema ? renderSchemaPreview(schema, sectionData) : renderConfigPreview(sectionData)}
+                        ${schema?.unavailable ? html`<p class="global-unavailable" role="status">${schema.unavailable}</p>` : ''}
+                        ${known ? renderSchemaPreview(schema, sectionData) : renderConfigPreview(sectionData)}
                         ${section === 'twitch' ? renderTwitchAuthPanel() : ''}
                         ${section === 'backup' ? renderBackupsPanel() : ''}
                     </div>

@@ -28,13 +28,13 @@ Usage::
 import asyncio
 import functools
 import shutil
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC
 from pathlib import Path
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar, Optional, TypeVar
 
 import pymongo.errors
-from pymongo import AsyncMongoClient
+from pymongo import AsyncMongoClient, ReturnDocument
 from pymongo.asynchronous.collection import AsyncCollection
 from pymongo.asynchronous.database import AsyncDatabase
 
@@ -242,7 +242,7 @@ class MongoManager:
 
     async def backup_all(
         self,
-        backup_dir: str = "data/backups",
+        backup_dir: str = backup_format.DEFAULT_BACKUP_DIR,
         max_backups: int = 7,
     ) -> str:
         """Export every relevant database (global + guild_*) to a backup folder.
@@ -385,6 +385,9 @@ mongo_manager = MongoManager()
 type IndexSpec = tuple[str, str | list[tuple[str, Any]], dict[str, Any]]
 
 
+_Model = TypeVar("_Model")
+
+
 class GuildRepository:
     """One guild's collections (P32): ``guild_id``, ``_col()`` and indexes made once.
 
@@ -403,6 +406,28 @@ class GuildRepository:
 
     def _col(self, name: str = "") -> Collection:
         return mongo_manager.get_guild_collection(self.guild_id, name or self.COLLECTION)
+
+    @translates_db_errors
+    async def next_number(self, collection: str, counter: str = "counter") -> int:
+        """The next of a guild's running numbers (case 12, suggestion #7): one update, no gap
+        and no repeat between two callers (P49)."""
+        doc = await self._col(collection).find_one_and_update(
+            {"_id": counter},
+            {"$inc": {"value": 1}},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc is None:  # an upsert returns the document it wrote
+            raise DatabaseError(f"counter {collection}.{counter} not written")
+        return int(doc["value"])
+
+    @staticmethod
+    def _model(doc: Mapping[str, Any], model: Callable[..., _Model]) -> _Model:
+        """A stored document as *model*, its ``_id`` as text (P49)."""
+        fields = dict(doc)
+        if "_id" in fields:
+            fields["_id"] = str(fields["_id"])
+        return model(**fields)
 
     def indexes(self) -> list[IndexSpec]:
         return []

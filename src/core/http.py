@@ -220,13 +220,13 @@ async def fetch(
     Parameters
     ----------
     return_type:
-        ``"text"`` or ``"json"``.
+        ``"text"``, ``"json"`` or ``"bytes"`` (an image, P49).
     headers, params:
         Merged into the session defaults (``headers`` override the default
         User-Agent if supplied).
     """
-    if return_type not in ("text", "json"):
-        raise ValueError("Invalid return_type. Expected 'text' or 'json'.")
+    if return_type not in ("text", "json", "bytes"):
+        raise ValueError("Invalid return_type. Expected 'text', 'json' or 'bytes'.")
 
     session = await http_client.session()
     merged_headers = {"User-Agent": _DEFAULT_USER_AGENT}
@@ -258,6 +258,8 @@ async def fetch(
                     )
                 if return_type == "text":
                     return await response.text()
+                if return_type == "bytes":
+                    return await response.read()
                 return await response.json()
         except (TimeoutError, ClientError) as e:
             logger.error("Error fetching %s: %s", safe_url, e)
@@ -330,8 +332,8 @@ async def fetch_untrusted(
     Raises :class:`~src.core.errors.HttpError` (or its subclass
     :class:`BlockedUrlError`) on any failure.
     """
-    if return_type not in ("text", "json"):
-        raise ValueError("Invalid return_type. Expected 'text' or 'json'.")
+    if return_type not in ("text", "json", "bytes"):
+        raise ValueError("Invalid return_type. Expected 'text', 'json' or 'bytes'.")
     session = await http_client.untrusted_session()
     merged_headers = {"User-Agent": _DEFAULT_USER_AGENT, **(headers or {})}
     current = url

@@ -150,6 +150,7 @@ out["module_schemas"] = schemas.MODULE_SCHEMAS
 out["section_fields"] = {
     key: list(cls.model_fields) for key, cls in schemas._SECTION_REGISTRY.items()
 }
+out["section_homes"] = {key: cls.__module__ for key, cls in schemas._SECTION_REGISTRY.items()}
 with open(sys.argv[1], "w", encoding="utf-8") as f:
     json.dump(out, f)
 """
@@ -562,3 +563,26 @@ def test_an_extensions_method_is_found_by_its_module():
         WebUIContext(bot=None, bot_loop=None, oauth=None).extension_method("moduleZevent", "x")
         is None
     )  # type: ignore[arg-type]
+
+
+def test_every_section_an_extension_registers_is_named(probe):
+    """P49: a section moved next to its extension is listed in ``EXTENSION_SECTIONS``.
+
+    A section whose extension fails to import is then shown unavailable, its
+    values masked, rather than vanishing from the global page or showing raw.
+    """
+    from src.webui.schemas import EXTENSION_SECTIONS
+
+    homes = probe["section_homes"]
+    by_extension = {
+        key: home.split(".")[1] for key, home in homes.items() if home.startswith("extensions.")
+    }
+    assert by_extension == EXTENSION_SECTIONS
+    # The core reads these: they stay in src/webui/schemas.py.
+    assert {k for k, home in homes.items() if home == "src.webui.schemas"} == {
+        "discord",
+        "errorReporting",
+        "mongodb",
+        "twitch",
+        "webui",
+    }

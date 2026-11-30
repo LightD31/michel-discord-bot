@@ -28,7 +28,7 @@ from urllib.parse import quote, urlsplit
 from aiohttp import ClientError
 
 from src.core import logging as logutil
-from src.core.config import config_store
+from src.core.config import ModuleConfig
 from src.core.errors import IntegrationError
 from src.core.http import http_client
 
@@ -98,9 +98,7 @@ def get_settings(guild_id: object) -> ShlinkSettings:
     ``enabled`` (the module's switch) only turns automatic shortening on: the
     dashboard's link manager works with the instance alone.
     """
-    server = config_store.get().get("servers", {}).get(str(guild_id)) or {}
-    raw = server.get("moduleShlink") if isinstance(server, dict) else None
-    return ShlinkSettings(raw if isinstance(raw, dict) else {})
+    return ShlinkSettings(ModuleConfig("moduleShlink").saved(guild_id))
 
 
 class ShlinkClient:

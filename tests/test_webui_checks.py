@@ -13,6 +13,7 @@ from features.rss.models import RssEntry
 from src.core.errors import IntegrationError
 from src.core.http import BlockedUrlError
 from src.integrations.lldap import LldapClient, LldapError
+from src.webui.context import ConfigViews
 
 LLDAP = {
     "enabled": True,
@@ -24,7 +25,7 @@ LLDAP = {
 }
 
 
-class Ctx:
+class Ctx(ConfigViews):
     def __init__(self, server=None):
         self.data = {"servers": {"1": server or {}}}
 

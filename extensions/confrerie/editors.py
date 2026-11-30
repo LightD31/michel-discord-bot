@@ -1,7 +1,6 @@
 """`/editeur` slash command: modal-driven editor entry pushed to Notion."""
 
 import asyncio
-import os
 
 from interactions import (
     AutocompleteContext,
@@ -204,13 +203,8 @@ class EditorsMixin(ConfrerieBase):
     @ajouterediteur.autocomplete("public-3")
     @ajouterediteur.autocomplete("groupe")
     async def ajouterediteur_autocomplete(self, ctx: AutocompleteContext):
-        column = _AUTOCOMPLETE_COLUMNS.get(str(ctx.focussed_option.name), COL_GENRES)
         await autocomplete_options(
-            ctx,
-            self.notion,
-            CONFRERIE.get(guild_id_of(ctx)),
-            "confrerieNotionDbIdEditorsId",
-            column,
+            ctx, self.notion, "confrerieNotionDbIdEditorsId", _AUTOCOMPLETE_COLUMNS, COL_GENRES
         )
 
     @modal_callback("ajouterediteur")

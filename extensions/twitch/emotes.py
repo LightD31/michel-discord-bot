@@ -1,5 +1,6 @@
 """Twitch emote cache + change detection Task."""
 
+import asyncio
 import os
 
 from interactions import File, OrTrigger, Task, TimeTrigger
@@ -8,7 +9,7 @@ from features.twitch import TwitchEmotesRepository
 from features.twitch.emotes import diff_emotes, emote_image_url, emote_kind
 from src.core import logging as logutil
 from src.core.errors import DatabaseError
-from src.core.http import http_client
+from src.core.http import fetch
 from src.core.logging import log_failure
 
 from ._base import TwitchBase
@@ -17,6 +18,11 @@ from ._common import StreamerInfo
 logger = logutil.init_logger(__name__)
 
 EMOTE_CACHE_DIR = "data/emote_cache"
+
+
+def _write(path: str, content: bytes) -> None:
+    with open(path, "wb") as f:
+        f.write(content)
 
 
 class EmotesMixin(TwitchBase):
@@ -33,21 +39,15 @@ class EmotesMixin(TwitchBase):
             return None
 
         file_path = os.path.join(EMOTE_CACHE_DIR, f"{streamer_id}_{emote_id}.png")
-
         try:
-            session = await http_client.session()
-            async with session.get(image_url) as response:
-                if response.status == 200:
-                    content = await response.read()
-                    with open(file_path, "wb") as f:
-                        f.write(content)
-                    logger.debug(f"Cached emote image: {file_path}")
-                    return file_path
-                logger.error(f"Failed to download emote image {emote_id}: HTTP {response.status}")
-                return None
+            # fetch(): its timeout and retries (P49); the file is written off the loop.
+            content = await fetch(image_url, return_type="bytes")
+            await asyncio.to_thread(_write, file_path, content)
         except Exception as e:
             log_failure(logger, f"Error downloading emote image {emote_id}: {e}")
             return None
+        logger.debug(f"Cached emote image: {file_path}")
+        return file_path
 
     def get_cached_emote_path(self, emote_id: str, streamer_id: str) -> str | None:
         """Return the cached emote's path if it exists on disk, else None."""

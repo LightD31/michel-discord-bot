@@ -5,6 +5,10 @@ at import), so a dashboard edit — a new model, an API key, a persona — appli
 on the next question without reloading the extension.
 """
 
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from features.ai import AiComparisonRepository, AiGlobalSettings, GuildAiSettings
 from features.ai.prompt import DEFAULT_PERSONA
 from features.ai.settings import (
@@ -14,12 +18,13 @@ from features.ai.settings import (
     DEFAULT_VOTE_MINUTES,
 )
 from src.core import logging as logutil
-from src.core.config import config_store
+from src.core.config import ModuleConfig, config_store
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
     enabled_field,
     register_module,
+    register_section,
     secret_field,
     ui,
 )
@@ -152,36 +157,134 @@ def global_settings() -> AiGlobalSettings:
     return AiGlobalSettings.from_config(config_store.get().get("config", {}))
 
 
-def _module_raw(guild_id: str | int | None) -> dict | None:
-    if guild_id is None:
-        return None
-    servers = config_store.get().get("servers") or {}
-    raw = (servers.get(str(guild_id)) or {}).get(MODULE_KEY)
-    return raw if isinstance(raw, dict) else None
-
-
-def module_enabled(guild_id: str | int | None) -> bool:
-    raw = _module_raw(guild_id)
-    return bool(raw and raw.get("enabled", False))
+IA = ModuleConfig(MODULE_KEY)
+# The names the mixins call (and the tests replace), read live from the store.
+module_enabled = IA.enabled
+enabled_guild_ids = IA.guild_ids
 
 
 def guild_settings(guild_id: str | int | None) -> GuildAiSettings:
     """The guild's settings when the module is enabled there, else the defaults."""
-    raw = _module_raw(guild_id)
-    if not raw or not raw.get("enabled", False):
-        return GuildAiSettings()
-    return GuildAiSettings.from_config(raw)
-
-
-def enabled_guild_ids() -> list[str]:
-    servers = config_store.get().get("servers") or {}
-    return [
-        str(gid)
-        for gid, server in servers.items()
-        if isinstance(server, dict) and (server.get(MODULE_KEY) or {}).get("enabled", False)
-    ]
+    raw = IA.get(guild_id)
+    return GuildAiSettings.from_config(raw) if raw else GuildAiSettings()
 
 
 def repo_for(guild_id: str | int) -> AiComparisonRepository:
     """The comparisons of *guild_id* (its own database)."""
     return AiComparisonRepository(str(guild_id))
+
+
+# ── The global sections of the AI (P49: moved from src/webui/schemas.py).
+
+
+class AiModelEntry(BaseModel):
+    """One entry of the ``models`` widget (``AI.models``), as the SPA writes it.
+
+    ``api`` names one of ``src.integrations.llm.SUPPORTED_APIS``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str | None = None
+    api: Literal["openrouter", "nanogpt"] = "openrouter"
+    model_id: str = Field(min_length=1)
+    display_name: str | None = None
+
+
+@register_section("AI")
+class AISection(SchemaBase):
+    __label__ = "Intelligence Artificielle"
+    __icon__ = "🧠"
+
+    models: list[AiModelEntry] = ui(
+        "Modèles IA",
+        "models",
+        description="Modèles utilisés par /ask et les réponses aux mentions. Chaque modèle a une "
+        "clé (identifiant stable des votes), l'API qui le sert (OpenRouter ou NanoGPT), son "
+        "identifiant chez ce fournisseur et un nom d'affichage. « Parcourir les modèles » liste "
+        "les catalogues des API configurées.",
+    )
+    modelsToCompare: int = ui(
+        "Modèles à comparer",
+        "number",
+        ge=2,
+        le=5,
+        default=3,
+        description="Nombre de modèles tirés au sort par question en mode comparaison (2 à 5).",
+    )
+    defaultModel: str | None = ui(
+        "Modèle par défaut",
+        "aimodel",
+        description="Modèle du mode rapide et des réponses aux mentions (clé d'un modèle "
+        "ci-dessus). Vide : le premier modèle utilisable.",
+    )
+    requestTimeoutSeconds: int = ui(
+        "Délai max par requête (s)",
+        "number",
+        ge=5,
+        le=300,
+        default=30,
+        description="Au-delà, le modèle est abandonné et les autres réponses sont affichées.",
+    )
+    appTitle: str = ui(
+        "Nom de l'application",
+        "string",
+        default="Michel Discord Bot",
+        description="Envoyé à OpenRouter (en-tête X-Title) pour identifier le bot.",
+    )
+    paused: bool = ui(
+        "Suspendre l'IA",
+        "boolean",
+        default=False,
+        description="Coupe-circuit : tant que c'est activé, /ask et les réponses aux mentions "
+        "refusent toute question.",
+    )
+    dailyCallLimit: int = ui(
+        "Plafond quotidien global (appels)",
+        "number",
+        ge=0,
+        le=1_000_000,
+        default=1000,
+        description="Appels aux modèles par jour (UTC), tous utilisateurs et serveurs confondus. "
+        "Une comparaison de 3 modèles compte pour 3. 0 : illimité.",
+    )
+    userDailyCallLimit: int = ui(
+        "Plafond quotidien par utilisateur (appels)",
+        "number",
+        ge=0,
+        le=1_000_000,
+        default=60,
+        description="Appels aux modèles par jour (UTC) pour une même personne. 0 : illimité.",
+    )
+
+
+@register_section("OpenRouter")
+class OpenRouterSection(SchemaBase):
+    __label__ = "OpenRouter"
+    __icon__ = "🤖"
+
+    baseUrl: str | None = ui(
+        "URL de l'API",
+        "url",
+        description="Base de l'API compatible OpenAI (celle qui sert /chat/completions et "
+        "/models). Vide : OpenRouter désactivé.",
+    )
+    appUrl: str | None = ui(
+        "URL de l'application",
+        "url",
+        description="Optionnel : envoyée à OpenRouter (en-tête HTTP-Referer) pour attribuer "
+        "l'usage au bot.",
+    )
+
+
+@register_section("NanoGPT")
+class NanoGPTSection(SchemaBase):
+    __label__ = "NanoGPT"
+    __icon__ = "🔹"
+
+    baseUrl: str | None = ui(
+        "URL de l'API",
+        "url",
+        description="Base de l'API compatible OpenAI de NanoGPT (celle qui sert "
+        "/chat/completions et /models). Vide : NanoGPT désactivé.",
+    )

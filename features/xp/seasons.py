@@ -14,21 +14,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from src.core import clock
+from src.core.clock import MONTH_NAMES
+from src.core.text import clamp_int
 
-MONTH_NAMES = (
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
-)
 MIN_MONTHS, MAX_MONTHS = 1, 12
 PODIUM = ("🥇", "🥈", "🥉")
 KEPT_PER_SEASON = 10
@@ -46,11 +34,7 @@ class Season:
 
 def clamp_months(value: object) -> int:
     """A season length in months as configured, kept within 1–12 (1 when unreadable)."""
-    try:
-        months = int(value)  # type: ignore[call-overload]
-    except (TypeError, ValueError):
-        return MIN_MONTHS
-    return max(MIN_MONTHS, min(months, MAX_MONTHS))
+    return clamp_int(value, MIN_MONTHS, MIN_MONTHS, MAX_MONTHS)
 
 
 def _label(year: int, first: int, months: int) -> str:

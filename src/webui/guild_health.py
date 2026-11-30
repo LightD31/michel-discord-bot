@@ -280,10 +280,6 @@ def module_last_runs(bot: Any, snapshot: HealthSnapshot) -> dict[str, float]:
     return runs
 
 
-def guild_task_names(bot: Any, enabled_modules: set[str]) -> list[str]:
-    return list(guild_tasks(bot, enabled_modules))
-
-
 def task_report(tasks: dict[str, Any] | list[str], snapshot: HealthSnapshot) -> list[dict]:
     """Each task's runs, with what it does and when it runs, for the "Santé" card."""
     items = tasks.items() if isinstance(tasks, dict) else ((name, None) for name in tasks)
@@ -313,7 +309,6 @@ __all__ = [
     "module_permissions",
     "configured_channels",
     "TASK_LABELS",
-    "guild_task_names",
     "guild_tasks",
     "missing_permissions",
     "rss_report",

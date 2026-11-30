@@ -35,6 +35,7 @@ from src.core import logging as logutil
 from src.core.config import ModuleConfig
 from src.core.errors import DatabaseError
 from src.core.logging import log_failure
+from src.core.text import clamp_int
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.gazette import gather_edition, gazette_embed, post_edition
 from src.discord_ext.messages import guild_id_of, send_error
@@ -103,14 +104,6 @@ class GazetteConfig(SchemaBase):
 GAZETTE = ModuleConfig("moduleGazette")
 
 
-def _bounded(value: Any, low: int, high: int, default: int) -> int:
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return default
-    return max(low, min(number, high))
-
-
 class GazetteExtension(Extension):
     # The Gazette reads the other modules' news, only where they are on.
     MODULE_KEYS = (
@@ -140,8 +133,8 @@ class GazetteExtension(Extension):
     async def publish_due(self) -> None:
         now = clock.now()
         for guild_id, settings in GAZETTE.items():
-            weekday = _bounded(settings.get("gazetteWeekday"), MIN_WEEKDAY, MAX_WEEKDAY, 7)
-            hour = _bounded(settings.get("gazetteHour"), MIN_HOUR, MAX_HOUR, 18)
+            weekday = clamp_int(settings.get("gazetteWeekday"), 7, MIN_WEEKDAY, MAX_WEEKDAY)
+            hour = clamp_int(settings.get("gazetteHour"), 18, MIN_HOUR, MAX_HOUR)
             if not is_due(now, weekday, hour):
                 continue
             with log_context.scope(guild_id=guild_id):

@@ -236,6 +236,6 @@ def test_an_unconfigured_database_still_announces(store) -> None:
 )
 def test_the_milestone_interval_never_reaches_zero(raw, expected):
     """A milestone of 0 divided by zero on every update."""
-    from extensions.zevent._common import _parse_at_least
+    from extensions.zevent._common import _whole
 
-    assert _parse_at_least(raw, 100000, "intervalle des paliers", minimum=1000) == expected
+    assert _whole(raw, 100000, "intervalle des paliers", 1000) == expected

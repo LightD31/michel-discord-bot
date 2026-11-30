@@ -6,8 +6,6 @@ défi — and becomes a draft: the owner creates the Notion page in one click,
 marks the request handled, or declines it, and the member is told which.
 """
 
-import os
-
 from interactions import (
     AutocompleteContext,
     Modal,
@@ -128,13 +126,8 @@ class RequestsMixin(ConfrerieBase):
     @demande.autocomplete("genre")
     @demande.autocomplete("defi")
     async def demande_autocomplete(self, ctx: AutocompleteContext):
-        column = _AUTOCOMPLETE_COLUMNS.get(str(ctx.focussed_option.name), COL_TYPE)
         await autocomplete_options(
-            ctx,
-            self.notion,
-            CONFRERIE.get(guild_id_of(ctx)),
-            "confrerieNotionDbOeuvresId",
-            column,
+            ctx, self.notion, "confrerieNotionDbOeuvresId", _AUTOCOMPLETE_COLUMNS, COL_TYPE
         )
 
     @modal_callback("demande")

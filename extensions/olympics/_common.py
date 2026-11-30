@@ -110,7 +110,6 @@ MEDALS_PATH = "medals"
 
 POLL_INTERVAL_MINUTES = 3
 COUNTRY_CODE = "FRA"
-COUNTRY_NAME = "France"
 
 # Emojis pour les médailles
 MEDAL_EMOJIS = {

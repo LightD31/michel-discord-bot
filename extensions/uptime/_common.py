@@ -10,6 +10,7 @@ from src.webui.schemas import (
     SchemaBase,
     enabled_field,
     register_module,
+    register_section,
     secret_field,
     ui,
 )
@@ -85,3 +86,25 @@ KUMA_UNREACHABLE = (
     "Uptime Kuma est injoignable pour le moment : vérifie l'URL et la clé API du module "
     "Uptime dans le tableau de bord, ou réessaie plus tard si Kuma est hors ligne."
 )
+
+
+# ── The global « Uptime Kuma » section: the bot's own push (P49).
+
+
+@register_section("uptimeKuma")
+class UptimeKumaSection(SchemaBase):
+    __label__ = "Uptime Kuma"
+    __icon__ = "📡"
+
+    uptimeKumaUrl: str | None = ui(
+        "URL",
+        "url",
+        description=(
+            "L'instance Uptime Kuma où le bot signale qu'il tourne (un nom d'hôte seul est "
+            "joint en HTTPS ; /api/push doit passer un éventuel proxy). Les alertes de chaque "
+            "serveur lisent leur propre instance, dans le module Uptime."
+        ),
+    )
+    uptimeKumaToken: str | None = secret_field(
+        "Token push", description="Token push pour le statut du bot."
+    )

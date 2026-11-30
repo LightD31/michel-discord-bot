@@ -23,8 +23,8 @@ from features.secretsanta import (
     generate_assignments_with_subgroups,
     generate_valid_assignments,
 )
-from features.secretsanta.dates import format_exchange_date
 from src.core import logging as logutil
+from src.core.clock import french_date
 from src.core.config import load_discord2name
 from src.core.logging import log_failure
 from src.core.text import clip
@@ -81,7 +81,7 @@ def session_details(session: SecretSantaSession) -> str:
     if session.budget:
         lines.append(f"💰 **Budget suggéré :** {session.budget}")
     if session.exchange_day:
-        lines.append(f"📅 **Échange :** {format_exchange_date(session.exchange_day)}")
+        lines.append(f"📅 **Échange :** {french_date(session.exchange_day)}")
     if session.shipping:
         lines.append("📦 **Cadeaux envoyés par colis**")
     return "\n".join(lines)

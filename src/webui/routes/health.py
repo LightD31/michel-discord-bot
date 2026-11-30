@@ -65,6 +65,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
     @router.get("/api/servers/{server_id}/health")
     async def api_guild_health(request: Request, server_id: str):
         await ctx.require_guild_admin(request, server_id)
+        # Unknown (404) is not the same as known with nothing saved yet.
         server = ctx.get_full_config().get("servers", {}).get(server_id)
         if not isinstance(server, dict):
             raise HTTPException(status_code=404, detail="Serveur non trouvé")

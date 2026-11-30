@@ -22,8 +22,6 @@ _PLAN_TIMEOUT = ClientTimeout(total=90)
 # Autocomplete must answer within 3 s.
 _STRATEGIES_TIMEOUT = ClientTimeout(total=2)
 
-RULESETS = ("NORMAL", "HARDCORE")
-
 # The strategy list only changes when Ninja is upgraded; cache it so autocomplete
 # doesn't hit Ninja on every keystroke.
 _STRATEGIES_TTL = 600.0
