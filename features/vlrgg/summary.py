@@ -48,6 +48,26 @@ class MapScore:
         return 0 if s1 > s2 else 1
 
 
+def maps_in_play_order(details: dict[str, Any]) -> list[dict[str, Any]]:
+    """Les maps brutes d'un match (``details["maps"]``) dans l'ordre où elles se jouent.
+
+    vlr.gg n'écrit pas les blocs de maps de sa page dans l'ordre de la série
+    (seuls ses onglets le suivent) et l'API garde l'ordre des blocs. Le veto le
+    donne : les picks dans l'ordre, puis la map restante. Une map absente du
+    veto (ou un match sans veto publié) garde sa place, après les autres.
+    """
+    maps = [m for m in details.get("maps") or [] if isinstance(m, dict)]
+    order = [step.map.lower() for step in veto_steps(details) if step.action != "ban"]
+    if not order:
+        return maps
+
+    def rank(m: dict[str, Any]) -> int:
+        name = str(m.get("map_name") or m.get("map") or "").strip().lower()
+        return order.index(name) if name in order else len(order)
+
+    return sorted(maps, key=rank)  # stable : l'ordre de l'API entre égaux
+
+
 def map_scores(details: dict[str, Any], *, swap: bool = False) -> list[MapScore]:
     """Maps jouées (ou en cours) d'un match, dans l'ordre de la série.
 
@@ -55,7 +75,7 @@ def map_scores(details: dict[str, Any], *, swap: bool = False) -> list[MapScore]
     Les maps pas encore commencées (score vide) sont ignorées.
     """
     result = []
-    for m in details.get("maps") or []:
+    for m in maps_in_play_order(details):
         name = str(m.get("map_name") or m.get("map") or "").strip()
         if not name or name.lower() in ("tbd", "n/a"):
             continue

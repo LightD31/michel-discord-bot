@@ -12,7 +12,11 @@ l'URL du match, puis on le confirme par l'ID du match dans
 Le classement vient de ``/v2/event/{id}?stage=…`` (une table par groupe),
 l'arbre des matchs de la phase, rangés par tour (``event_series``) : tableau
 supérieur, tableau inférieur, puis le reste (grande finale), chacun dans
-l'ordre où l'API liste ses tours.
+l'ordre où l'API liste ses tours. Une poule GSL (« Opening (A) »…) n'a pas de
+classement dans l'API : elle est montrée en arbre, seule.
+
+Le réglage ``auto`` choisit d'après le tour du match de l'équipe : l'arbre
+d'un tour à élimination, le classement d'une phase suisse ou d'une poule.
 """
 
 import re
@@ -22,8 +26,8 @@ from typing import Any, Literal
 
 from features.vlrgg.matching import match_id_of, same_team_name
 
-CompetitionView = Literal["off", "standings", "bracket"]
-COMPETITION_VIEWS: tuple[CompetitionView, ...] = ("off", "standings", "bracket")
+CompetitionView = Literal["off", "auto", "standings", "bracket"]
+COMPETITION_VIEWS: tuple[CompetitionView, ...] = ("off", "auto", "standings", "bracket")
 
 _EVENT_PATH = re.compile(r"/event/(\d+)/([a-z0-9-]+)")
 _MATCH_PATH = re.compile(r"vlr\.gg/\d+/([a-z0-9-]+)")
@@ -174,29 +178,87 @@ _ROUND_WORDS = {
     "finals": "Finale",
     "grand final": "Grande Finale",
     "grand finals": "Grande Finale",
+    # Les poules GSL : deux matchs d'ouverture, celui des gagnants, celui des perdants
+    "opening": "Matchs d'ouverture",
+    "winner's": "Match des gagnants",
+    "winners": "Match des gagnants",
+    "elimination": "Match d'élimination",
+    "decider": "Match décisif",
+    "seed decider": "Match de classement",
 }
+_ROUND_OF = {
+    "2": "Finale",
+    "4": "Demi-finales",
+    "8": "Quarts de finale",
+    "16": "Huitièmes de finale",
+    "32": "Seizièmes de finale",
+}
+_ROUND_OF_PATTERN = re.compile(r"round of (\d+)", re.IGNORECASE)
+# « Opening (A) » : un tour de la poule A. « Round 2 (1-0) », un tour de phase suisse, n'en est pas un.
+_GROUP_SUFFIX = re.compile(r"\s*\(([A-Z])\)\s*$")
+# Les mots d'un arbre à élimination (simple, double, ou poule GSL)
+_ELIMINATION_WORDS = ("final", "round of", "opening", "winner", "elimination", "decider")
+
+
+def group_of(series: str) -> str:
+    """La lettre de la poule d'un tour (« Decider (B) » → « B »), vide hors poule."""
+    m = _GROUP_SUFFIX.search(series)
+    return m.group(1) if m else ""
+
+
+def _base_name(series: str) -> str:
+    """Le nom d'un tour sans sa poule : « Opening (A) » → « Opening »."""
+    return _GROUP_SUFFIX.sub("", series).strip()
 
 
 def round_label(series: str) -> str:
-    """« Upper Quarterfinals » → « Quarts de finale · Winner Bracket »."""
-    words = series.strip()
+    """« Upper Quarterfinals » → « Quarts de finale · Winner Bracket ».
+
+    La poule n'y figure pas : l'arbre d'une poule porte son nom (``section``).
+    """
+    words = _base_name(series)
     side = ""
     for prefix, label in (("upper ", "Winner Bracket"), ("lower ", "Loser Bracket")):
         if words.casefold().startswith(prefix):
             words, side = words[len(prefix) :], label
             break
-    base = _ROUND_WORDS.get(words.casefold(), words)
+    m = _ROUND_OF_PATTERN.fullmatch(words)
+    if m:
+        n = m.group(1)
+        base = _ROUND_OF.get(n, f"{int(n) // 2}es de finale")
+    else:
+        base = _ROUND_WORDS.get(words.casefold(), words)
     return f"{base} · {side}" if side else base
 
 
-def _bracket_side(series: str) -> int:
-    """0 tableau supérieur (ou tours sans tableau), 1 inférieur, 2 le reste (finales)."""
-    lowered = series.casefold()
-    if lowered.startswith("lower"):
+def bracket_side(series: str) -> int:
+    """0 tableau supérieur (ou tours sans tableau), 1 inférieur, 2 la grande finale.
+
+    « Semifinals » et « Quarterfinals » contiennent « final » : seule la grande
+    finale, qui réunit les deux tableaux, est mise à part. Dans une poule GSL,
+    les perdants des matchs d'ouverture jouent l'élimination, puis le match décisif.
+    """
+    lowered = _base_name(series).casefold()
+    if lowered.startswith(("lower", "elimination", "decider")):
         return 1
-    if lowered.startswith("upper") or "final" not in lowered:
-        return 0
-    return 2
+    if "grand final" in lowered:
+        return 2
+    return 0
+
+
+def is_elimination(rounds: Iterable[BracketRound]) -> bool:
+    """Vrai quand les tours sont ceux d'un arbre à élimination.
+
+    Tableaux supérieur et inférieur, « Round of 16 », quarts, demies, finales,
+    poules GSL (ouverture, gagnants, élimination, match décisif) : un arbre. Les
+    tours d'une phase suisse (« Round 2 (1-0) ») ou d'une poule en
+    round robin n'en sont pas : leur classement en dit plus.
+    """
+    for rnd in rounds:
+        lowered = rnd.name.casefold()
+        if lowered.startswith(("upper", "lower")) or any(w in lowered for w in _ELIMINATION_WORDS):
+            return True
+    return False
 
 
 def _side(entry: dict[str, Any], key: str) -> dict[str, Any]:
@@ -219,16 +281,40 @@ def _bracket_match(entry: dict[str, Any]) -> BracketMatch:
     )
 
 
-def bracket_rounds(event_matches: Iterable[dict[str, Any]], stage: str) -> list[BracketRound]:
-    """Les tours de la phase ``stage`` : tableau supérieur, inférieur, puis finales."""
+def series_of(match_id: str, event_matches: Iterable[dict[str, Any]]) -> str:
+    """Le tour (``event_series``) du match ``match_id``, vide s'il n'y figure pas."""
+    for entry in event_matches:
+        if match_id and match_id_of(entry) == match_id:
+            return str(entry.get("event_series") or "").strip()
+    return ""
+
+
+def bracket_rounds(
+    event_matches: Iterable[dict[str, Any]], stage: str, focus: str = ""
+) -> list[BracketRound]:
+    """Les tours de la phase ``stage`` : tableau supérieur, inférieur, puis finales.
+
+    Une phase peut mêler des poules GSL et l'arbre final (les playoffs du
+    qualifier Türkiye) : seuls restent les tours de la même partie que le tour
+    ``focus`` (celui du match de l'équipe), sa poule ou l'arbre hors poules.
+    """
+    section = group_of(focus)
     rounds: dict[str, BracketRound] = {}
     for entry in event_matches:
         if not same_team_name(stage, str(entry.get("stage") or "")):
             continue
         series = str(entry.get("event_series") or "").strip() or stage
+        if focus and group_of(series) != section:
+            continue
         rounds.setdefault(series, BracketRound(series)).matches.append(_bracket_match(entry))
     ordered = list(rounds.values())  # sorted() est stable : l'ordre de l'API par tableau
-    return sorted(ordered, key=lambda r: _bracket_side(r.name))
+    return sorted(ordered, key=lambda r: bracket_side(r.name))
+
+
+def section_title(focus: str) -> str:
+    """« Groupe A » pour un tour de la poule A, vide sinon."""
+    group = group_of(focus)
+    return f"Groupe {group}" if group else ""
 
 
 # ── Ensemble ─────────────────────────────────────────────────────────────────
@@ -244,6 +330,7 @@ class Competition:
     view: CompetitionView = "bracket"
     tables: list[StandingTable] = field(default_factory=list)
     rounds: list[BracketRound] = field(default_factory=list)
+    section: str = ""  # la poule de l'équipe (« Groupe A ») quand l'arbre s'y limite
 
 
 def reference_urls(vlr_data: dict[str, Any]) -> list[tuple[str, str]]:

@@ -8,7 +8,8 @@ Configuration par serveur via le dashboard web (moduleVlrgg):
 - reminderMinutes: rappel avant match, en minutes (0 = désactivé)
 - pastMatches / upcomingMatches: matchs passés / à venir du planning (0 à 10)
 - competitionView: la compétition en cours dans le planning, en classement
-  (``standings``) ou en arbre (``bracket``), ou rien (``off``)
+  (``standings``) ou en arbre dessiné (``bracket``), l'un ou l'autre selon le
+  tour du match de l'équipe (``auto``), ou rien (``off``)
 - teams: liste d'équipes, chacune avec:
     - name: nom de l'équipe
     - vlrTeamId: ID VLR.gg (requis)
@@ -23,6 +24,7 @@ Shared data classes, constants, and helpers are in :mod:`._common`.
 
 from interactions import Client, Extension, listen
 
+from features.vlrgg import BracketImage
 from src.core.logging import log_failure
 from src.discord_ext.channels import fetch_guild_channel
 
@@ -62,6 +64,8 @@ class VlrggExtension(
     def __init__(self, bot: Client):
         self.bot: Client = bot
         self._servers: dict[str, ServerState] = {}
+        # La dernière image d'arbre de chaque équipe, redessinée quand l'arbre change
+        self._brackets: dict[str, BracketImage] = {}
 
     @listen()
     async def on_startup(self) -> None:

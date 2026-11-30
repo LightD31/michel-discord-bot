@@ -19,10 +19,9 @@ async def new_suggestion(repo, text="idée", **kw) -> Suggestion:
             id=sugg_id,
             guild_id="1",
             channel_id="2",
-            author_id="3",
             text=text,
             created_at=datetime(2026, 1, sugg_id),
-            **kw,
+            **{"author_id": "3", **kw},
         )
     )
 
