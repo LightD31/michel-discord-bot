@@ -294,3 +294,51 @@ def head_to_head(results: list[dict[str, Any]], opponent: str, n: int = 5) -> li
     toujours l'adversaire).
     """
     return [m for m in results if same_team_name(opponent, str(m.get("team2", "")))][:n]
+
+
+# A roster entry whose role holds one of these is staff, even when the profile
+# doesn't say so.
+STAFF_ROLES = ("coach", "manager", "analyst", "staff")
+
+
+def is_staff(player: dict[str, Any]) -> bool:
+    """A coach, a manager, an analyst: marked so, or named so in their role."""
+    role = str(player.get("role") or "").casefold()
+    return bool(player.get("is_staff")) or any(word in role for word in STAFF_ROLES)
+
+
+def roster_name(player: dict[str, Any]) -> str:
+    """``alias © (role)``: © for the captain, the role when there is one."""
+    alias = str(player.get("alias") or player.get("name") or "?")
+    role = str(player.get("role") or "")
+    suffix = " ©" if player.get("is_captain") else ""
+    return f"{alias}{suffix} ({role})" if role else f"{alias}{suffix}"
+
+
+def ranking_line(row: dict[str, Any]) -> str:
+    """``**1.** Team — 1834 pts · 20-5 · $120,000``, without what the row lacks."""
+    details = [
+        f"{row['rating']} pts" if row.get("rating") else "",
+        str(row.get("record") or ""),
+        str(row.get("earnings") or ""),
+    ]
+    info = " · ".join(p for p in details if p)
+    return f"**{row.get('rank', '?')}.** {row.get('team', '???')} — {info}"
+
+
+def match_title(details: dict[str, Any]) -> str:
+    """``A 2-1 B`` once scored, else ``A vs B``."""
+    t1, t2 = details["teams"][0], details["teams"][1]
+    name1, name2 = t1.get("name") or "???", t2.get("name") or "???"
+    s1, s2 = str(t1.get("score") or ""), str(t2.get("score") or "")
+    return f"{name1} {s1}-{s2} {name2}" if s1 and s2 else f"{name1} vs {name2}"
+
+
+def match_status(details: dict[str, Any]) -> tuple[str, bool]:
+    """How the match stands, as text, and whether it is live."""
+    status = str(details.get("status") or "").strip()
+    if status.lower() == "final":
+        return "Terminé", False
+    if status.lower() == "live":
+        return "🔴 En direct", True
+    return (f"À venir ({status})" if status else "À venir"), False

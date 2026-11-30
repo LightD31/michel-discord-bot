@@ -154,8 +154,8 @@ jobs:
 
       - name: Coverage floor of src and features
         # The total floor counts the extensions too; this keeps the
-        # unit-testable layers at their own floor (81%).
-        run: uv run coverage report --include='src/*,features/*' --fail-under=81 --format=total
+        # unit-testable layers at their own floor (82%).
+        run: uv run coverage report --include='src/*,features/*' --fail-under=82 --format=total
 
       - name: Coverage summary
         # Render the per-file table into the run's summary page so coverage is

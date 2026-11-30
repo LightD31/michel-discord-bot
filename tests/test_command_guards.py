@@ -33,7 +33,7 @@ async def test_nextvote_is_for_bot_developers_only(store_config):
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
     try:
-        votes_mixin = importlib.import_module("extensions.spotify.votes").VotesMixin
+        votes_mixin = importlib.import_module("extensions.spotify.daily").DailyVoteMixin
 
         class Votes(votes_mixin):
             def __init__(self):

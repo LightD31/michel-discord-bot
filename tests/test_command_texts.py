@@ -42,11 +42,11 @@ def test_the_reminder_command_describes_itself():
 
 
 def test_command_descriptions_are_spelt_right(store_config):
-    from extensions.spotify.votes import VotesMixin
+    from extensions.spotify.proposals import ProposalsMixin
     from extensions.zevent.commands import CommandsMixin as Zevent
 
     texts = [
-        str(VotesMixin.addwithvote.description),
+        str(ProposalsMixin.addwithvote.description),
         str(Zevent.end.description),
         *(str(option.description) for option in RemindersExtension.reminder_set.options),
     ]

@@ -1,16 +1,15 @@
 """Twitch API helpers: categorise streamers by location and count viewers."""
 
-import os
 from datetime import timedelta
 from typing import Any
 
-from features.zevent.stats import LAN, ONLINE, resolve_location
+from features.zevent.streams import UNKNOWN_VIEWERS, categorize, viewers_by_location
 from src.core import clock
 from src.core import logging as logutil
 from src.core.logging import log_failure
 
 from ._base import ZeventBase
-from ._common import UPDATE_INTERVAL, StreamerInfo
+from ._common import UPDATE_INTERVAL
 
 logger = logutil.init_logger(__name__)
 
@@ -60,87 +59,26 @@ class StreamsMixin(ZeventBase):
 
     async def categorize_streams(self, streams: list[dict]) -> dict[str, dict[str, Any]]:
         """The streamers by location (``StreamerInfo`` by name), plus ``_totals`` (counts)."""
-        categorized: dict[str, dict[str, Any]] = {
-            LAN: {},
-            ONLINE: {},
-            "_totals": {LAN: 0, ONLINE: 0},
-        }
-
         if not streams or not self.twitch:
-            return categorized
-
+            return categorize([], {}, set())
         # zevent.fr no longer ships a ``location`` on its live entries; the
         # LAN/remote split comes from the stats API, keyed by Twitch login/id.
         await self._ensure_participant_cache()
-
         try:
             await self._refresh_stream_snapshot(streams)
-            live_streamers = self._live_logins
-
-            for stream in streams:
-                location = resolve_location(stream, self._location_index)
-                twitch_name = stream.get("twitch", "").lower()
-                display_name = stream.get("display", "Unknown")
-                is_online = twitch_name in live_streamers
-                donation_amount = self._safe_get_data(stream, ["donationAmount", "number"], 0) or 0
-
-                streamer_info = StreamerInfo(
-                    display_name, twitch_name, is_online, location, float(donation_amount)
-                )
-                categorized[location][display_name] = streamer_info
-                categorized["_totals"][location] += 1
-
-            if ONLINE in categorized:
-                # Order rather than truncate: the embed keeps as many as the
-                # message's character budget allows, so whatever is dropped
-                # should be the least interesting. Live streamers first, then
-                # the biggest fundraisers — the donation total rides along in
-                # the zevent.fr payload, unlike the Twitch follower count this
-                # once used, which cost two sequential API calls per offline
-                # streamer. Name breaks ties so the selection stays stable
-                # across refreshes: before the event nobody has raised
-                # anything, and API ordering alone would churn the embed.
-                ordered = sorted(
-                    categorized[ONLINE].values(),
-                    key=lambda s: (not s.is_online, -s.donation_amount, s.display_name.lower()),
-                )
-                categorized[ONLINE] = {s.display_name: s for s in ordered}
-
+            return categorize(streams, self._location_index, self._live_logins)
         except Exception as e:
             log_failure(logger, f"Error categorizing streams: {e}")
-
-        return categorized
+            return categorize([], {}, set())
 
     async def get_viewers_by_location(self, streams: list[dict]) -> dict[str, str]:
         """Viewer counts split between LAN / Online participants."""
+        if not streams or not self.twitch:
+            return dict(UNKNOWN_VIEWERS)
         try:
-            if not streams or not self.twitch:
-                return {"LAN": "N/A", "Online": "N/A", "Total": "N/A"}
-
             await self._ensure_participant_cache()
-
-            streams_by_location: dict[str, list[str]] = {LAN: [], ONLINE: []}
-            for stream in streams:
-                location = resolve_location(stream, self._location_index)
-                twitch_name = stream.get("twitch", "")
-                if twitch_name:
-                    streams_by_location[location].append(twitch_name)
-
-            live_streams_data = await self._refresh_stream_snapshot(streams)
-
-            viewers_by_location = {"LAN": 0, "Online": 0}
-            for location, streamers in streams_by_location.items():
-                for streamer in streamers:
-                    if streamer.lower() in live_streams_data:
-                        viewers_by_location[location] += live_streams_data[streamer.lower()]
-
-            total_viewers = viewers_by_location["LAN"] + viewers_by_location["Online"]
-
-            return {
-                "LAN": f"{viewers_by_location['LAN']:,}".replace(",", " "),
-                "Online": f"{viewers_by_location['Online']:,}".replace(",", " "),
-                "Total": f"{total_viewers:,}".replace(",", " "),
-            }
+            viewers = await self._refresh_stream_snapshot(streams)
+            return viewers_by_location(streams, self._location_index, viewers)
         except Exception as e:
             log_failure(logger, f"Error getting viewers by location: {e}")
-            return {"LAN": "N/A", "Online": "N/A", "Total": "N/A"}
+            return dict(UNKNOWN_VIEWERS)

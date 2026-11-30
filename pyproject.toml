@@ -190,12 +190,12 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-# Floor for `pytest --cov` over src, features, extensions and scripts: 69.9%
-# without MongoDB and 73% with it (CI) when this was last raised (P12, D3). CI's
-# test job also holds src + features alone at 81% (81.2% / 87%), so tests added
-# for the extensions can't hide a drop there. Keep both below the figures
-# without MongoDB so a local run passes too, and raise them as tests are added.
-fail_under = 69
+# Floor for `pytest --cov` over src, features, extensions and scripts: 75.0%
+# without MongoDB when this was last raised (P48). CI's test job also holds
+# src + features alone at 82% (83.9% without MongoDB), so tests added for the
+# extensions can't hide a drop there. Keep both below the figures without
+# MongoDB so a local run passes too, and raise them as tests are added.
+fail_under = 71
 
 # ─── detect-secrets ────────────────────────────────────────────────────
 # Baseline lives at .secrets.baseline; configured via .pre-commit-config.yaml.

@@ -31,7 +31,7 @@ uv run pre-commit run mypy --hook-stage manual   # same check via the opt-in hoo
 uv run pytest
 uv run pytest tests/test_rss_parser.py::test_parse_rss_extracts_two_entries   # single test
 uv run pytest --cov --cov-report=term   # with coverage over src, features, extensions, scripts (CI)
-uv run coverage report --include='src/*,features/*' --fail-under=81 --format=total  # CI's second floor
+uv run coverage report --include='src/*,features/*' --fail-under=82 --format=total  # CI's second floor
 
 # Browser smoke test of the dashboard (tests/test_spa_smoke.py, test_spa_pickers.py):
 # skipped without a Chromium. CI runs `uv run playwright install --with-deps chromium` first.

@@ -131,11 +131,13 @@ LIVE_INTERVAL_MINUTES = 1.0
 SCHEDULE_SLOT = "mdi:schedule"
 
 
-STATUS_EMOJI_SCHEDULED = "🟡"
-STATUS_EMOJI_LIVE = "🔴"
-STATUS_EMOJI_TERMINAL_WIN = "🏆"
-STATUS_EMOJI_TERMINAL_LOSS = "❌"
-STATUS_EMOJI_TERMINAL_NEUTRAL = "🏁"
+from features.mdi.lines import (  # noqa: E402 — the status emojis live with the lines
+    STATUS_EMOJI_LIVE,
+    STATUS_EMOJI_SCHEDULED,
+    STATUS_EMOJI_TERMINAL_LOSS,
+    STATUS_EMOJI_TERMINAL_NEUTRAL,
+    STATUS_EMOJI_TERMINAL_WIN,
+)
 
 # ── Dataclasses ───────────────────────────────────────────────────────────────
 

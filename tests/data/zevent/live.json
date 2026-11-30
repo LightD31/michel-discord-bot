@@ -1,0 +1,9 @@
+[
+  {"display": "ZeratoR", "twitch": "ZeratoR", "donationAmount": {"number": 120000.5, "formatted": "120 000,50 €"}},
+  {"display": "Antoine Daniel", "twitch": "antoinedaniel", "location": "LAN", "donationAmount": {"number": 80000}},
+  {"display": "Ponce", "twitch": "ponce", "donationAmount": {"number": 50000}},
+  {"display": "Baghera", "twitch": "bagherajones", "donationAmount": {"number": 90000}},
+  {"display": "Aypierre", "twitch": "aypierre", "donationAmount": {"number": 0}},
+  {"display": "Inconnue", "twitch": "", "donationAmount": null},
+  {"display": "Zelda", "twitch": "zelda_fan", "location": "online", "donationAmount": {"number": "pas un nombre"}}
+]

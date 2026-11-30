@@ -1,0 +1,55 @@
+{
+  "bracket": {
+    "title": "Groupe A",
+    "segments": {
+      "upper": {
+        "rounds": {
+          "1": [
+            {
+              "id": 101, "round": 1, "match": 1, "position": "upper", "status": "complete",
+              "winnerTeamId": 11, "startsAt": "2026-03-07T17:00:00.000Z",
+              "firstTeam": {"id": 11, "seed": 1, "name": "Échos", "slug": "echos", "region": {"short_name": "EU", "name": "Europe"}, "icon_logo_url": "https://cdn.example/echos.png"},
+              "secondTeam": {"id": 12, "seed": 4, "name": "Liquid", "slug": "liquid", "region": {"short_name": "NA", "name": "North America"}},
+              "games": [
+                {"id": 1, "gameOrder": 1, "status": "complete", "winnerTeamId": 11, "videoId": "abc123", "videoType": "YouTube",
+                 "dungeon": {"name": "Ara-Kara", "short_name": "ARAK", "keystone_timer_ms": 1800000},
+                 "details": {"mythicLevel": 20, "firstTeamDeaths": 0, "secondTeamDeaths": 3,
+                             "firstTeamSplit1": "10:05", "firstTeamSplit2": "12:20",
+                             "secondTeamSplit1": "10:40", "secondTeamSplit2": "12:00"}},
+                {"id": 2, "gameOrder": 2, "status": "complete", "winnerTeamId": 12,
+                 "dungeon": {"name": "Cinderbrew", "short_name": "BREW"},
+                 "details": {"mythicLevel": 21, "firstTeamDeaths": 5, "secondTeamDeaths": 1}},
+                {"id": 3, "gameOrder": 3, "status": "complete", "winnerTeamId": 11,
+                 "dungeon": {"name": "Floodgate", "short_name": "FLOOD"},
+                 "details": {"mythicLevel": 22}},
+                {"id": 4, "gameOrder": 4, "status": "skip", "winnerTeamId": null, "dungeon": {}, "details": {}}
+              ]
+            }
+          ]
+        }
+      },
+      "lower": {
+        "rounds": {
+          "2": [
+            {
+              "id": 102, "round": 2, "match": 3, "position": "lower", "status": "unstarted",
+              "winnerTeamId": null, "startsAt": "2026-03-08T19:30:00.000Z",
+              "firstTeam": {"id": 13, "seed": 2, "name": "Raiders", "slug": "raiders", "region": {"short_name": "EU"}},
+              "secondTeam": {"id": 11, "seed": 1, "name": "Échos", "slug": "echos", "region": {"short_name": "EU"}},
+              "games": [
+                {"id": 5, "gameOrder": 1, "status": "in_progress", "winnerTeamId": null,
+                 "dungeon": {"name": "Priory"}, "details": {"mythicLevel": 20, "firstTeamDeaths": 1, "firstTeamSplit1": "9:58"}},
+                {"id": 6, "gameOrder": 2, "status": "unstarted", "winnerTeamId": null, "dungeon": {"short_name": "ROOK"}, "details": {}}
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "tieBreakerMatches": [
+      {"id": 103, "round": 3, "match": 4, "position": "tiebreaker", "status": "unstarted", "winnerTeamId": null,
+       "firstTeam": null, "secondTeam": null, "games": []}
+    ],
+    "thirdPlaceMatch": {"id": 0, "round": 4}
+  }
+}

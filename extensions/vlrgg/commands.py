@@ -32,6 +32,13 @@ from features.vlrgg import (
     search_teams,
     upcoming_from_schedule,
 )
+from features.vlrgg.summary import (
+    is_staff,
+    match_status,
+    match_title,
+    ranking_line,
+    roster_name,
+)
 from src.core.text import format_discord_timestamp
 from src.discord_ext.autocomplete import Choice
 from src.discord_ext.links import shorten_embed
@@ -60,7 +67,6 @@ REGIONS: dict[str, str] = {
     "col": "Collegiate",
 }
 RANKING_SIZE = 10
-STAFF_ROLES = ("coach", "manager", "analyst", "staff")
 RECENT_RESULTS = 3
 POOL_MAPS = 6
 # Discord laisse 3 s pour répondre à une autocomplétion
@@ -197,8 +203,8 @@ class CommandsMixin(VlrggBase):
             embed.set_thumbnail(url=logo)
 
         roster = profile.get("roster") or []
-        players = [self._roster_name(p) for p in roster if not self._is_staff(p)]
-        staff = [self._roster_name(p) for p in roster if self._is_staff(p)]
+        players = [roster_name(p) for p in roster if not is_staff(p)]
+        staff = [roster_name(p) for p in roster if is_staff(p)]
         if players:
             embed.add_field(name="Roster", value=", ".join(players)[:1024], inline=False)
         if staff:
@@ -233,19 +239,6 @@ class CommandsMixin(VlrggBase):
         sign(embed, "moduleVlrgg", "Source : VLR.gg")
         return embed
 
-    @staticmethod
-    def _is_staff(player: dict[str, Any]) -> bool:
-        # Le profil ne marque pas toujours les coachs comme staff : on lit aussi le rôle
-        role = str(player.get("role") or "").casefold()
-        return bool(player.get("is_staff")) or any(word in role for word in STAFF_ROLES)
-
-    @staticmethod
-    def _roster_name(player: dict[str, Any]) -> str:
-        alias = str(player.get("alias") or player.get("name") or "?")
-        role = str(player.get("role") or "")
-        suffix = " ©" if player.get("is_captain") else ""
-        return f"{alias}{suffix} ({role})" if role else f"{alias}{suffix}"
-
     # ── /vlr classement ───────────────────────────────────────────────────────
 
     @vlr_equipe.subcommand(
@@ -266,15 +259,7 @@ class CommandsMixin(VlrggBase):
             await send_error(ctx, "Classement VLR.gg indisponible pour le moment.")
             return
 
-        lines = []
-        for row in rows[:RANKING_SIZE]:
-            details = [
-                f"{row['rating']} pts" if row.get("rating") else "",
-                str(row.get("record") or ""),
-                str(row.get("earnings") or ""),
-            ]
-            info = " · ".join(p for p in details if p)
-            lines.append(f"**{row.get('rank', '?')}.** {row.get('team', '???')} — {info}")
+        lines = [ranking_line(row) for row in rows[:RANKING_SIZE]]
 
         embed = card(
             "moduleVlrgg",
@@ -317,19 +302,8 @@ class CommandsMixin(VlrggBase):
         )
 
     def _build_match_summary_embed(self, match_id: str, details: dict[str, Any]) -> Embed:
-        t1, t2 = details["teams"][0], details["teams"][1]
-        name1, name2 = t1.get("name") or "???", t2.get("name") or "???"
-        s1, s2 = str(t1.get("score") or ""), str(t2.get("score") or "")
-        title = f"{name1} {s1}-{s2} {name2}" if s1 and s2 else f"{name1} vs {name2}"
-
-        status = str(details.get("status") or "").strip()
-        live = status.lower() == "live"
-        if status.lower() == "final":
-            status_text = "Terminé"
-        elif live:
-            status_text = "🔴 En direct"
-        else:
-            status_text = f"À venir ({status})" if status else "À venir"
+        title = match_title(details)
+        status_text, live = match_status(details)
 
         event, series = event_and_series(details)
         description = "\n".join(
