@@ -16,6 +16,7 @@ from interactions import (
 )
 
 from features.tricount import TricountRepository
+from features.tricount.rules import may_change_expense
 from src.core import clock
 from src.core import logging as logutil
 from src.core.errors import DatabaseError
@@ -286,7 +287,7 @@ class ExpensesMixin:
             await ctx.send(oops("Aucune modification spécifiée."), ephemeral=True)
             return
 
-        if not await repo.update_expense_fields(depense_id, modifications):
+        if not await repo.update_expense_fields(depense_id, modifications, group["_id"]):
             await ctx.send(oops("Dépense non trouvée dans ce groupe."), ephemeral=True)
             return
 
@@ -323,7 +324,7 @@ class ExpensesMixin:
         if not expense:
             await ctx.send(oops("Dépense non trouvée dans ce groupe."), ephemeral=True)
             return None
-        if not manager and ctx.author.id not in (expense["added_by"], expense["payer"]):
+        if not may_change_expense(ctx.author.id, group, expense, manager=manager):
             await ctx.send(
                 oops(
                     f"Tu ne peux {verb} que les dépenses que tu as ajoutées ou payées "

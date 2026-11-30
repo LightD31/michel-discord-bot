@@ -3,7 +3,7 @@
 Every function here takes the member's id from the session (the route passes
 ``session.user_id``) and reads only what is theirs: their XP line, their
 reminders, their birthday, their Tricount balances, their Secret Santa wish
-list. Nothing new is stored: each part is read from the collection its module
+list, their suggestions and giveaways. Nothing new is stored: each part is read from the collection its module
 keeps, and only where that module is on for the server (:data:`SECTIONS`).
 
 The names of other members a part needs (who the member owes money to) are
@@ -17,15 +17,19 @@ from typing import Any
 from features.achievements import AchievementsRepository, active_badges
 from features.agenda import bounded_days
 from features.birthday import BirthdayRepository, has_year
+from features.giveaway import GiveawayRepository
 from features.reminders import MAX_REMINDERS_PER_MEMBER, ReminderRepository, schedule_label
 from features.secretsanta import SecretSantaRepository
 from features.secretsanta.dates import MONTH_NAMES, format_exchange_date
+from features.suggestions import SuggestionsRepository
 from features.tricount.balances import compute_balances, settlement_plan
 from features.tricount.repository import TricountRepository
 from features.xp import XpRepository, calculate_level
 from features.xp.seasons import season_of
 from src.core import clock
 from src.core.config import ModuleConfig
+from src.core.text import clip
+from src.discord_ext.messages import jump_url
 
 # Section → the module that must be on for the server to show it.
 SECTIONS: dict[str, str] = {
@@ -38,13 +42,67 @@ SECTIONS: dict[str, str] = {
     "agenda": "moduleAgenda",
     # Read by its own route (routes/lldap.py, P45): the account lives on the LLDAP server.
     "lldap": "moduleLldap",
+    # P47. ZUnivers and Spotify keep their reminders in the extension's memory:
+    # read by their own routes (routes/me_modules.py), on the bot loop.
+    "zunivers": "moduleZunivers",
+    "spotify": "moduleSpotify",
+    "suggestions": "moduleSuggestions",
+    "giveaways": "moduleGiveaway",
 }
+# How many of the member's own suggestions and giveaways are listed.
+MY_SUGGESTIONS = 20
+MY_GIVEAWAYS = 20
 DEFAULT_CURRENCY = "€"
 
 
 async def lldap(guild_id: str, user_id: str) -> dict[str, Any]:  # noqa: ARG001
     """Nothing here: the card reads ``GET /api/me/servers/{id}/lldap`` once shown."""
     return {}
+
+
+async def on_the_bot(guild_id: str, user_id: str) -> dict[str, Any]:  # noqa: ARG001
+    """Nothing here: the card reads its own route once shown (ZUnivers, Spotify)."""
+    return {}
+
+
+async def suggestions(guild_id: str, user_id: str) -> list[dict[str, Any]]:
+    """The member's suggestions, newest first: status, votes counted, the staff's reason."""
+    out = []
+    for s in await SuggestionsRepository(guild_id).list_by_author(user_id, MY_SUGGESTIONS):
+        up, down = s.tally()
+        out.append(
+            {
+                "number": s.id,
+                "title": s.title or clip(s.text, 80),
+                "status": s.status,
+                "up": up,
+                "down": down,
+                "reason": s.reason,
+                "at": clock.as_utc(s.created_at).isoformat(),
+                "jumpUrl": jump_url(guild_id, s.channel_id, s.message_id) if s.message_id else None,
+            }
+        )
+    return out
+
+
+async def giveaways(guild_id: str, user_id: str) -> list[dict[str, Any]]:
+    """The open giveaways the member entered, and the ones they won."""
+    now = clock.now()
+    out = []
+    for g in await GiveawayRepository(guild_id).list_for_member(user_id, MY_GIVEAWAYS):
+        ends = clock.as_utc(g.ends_at)
+        out.append(
+            {
+                "messageId": g.message_id,
+                "prize": g.prize,
+                "endsAt": ends.isoformat(),
+                "open": not g.drawn and ends > now,
+                "won": user_id in g.winners,
+                "entrants": len(g.entrants),
+                "jumpUrl": jump_url(guild_id, g.channel_id, g.message_id),
+            }
+        )
+    return out
 
 
 def sections_on(guild_id: str) -> list[str]:
@@ -198,9 +256,12 @@ __all__ = [
     "badges",
     "birthday",
     "currency",
+    "giveaways",
+    "on_the_bot",
     "reminders",
     "santa",
     "sections_on",
+    "suggestions",
     "tricount",
     "xp_card",
 ]

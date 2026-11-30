@@ -120,3 +120,24 @@ async def test_racing_rerolls_add_their_winners_once_each(mongo):
     await asyncio.gather(repo.add_winners(gid, ["8"]), repo.add_winners(gid, ["8", "10"]))
     stored = await repo.get_by_message("1")
     assert stored is not None and sorted(stored.winners) == ["10", "7", "8"]
+
+
+async def test_a_members_giveaways_entered_open_or_won(mongo):
+    """« Mon espace » (P47): open ones entered, drawn ones won; never cancelled ones."""
+    repo = GiveawayRepository(mongo.guild_id)
+    later = NOW + timedelta(hours=1)
+    await add(repo, message_id="open", ends_at=later)
+    await repo.add_entrant("open", "7", NOW)
+    await add(repo, message_id="other", ends_at=later + timedelta(hours=1))
+    await repo.add_entrant("other", "8", NOW)
+    cancelled = await add(repo, message_id="cancelled", ends_at=later)
+    await repo.add_entrant("cancelled", "7", NOW)
+    assert await repo.mark_cancelled(cancelled)
+    lost = await add(repo, message_id="lost", ends_at=NOW + timedelta(minutes=30))
+    await repo.add_entrant("lost", "7", NOW)
+    won = await add(repo, message_id="won", ends_at=NOW - timedelta(hours=1))
+    for gid, winners in ((lost, ["8"]), (won, ["7"])):
+        assert await repo.claim_draw(gid)
+        await repo.update_winners(gid, winners)
+    assert [g.message_id for g in await repo.list_for_member("7", 10)] == ["open", "won"]
+    assert [g.message_id for g in await repo.list_for_member("7", 1)] == ["open"]

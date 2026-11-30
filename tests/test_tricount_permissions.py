@@ -47,7 +47,7 @@ class MemoryTricount:
     async def delete_expense(self, expense_id, group_id):
         return self.expenses.pop(expense_id, None) is not None
 
-    async def update_expense_fields(self, expense_id, fields):
+    async def update_expense_fields(self, expense_id, fields, group_id=None):
         self.expenses[expense_id].update(fields)
         return True
 

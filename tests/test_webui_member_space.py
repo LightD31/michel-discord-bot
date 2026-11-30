@@ -15,6 +15,8 @@ from pydantic import BaseModel
 from webui_fakes import FakeWebUI, member_session
 
 import src.webui.routes.me as me_routes
+import src.webui.routes.me_modules as me_modules_routes
+import src.webui.routes.me_tricount as me_tricount_routes
 from src.core.errors import DatabaseError
 
 ME = "42"
@@ -70,9 +72,10 @@ def test_a_server_i_am_not_a_member_of_is_refused():
         assert exc.value.status_code == 403
 
 
-def test_every_route_takes_the_member_from_the_session():
+@pytest.mark.parametrize("module", [me_routes, me_modules_routes, me_tricount_routes])
+def test_every_route_takes_the_member_from_the_session(module):
     """No path parameter or body field names a member: whose data it is comes from the session."""
-    router = me_routes.create_router(FakeCtx())
+    router = module.create_router(FakeCtx())
     for route in router.routes:
         source = inspect.getsource(route.endpoint)
         assert "require_guild_member(" in source or "require_session(" in source, route.path

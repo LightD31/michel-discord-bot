@@ -132,6 +132,16 @@ def test_a_local_step_keeps_the_wall_time():
     assert next_day - evening == timedelta(hours=23)
 
 
+def test_the_next_wall_time_is_today_or_tomorrow(monkeypatch):
+    """A daily reminder set at 20:05 starts tonight, or tomorrow once 20:05 is past (P47)."""
+    noon = datetime(2026, 11, 29, 11, 0, tzinfo=UTC)  # 12:00 in Paris
+    monkeypatch.setattr(clock, "now", lambda: noon)
+    monkeypatch.setattr(clock, "local_now", lambda: clock.to_local(noon))
+    assert clock.next_at_local(20, 5) == datetime(2026, 11, 29, 19, 5, tzinfo=UTC)
+    assert clock.next_at_local(12, 0) == datetime(2026, 11, 30, 11, 0, tzinfo=UTC)
+    assert clock.next_at_local(9, 30) == datetime(2026, 11, 30, 8, 30, tzinfo=UTC)
+
+
 def test_a_naive_date_is_shown_as_a_paris_wall_time():
     # Midnight in Paris on 1 January 2026 is 23:00 UTC the day before.
     expected = int(datetime(2025, 12, 31, 23, 0, tzinfo=UTC).timestamp())

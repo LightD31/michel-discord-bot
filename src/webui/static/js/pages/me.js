@@ -12,6 +12,8 @@ import { state } from '../core/state.js';
 import { askConfirm } from '../ui/confirm.js';
 import { toast } from '../ui/toast.js';
 import { agendaGridHtml } from './agenda.js';
+import { giveawaysCardHtml, loadMeSpotify, loadMeZunivers, onServerChange, spotifyCardHtml, suggestionsCardHtml, zuniversCardHtml } from './me-modules.js';
+import { expensesHtml, loadOpenExpenses, money, onTricountChange } from './me-tricount.js';
 
 const FREQUENCIES = {
     '': 'Une seule fois',
@@ -32,11 +34,6 @@ const TIMEZONES = [
 function me() {
     if (!state.me) state.me = { servers: null, data: {}, editing: null };
     return state.me;
-}
-
-function money(cents, currency) {
-    const amount = (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return `${amount} ${currency || '€'}`;
 }
 
 function thousands(n) {
@@ -94,6 +91,10 @@ function serverHtml(sid) {
         data.sections.includes('tricount') && tricountCardHtml(sid, data),
         data.sections.includes('santa') && santaCardHtml(sid, data),
         data.sections.includes('lldap') && lldapCardHtml(sid),
+        data.sections.includes('zunivers') && zuniversCardHtml(),
+        data.sections.includes('spotify') && spotifyCardHtml(),
+        data.sections.includes('suggestions') && suggestionsCardHtml(data, unavailable(data, 'suggestions')),
+        data.sections.includes('giveaways') && giveawaysCardHtml(sid, data, unavailable(data, 'giveaways')),
     ].filter(Boolean);
     if (!cards.length) {
         return html`<div class="card"><p class="me-empty">Rien à régler sur ${server.name} pour l'instant :
@@ -325,6 +326,7 @@ function tricountCardHtml(sid, data) {
                         ${settleControls(sid, g.id, line.from, line.cents, 'received', `de ${name(line.from)}`)}
                     </div>`)}
                 ${!g.owes.length && !g.owed.length && html`<div class="me-row-sub">Tu es à jour ✅</div>`}
+                ${expensesHtml(sid, g.id)}
             </div>`)
             : html`<p class="me-empty">Aucun compte en cours. Un groupe se crée avec <code>/tricount groupe</code>.</p>`;
     }
@@ -430,7 +432,12 @@ async function loadMeServer(sid) {
     if (state.currentServerId === sid) refreshBody();
     if (data?.sections?.includes('agenda')) loadMeAgenda(sid);
     if (data?.sections?.includes('lldap')) loadMeLldap(sid);
+    if (data?.sections?.includes('zunivers')) loadMeZunivers(sid);
+    if (data?.sections?.includes('spotify')) loadMeSpotify(sid);
+    if (data?.sections?.includes('tricount')) loadOpenExpenses(sid);
 }
+onServerChange(sid => loadMeServer(sid));
+onTricountChange(sid => loadMeServer(sid));
 
 async function write(btn, url, options, success) {
     if (btn) btn.disabled = true;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -162,16 +163,24 @@ def build_requests_closed_notice(closed_at: datetime, *, votes_url: str | None) 
     return message
 
 
-def describe_cycle(cycle: Cycle | None) -> str:
-    """One-line status of the cycle, for ``/zunivers 247 statut``."""
+def _relative(moment: datetime) -> str:
+    return _ts(moment, "R")
+
+
+def describe_cycle(cycle: Cycle | None, when: Callable[[datetime], str] = _relative) -> str:
+    """One-line status of the cycle, for ``/zunivers 247 statut``.
+
+    *when* writes a moment: a Discord timestamp by default, plain text for the
+    dashboard (« Mon espace », P47), which can't render one.
+    """
     if cycle is None or cycle.ends_at is None:
         return "Aucune VOD en cours de diffusion sur ZeratoR 24/7."
     if cycle.phase == PHASE_REQUESTS and cycle.ballot_opens_at is not None:
-        return f"Les requêtes sont ouvertes, le vote démarre {_ts(cycle.ballot_opens_at, 'R')}."
+        return f"Les requêtes sont ouvertes, le vote démarre {when(cycle.ballot_opens_at)}."
     if cycle.phase == PHASE_BALLOT and cycle.ballot_closes_at is not None:
-        return f"Le vote est en cours, il se termine {_ts(cycle.ballot_closes_at, 'R')}."
+        return f"Le vote est en cours, il se termine {when(cycle.ballot_closes_at)}."
     if cycle.phase in ("closed", "due"):
         return "La prochaine VOD est choisie, les requêtes rouvriront à la fin de la suivante."
     if cycle.requests_open_at is not None:
-        return f"Les prochaines requêtes ouvrent {_ts(cycle.requests_open_at, 'R')}."
+        return f"Les prochaines requêtes ouvrent {when(cycle.requests_open_at)}."
     return "Le vote n'est pas encore ouvert."

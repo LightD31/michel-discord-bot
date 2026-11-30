@@ -18,6 +18,7 @@ from interactions import (
 )
 
 from features.tricount import TricountRepository
+from features.tricount.rules import may_stop_recurring
 from src.core import clock, log_context
 from src.core import logging as logutil
 from src.core.logging import log_failure
@@ -238,7 +239,7 @@ class RecurringMixin:
         if doc is None:
             await ctx.send(oops("Récurrence introuvable ou déjà arrêtée."), ephemeral=True)
             return
-        if ctx.author.id != doc["added_by"]:
+        if not may_stop_recurring(ctx.author.id, doc, manager=False):
             # The group's creator or a server manager may stop anyone's.
             group = await repo.find_active_group_by_id(doc["group_id"])
             if group is None or not may_manage_group(ctx, group):

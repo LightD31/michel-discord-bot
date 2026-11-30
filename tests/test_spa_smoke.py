@@ -688,6 +688,145 @@ def test_a_member_creates_a_reminder_and_reads_the_moment_back(member_page, dash
     assert sent == [{"message": "Appeler mamie", "when": "dans 2h", "frequency": "weekly"}]
 
 
+MORE_SECTIONS = {
+    **MEMBER_SPACE,
+    "sections": ["tricount", "zunivers", "spotify", "suggestions", "giveaways"],
+    "suggestions": [
+        {
+            "number": 4,
+            "title": "<i>Un salon</i> musique",
+            "status": "denied",
+            "up": 3,
+            "down": 1,
+            "reason": "Déjà fait",
+            "at": "2026-11-20T10:00:00+00:00",
+            "jumpUrl": None,
+        }
+    ],
+    "giveaways": [
+        {
+            "messageId": "555",
+            "prize": "Un jeu",
+            "endsAt": "2026-12-01T19:00:00+00:00",
+            "open": True,
+            "won": False,
+            "entrants": 4,
+            "jumpUrl": "https://discord.com/channels/1/2/555",
+        }
+    ],
+}
+ZUNIVERS = {
+    "reminders": [{"at": "2026-11-29T19:05:00+00:00", "time": "20:05", "type": "NORMAL"}],
+    "ninja": {"available": True, "enabled": False, "strategy": None, "strategies": []},
+    "requests": {
+        "available": True,
+        "subscribed": False,
+        "start": None,
+        "end": None,
+        "hours": None,
+        "status": "Les prochaines requêtes ouvrent à 21:40.",
+    },
+}
+EXPENSES = {
+    "expenses": [
+        {
+            "id": "e1",
+            "cents": 4590,
+            "description": "Courses",
+            "category": "Alimentation",
+            "payer": "77",
+            "recipient": None,
+            "transfer": False,
+            "shared": 2,
+            "date": "2026-11-28T10:00:00+00:00",
+            "mine": True,
+        }
+    ],
+    "total": 1,
+    "recurring": [],
+    "self": "77",
+    "members": ["77", "8"],
+    "names": {"77": "hugo", "8": "Léa"},
+    "categories": ["Alimentation", "Autre"],
+    "currency": "€",
+}
+
+
+def json_route(page, pattern, body, sent=None):
+    def answer(route):
+        if sent is not None and route.request.method != "GET":
+            sent.append((route.request.method, json.loads(route.request.post_data or "null")))
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+    page.route(pattern, answer)
+
+
+def test_a_member_sets_zunivers_reminders_and_leaves_a_giveaway(member_page, dashboard):
+    """P47: the cards that read their own route, and the overview's lists."""
+    page = member_page
+    zunivers, left = [], []
+    json_route(page, f"**/api/me/servers/{GUILD}", MORE_SECTIONS)
+    json_route(page, f"**/api/me/servers/{GUILD}/zunivers", ZUNIVERS)
+    json_route(page, f"**/api/me/servers/{GUILD}/zunivers/reminders", {"time": "07:30"}, zunivers)
+    json_route(page, f"**/api/me/servers/{GUILD}/spotify", {"dailyVote": False, "reminders": []})
+    json_route(page, f"**/api/me/servers/{GUILD}/giveaways/555/leave", {"withdrawn": True}, left)
+    page.goto(f"http://127.0.0.1:{dashboard['port']}/#/me/{GUILD}")
+    page.wait_for_selector("#me-zunivers .me-row")
+    card = page.locator("#me-zunivers")
+    assert "20:05 · Normal" in card.inner_text()
+    assert "Les prochaines requêtes ouvrent à 21:40." in card.inner_text()
+    assert "Pas de vote quotidien" in page.locator("#me-spotify").inner_text()
+    # A suggestion's title is text, never markup.
+    title = page.locator("#me-suggestions .me-row-title").inner_text()
+    assert title == "#4 <i>Un salon</i> musique"
+    assert "Raison : Déjà fait" in page.locator("#me-suggestions").inner_text()
+    page.locator("#me-zu-time").fill("07:30")
+    page.locator("#me-zu-type").select_option("BOTH")
+    page.get_by_role("button", name="+ Ajouter le rappel").first.click()
+    page.wait_for_function("() => document.querySelectorAll('#toasts .toast').length > 0")
+    assert zunivers == [("POST", {"hour": 7, "minute": 30, "type": "BOTH"})]
+    page.locator("#me-giveaways").get_by_role("button", name="Me retirer").click()
+    dialog = confirm_dialog(page)
+    assert "Un jeu" in dialog.inner_text()
+    dialog.get_by_role("button", name="Me retirer").click()
+    page.wait_for_function("() => document.querySelectorAll('#toasts .toast').length > 1")
+    assert left == [("POST", None)]
+
+
+def test_a_member_adds_an_expense_shared_by_the_members_ticked(member_page, dashboard):
+    """P47: the group's members as a picker, not ids."""
+    page = member_page
+    sent: list = []
+    json_route(page, f"**/api/me/servers/{GUILD}", MORE_SECTIONS)
+    json_route(page, f"**/api/me/servers/{GUILD}/zunivers", ZUNIVERS)
+    json_route(page, f"**/api/me/servers/{GUILD}/spotify", {"dailyVote": False, "reminders": []})
+    json_route(page, f"**/api/me/servers/{GUILD}/tricount/g1/expenses", EXPENSES, sent)
+    page.goto(f"http://127.0.0.1:{dashboard['port']}/#/me/{GUILD}")
+    page.get_by_role("button", name="🧾 Dépenses").click()
+    page.wait_for_selector("#me-expenses-g1 .me-row")
+    panel = page.locator("#me-expenses-g1")
+    assert "Courses · 45,90 €" in panel.inner_text() and "Payé par hugo" in panel.inner_text()
+    panel.get_by_role("button", name="+ Ajouter une dépense").click()
+    page.locator("#me-exp-amount-g1").fill("12.5")
+    page.locator("#me-exp-desc-g1").fill("Pizza")
+    page.locator("#me-exp-payer-g1").select_option(label="Léa")
+    panel.get_by_label("hugo").uncheck()
+    panel.get_by_role("button", name="Ajouter", exact=True).click()
+    page.wait_for_function("() => document.querySelectorAll('#toasts .toast').length > 0")
+    assert sent == [
+        (
+            "POST",
+            {
+                "cents": 1250,
+                "description": "Pizza",
+                "category": "Autre",
+                "payer": "8",
+                "participants": ["8"],
+            },
+        )
+    ]
+
+
 def test_the_public_xp_page_shows_the_season_where_there_is_one(browser, dashboard):
     """P14: the current season's top members above the statistics; none, no card."""
     meta = {"id": GUILD, "name": "Les Copains", "icon": None, "dashboards": ["xp"]}

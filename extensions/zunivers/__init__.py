@@ -9,6 +9,7 @@ Assembled as a mixin composition mirroring the vlrgg/minecraft packages:
 - :mod:`.corporation` — CorporationMixin: daily recap + /zunivers corpo
 - :mod:`.ninja` — NinjaMixin: /zunivers ninja, a player's ZUnivers Ninja plan
 - :mod:`.zerator247` — Zerator247Mixin: /zunivers 247, DMs when !request opens on 24/7
+- :mod:`.member` — MemberMixin: the member's own settings, for « Mon espace » (P47)
 
 Migrated from the legacy ``extensions/coloc`` package. The fun commands that
 used to live there are now per-server entries of
@@ -27,13 +28,20 @@ from src.discord_ext.channels import fetch_guild_channel
 from ._common import ZUNIVERS, GuildState, ZuniversConfig, logger, zunivers_api_url
 from .corporation import CorporationMixin
 from .events import EventsMixin
+from .member import MemberMixin
 from .ninja import NinjaMixin
 from .reminders import RemindersMixin
 from .zerator247 import Zerator247Mixin
 
 
 class ZuniversExtension(
-    Extension, RemindersMixin, EventsMixin, CorporationMixin, NinjaMixin, Zerator247Mixin
+    Extension,
+    RemindersMixin,
+    EventsMixin,
+    CorporationMixin,
+    NinjaMixin,
+    Zerator247Mixin,
+    MemberMixin,
 ):
     """Extension for Zunivers features: reminders, events, corporation recap, Ninja, 24/7."""
 

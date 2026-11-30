@@ -21,13 +21,14 @@ from src.core import logging as logutil
 from src.core.logging import log_failure
 
 from ._common import SERVERS, ServerData
+from .member import MemberMixin
 from .playlist import PlaylistMixin
 from .votes import VotesMixin
 
 logger = logutil.init_logger(__name__)
 
 
-class SpotifyExtension(Extension, PlaylistMixin, VotesMixin):
+class SpotifyExtension(Extension, PlaylistMixin, VotesMixin, MemberMixin):
     """Discord extension combining playlist and vote behaviours."""
 
     MODULE_KEYS = ("moduleSpotify",)

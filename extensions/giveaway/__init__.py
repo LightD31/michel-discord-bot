@@ -572,6 +572,29 @@ class GiveawayExtension(Extension):
                 int(message.id), lambda: self._refresh_participants(message, guild_id_of(ctx))
             )
 
+    async def withdraw(self, guild_id: str, user_id: str, message_id: str) -> bool | None:
+        """« Me retirer » in « Mon espace » (P47): the « Se retirer » button's update.
+
+        True when the member was in, False when they weren't, None when the
+        giveaway is over (drawn, cancelled, past its end). The announcement is
+        refreshed as after a click, through the same coalescer.
+        """
+        before = await self._repo(guild_id).remove_entrant(message_id, user_id, clock.now())
+        if before is None:
+            return None
+        if user_id not in before.entrants:
+            return False
+        try:
+            message = await fetch_message(self.bot, before)
+        except Exception as e:  # noqa: BLE001 — withdrawn all the same: the next click shows it
+            logger.debug("Giveaway %s announcement unreachable: %s", before.id, e)
+            message = None
+        if message is not None:
+            self._refreshes.request(
+                int(message.id), lambda: self._refresh_participants(message, guild_id)
+            )
+        return True
+
     async def _member_level(self, guild_id: str, user_id: str) -> int:
         stats = await XpRepository(guild_id).get_user(user_id)
         return calculate_level(int((stats or {}).get("xp", 0)))[0]

@@ -19,10 +19,9 @@ async def new_suggestion(repo, text="idée", **kw) -> Suggestion:
             id=sugg_id,
             guild_id="1",
             channel_id="2",
-            author_id="3",
             text=text,
             created_at=datetime(2026, 1, sugg_id),
-            **kw,
+            **{"author_id": "3", **kw},
         )
     )
 
@@ -78,6 +77,18 @@ async def test_suggestions_are_listed_newest_first_and_by_status(mongo):
     assert [s.id for s in await repo.list("pending")] == [second.id]
     await repo.set_message(second.id, "555")
     assert (await repo.get(second.id)).message_id == "555"
+
+
+async def test_a_members_own_suggestions_newest_first(mongo):
+    """« Mon espace » (P47): only the member's, newest first, up to the limit."""
+    repo = SuggestionsRepository(mongo.guild_id)
+    a = await new_suggestion(repo, "a")
+    await new_suggestion(repo, "b", author_id="4")
+    c = await new_suggestion(repo, "c")
+    d = await new_suggestion(repo, "d")
+    assert [s.id for s in await repo.list_by_author("3", 10)] == [d.id, c.id, a.id]
+    assert [s.id for s in await repo.list_by_author("3", 2)] == [d.id, c.id]
+    assert await repo.list_by_author("5", 10) == []
 
 
 async def test_two_moderators_deciding_at_once_decide_once(mongo):
