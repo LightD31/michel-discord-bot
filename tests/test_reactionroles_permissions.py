@@ -10,7 +10,9 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from discord_fakes import FakeBot, FakeChannel, FakeGuild, FakeMember, FakeRole
 from fastapi import HTTPException
+from interactions import Permissions
 
 import src.webui.routes.rolemenus as rolemenus_routes
 from features.reactionroles import (
@@ -91,53 +93,31 @@ def test_self_assign_refusal_only_looks_at_permissions():
 # ── interactions adapter ────────────────────────────────────────────────
 
 
-class FakeRole:
-    def __init__(self, role_id: int, position: int, permissions: int = 0, managed=False):
-        self.id = role_id
-        self.name = f"role-{role_id}"
-        self.position = position
-        self.permissions = permissions
-        self.managed = managed
-        self.color = None
-
-
-class FakeMember:
-    def __init__(self, user_id: int, top: FakeRole, permissions: int):
-        self.id = user_id
-        self.top_role = top
-        self.guild_permissions = permissions
-
-
-class FakeGuild:
-    def __init__(self, members: dict[int, FakeMember], bot_member: FakeMember, owner_id=1):
-        self.id = 1000
-        everyone = FakeRole(1000, 0)
-        self.roles = [
-            everyone,
-            FakeRole(10, 10),  # cosmetic
-            FakeRole(20, 20),  # mod's own top role
-            FakeRole(30, 30, permissions=ADMINISTRATOR),  # Admin
-            FakeRole(35, 35),  # above the mod, no permission (private channels)
-        ]
-        self.members = members
-        self.me = bot_member
-        self.owner_id = owner_id
-
-    async def fetch_member(self, user_id):
-        return self.members.get(int(user_id))
-
-    def is_owner(self, user_id) -> bool:
-        return int(user_id) == self.owner_id
-
-
 def entries(*role_ids: int) -> list[RoleMenuEntry]:
     return [RoleMenuEntry(role_id=str(r), emoji="🎁", label=f"r{r}") for r in role_ids]
 
 
 def make_guild(mod_permissions: int) -> FakeGuild:
-    bot_member = FakeMember(999, FakeRole(50, BOT_TOP), ADMINISTRATOR)
-    mod_top = FakeRole(20, 20)
-    return FakeGuild({7: FakeMember(7, mod_top, mod_permissions)}, bot_member)
+    """Its roles, a moderator (7) whose top role is 20, the bot at 50, and channel 555."""
+    guild = FakeGuild(1000)
+    guild.owner_id = 1
+    for rid, position, permissions in (
+        (1000, 0, 0),  # @everyone
+        (10, 10, 0),  # cosmetic
+        (20, 20, 0),  # mod's own top role
+        (30, 30, ADMINISTRATOR),  # Admin
+        (35, 35, 0),  # above the mod, no permission (private channels)
+    ):
+        guild.add_role(
+            FakeRole(rid, f"role-{rid}", position=position, permissions=Permissions(permissions))
+        )
+    guild.me.roles = [FakeRole(50, position=BOT_TOP)]
+    guild.me.guild_permissions = Permissions(ADMINISTRATOR)
+    guild.add_member(
+        FakeMember(7, roles=[FakeRole(20, position=20)], permissions=Permissions(mod_permissions))
+    )
+    guild.add_channel(FakeChannel(555))
+    return guild
 
 
 def test_entries_refusal_names_the_offending_entry():
@@ -152,34 +132,6 @@ def test_entries_refusal_names_the_offending_entry():
 
 
 # ── Dashboard routes ────────────────────────────────────────────────────
-
-
-class FakeChannel:
-    def __init__(self, guild_id: int = 1000):
-        self.id = 555
-        self._guild_id = guild_id  # the FakeGuild's: a channel of that server
-        self.sent: list = []
-
-    async def send(self, **kwargs):
-        self.sent.append(kwargs)
-        return SimpleNamespace(id=777)
-
-
-class FakeBot:
-    def __init__(self, guild: FakeGuild):
-        self.guild = guild
-        self.guilds = [guild]
-        self.user = SimpleNamespace(id=999)
-        self.channel = FakeChannel()
-
-    def get_guild(self, guild_id):
-        return self.guild if int(guild_id) == self.guild.id else None
-
-    async def fetch_guild(self, guild_id):
-        return self.get_guild(guild_id)
-
-    async def fetch_channel(self, channel_id):
-        return self.channel
 
 
 class StubRepo:
@@ -251,7 +203,7 @@ def test_manage_guild_member_cannot_publish_an_admin_role(stub_repo):
         create(ctx, session, [30])
     assert exc.value.status_code == 400
     assert stub_repo.added == []
-    assert ctx.bot.channel.sent == []
+    assert ctx.bot.get_channel(555).sent == []
 
 
 def test_manage_guild_member_cannot_publish_even_a_cosmetic_role(stub_repo):
@@ -266,7 +218,7 @@ def test_role_manager_publishes_roles_below_their_own(stub_repo):
     ctx, session = make_ctx(make_guild(MANAGE_GUILD | MANAGE_ROLES))
     resp = create(ctx, session, [10])
     assert json.loads(resp.body)["status"] == "ok"
-    assert len(stub_repo.added) == 1 and len(ctx.bot.channel.sent) == 1
+    assert len(stub_repo.added) == 1 and len(ctx.bot.get_channel(555).sent) == 1
 
     # A permission-less role above them (private channels) is still refused.
     with pytest.raises(HTTPException):
@@ -286,7 +238,7 @@ def test_click_refuses_a_role_that_became_privileged():
 
     granted: list = []
     errors: list = []
-    admin_role = FakeRole(30, 30, permissions=ADMINISTRATOR)
+    admin_role = FakeRole(30, position=30, permissions=Permissions(ADMINISTRATOR))
 
     menu = SimpleNamespace(entries=entries(30), max_roles=None)
 
@@ -353,7 +305,9 @@ def test_a_menu_from_the_dashboard_takes_its_style_and_limit(stub_repo):
     (menu,) = stub_repo.added
     assert (menu.style, menu.max_roles) == ("select", 1)
     kinds = [
-        type(c).__name__ for row in ctx.bot.channel.sent[0]["components"] for c in row.components
+        type(c).__name__
+        for row in ctx.bot.get_channel(555).sent[0].components
+        for c in row.components
     ]
     assert kinds == ["StringSelectMenu", "Button"]  # the drop-down, and "Retirer mes rôles"
     with pytest.raises(ValueError):

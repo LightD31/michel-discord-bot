@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from discord_fakes import FakeChannel
 
 from extensions.zevent import tasks as module
 from extensions.zevent._common import ZeventGuild
@@ -23,15 +24,6 @@ THIS_START = datetime(2026, 9, 4, 16, 0, tzinfo=UTC)
 # What ZEvent 2025 actually raised, per the API listing — the record 2026 has
 # to beat, and the figure the tracker compares against.
 RECORD = 16_658_660.0
-
-
-class FakeChannel:
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-
-    async def send(self, content):
-        self.sent.append(content)
-        return SimpleNamespace(id=1)
 
 
 class Tracker(TasksMixin):
@@ -91,8 +83,8 @@ def test_the_record_falling_is_announced() -> None:
     run(tracker.check_and_send_record(tracker.guild, 16_600_000))
     run(tracker.check_and_send_record(tracker.guild, 16_700_797))
 
-    assert len(tracker.channel.sent) == 1
-    message = tracker.channel.sent[0]
+    assert len(tracker.channel.texts) == 1
+    message = tracker.channel.texts[0]
     assert "Record battu" in message
     assert "16 658 660 €" in message
     assert "16 700 797 €" in message
@@ -106,7 +98,7 @@ def test_the_record_is_announced_once() -> None:
     for total in (16_700_797, 16_900_000, 17_000_000):
         run(tracker.check_and_send_record(tracker.guild, total))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_nothing_is_said_while_the_record_still_stands() -> None:
@@ -116,7 +108,7 @@ def test_nothing_is_said_while_the_record_still_stands() -> None:
     run(tracker.check_and_send_record(tracker.guild, 9_000_000))
     run(tracker.check_and_send_record(tracker.guild, 16_658_659))
 
-    assert tracker.channel.sent == []
+    assert tracker.channel.texts == []
 
 
 def test_an_edition_first_read_from_above_the_record_says_nothing() -> None:
@@ -126,7 +118,7 @@ def test_an_edition_first_read_from_above_the_record_says_nothing() -> None:
     run(tracker.check_and_send_record(tracker.guild, 16_800_000))
     run(tracker.check_and_send_record(tracker.guild, 16_900_000))
 
-    assert tracker.channel.sent == []
+    assert tracker.channel.texts == []
 
 
 def test_no_comparable_edition_means_no_record_to_beat() -> None:
@@ -134,7 +126,7 @@ def test_no_comparable_edition_means_no_record_to_beat() -> None:
 
     run(tracker.check_and_send_record(tracker.guild, 16_700_797))
 
-    assert tracker.channel.sent == []
+    assert tracker.channel.texts == []
     # Nothing was decided about this edition, so a listing arriving later still
     # gets its chance rather than finding the marker already written.
     assert tracker.guild.record_state is None
@@ -149,7 +141,7 @@ def test_a_total_that_dips_back_does_not_re_announce() -> None:
     run(tracker.check_and_send_record(tracker.guild, 16_650_000))
     run(tracker.check_and_send_record(tracker.guild, 16_710_000))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_an_unusable_channel_leaves_the_announcement_pending() -> None:
@@ -163,7 +155,7 @@ def test_an_unusable_channel_leaves_the_announcement_pending() -> None:
     tracker.guild.message = SimpleNamespace(channel=tracker.channel)
     run(tracker.check_and_send_record(tracker.guild, 16_710_000))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 # ─── Surviving a reboot ───────────────────────────────────────────────
@@ -194,7 +186,7 @@ def test_a_record_broken_while_the_bot_was_down_is_still_announced(store) -> Non
     run(tracker.load_record_marker(tracker.guild))
     run(tracker.check_and_send_record(tracker.guild, 16_800_000))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_a_reboot_does_not_re_announce_a_record_already_broken(store) -> None:
@@ -204,7 +196,7 @@ def test_a_reboot_does_not_re_announce_a_record_already_broken(store) -> None:
     run(tracker.load_record_marker(tracker.guild))
     run(tracker.check_and_send_record(tracker.guild, 16_800_000))
 
-    assert tracker.channel.sent == []
+    assert tracker.channel.texts == []
 
 
 def test_a_new_edition_ignores_last_year_s_marker(store) -> None:
@@ -216,7 +208,7 @@ def test_a_new_edition_ignores_last_year_s_marker(store) -> None:
     run(tracker.check_and_send_record(tracker.guild, 1_000_000))
     run(tracker.check_and_send_record(tracker.guild, 16_800_000))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_an_unreachable_database_still_announces(store) -> None:
@@ -228,7 +220,7 @@ def test_an_unreachable_database_still_announces(store) -> None:
     run(tracker.check_and_send_record(tracker.guild, 16_600_000))
     run(tracker.check_and_send_record(tracker.guild, 16_700_797))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1
 
 
 def test_an_unconfigured_database_still_announces(store) -> None:
@@ -242,4 +234,4 @@ def test_an_unconfigured_database_still_announces(store) -> None:
     run(tracker.check_and_send_record(tracker.guild, 16_600_000))
     run(tracker.check_and_send_record(tracker.guild, 16_700_797))
 
-    assert len(tracker.channel.sent) == 1
+    assert len(tracker.channel.texts) == 1

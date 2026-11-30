@@ -1,6 +1,6 @@
 """The confrérie extension serves every enabled guild from its own settings."""
 
-from test_confrerie_review import OWNER_ID, FakeCtx, FakeNotion, FakeRepo, _draft
+from test_confrerie_review import OWNER_ID, FakeNotion, FakeRepo, _draft, owner_ctx, review_bot
 
 from extensions.confrerie.review import ReviewMixin
 from extensions.confrerie.stats import StatsMixin
@@ -84,22 +84,20 @@ async def test_a_review_from_a_dm_finds_the_draft_in_its_guild(store_config):
             return self.notion_client
 
         def __init__(self) -> None:
-            from test_confrerie_review import FakeBot
-
-            self.bot = FakeBot()
+            self.bot = review_bot()
 
         def _drafts(self, guild_id):
             return repos[str(guild_id)]
 
     harness = Harness()
     # Guild 8's owner can't decide on guild 9's draft…
-    refused = FakeCtx("confrerie_draft:approve:defi-1-2", other_owner)
+    refused = owner_ctx("confrerie_draft:approve:defi-1-2", other_owner)
     await ReviewMixin.on_draft_button.callback(harness, refused)
     assert "propriétaire" in refused.texts[0]
 
     # …guild 9's owner can, and the page goes to guild 9's base.
     await ReviewMixin.on_draft_button.callback(
-        harness, FakeCtx("confrerie_draft:approve:defi-1-2", OWNER_ID)
+        harness, owner_ctx("confrerie_draft:approve:defi-1-2", OWNER_ID)
     )
     assert repos["9"].status("defi-1-2") == "approved"
     assert len(harness.notion_client.created) == 1

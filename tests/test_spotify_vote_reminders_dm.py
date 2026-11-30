@@ -6,20 +6,13 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from discord_fakes import FakeUser
 
 
-class FakeUser:
-    def __init__(self, uid, closed_dms=False):
-        self.id = uid
-        self.mention = f"<@{uid}>"
-        self.display_name = f"user{uid}"
-        self.closed_dms = closed_dms
-        self.sent = []
-
-    async def send(self, text):
-        if self.closed_dms:
-            raise RuntimeError("Cannot send messages to this user")
-        self.sent.append(text)
+def user(uid, closed_dms=False):
+    found = FakeUser(uid, f"user{uid}")
+    found.dms_closed = closed_dms
+    return found
 
 
 class FakeRepo:
@@ -37,7 +30,7 @@ def votes_module(store_config):
 
 @pytest.fixture
 def users(monkeypatch, votes_module):
-    by_id = {1: FakeUser(1, closed_dms=True), 2: FakeUser(2), 3: FakeUser(3)}
+    by_id = {1: user(1, closed_dms=True), 2: user(2), 3: user(3)}
 
     async def fetch_user_safe(bot, uid):
         return None, by_id.get(uid)
@@ -79,7 +72,7 @@ async def test_closed_dms_dont_stop_the_others(users, votes_module):
     server = server_due(due, [1, 2, 3])
     ext = mixin(votes_module)
     await ext._reminder_check_for_server(server)
-    assert users[2].sent and not users[3].sent  # 3 already voted
+    assert users[2].dms and not users[3].dms  # 3 already voted
     # everyone moves to tomorrow, the member with closed DMs included
     assert server.reminders == {due + timedelta(days=1): {1, 2, 3}}
     assert ext.saved
@@ -104,7 +97,7 @@ async def test_without_a_daily_vote_no_reminder_goes_out_but_each_keeps_its_hour
     server.daily_vote = False
     ext = mixin(votes_module)
     await ext._reminder_check_for_server(server)
-    assert users[2].sent == []
+    assert users[2].dms == []
     assert server.reminders == {due + timedelta(days=1): {2}}
 
 

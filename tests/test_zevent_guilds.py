@@ -8,7 +8,8 @@ and its own Discord scheduled event.
 from types import SimpleNamespace
 
 import pytest
-from interactions import MessageFlags
+from discord_fakes import FakeCtx, FakeMember
+from interactions import MessageFlags, Permissions
 
 import extensions.zevent.commands as commands
 import extensions.zevent.tasks as tasks
@@ -201,19 +202,9 @@ async def test_the_refresh_does_nothing_without_an_enabled_guild(store_config, m
     await Zevent.zevent.callback(ext)
 
 
-class FakeCtx:
-    def __init__(self, guild_id):
-        self.guild_id = guild_id
-        self.replies: list[str] = []
-        # An organiser: /zevent-fin needs « Gérer le serveur ».
-        self.author = SimpleNamespace(has_permission=lambda *perms: True)
-
-    async def send(self, content, ephemeral=False, **_):
-        self.replies.append(content)
-
-    @property
-    def last(self) -> str:
-        return self.replies[-1]
+def organiser_in(guild_id):
+    """/zevent-fin needs « Gérer le serveur »: an organiser holds it."""
+    return FakeCtx(FakeMember(permissions=Permissions.MANAGE_GUILD), guild_id=guild_id)
 
 
 @pytest.fixture
@@ -248,18 +239,18 @@ def finishing(ext, monkeypatch):
 
 
 async def test_finishing_closes_only_the_guild_it_is_run_in(ext, finishing):
-    ctx = FakeCtx(2)
+    ctx = organiser_in(2)
 
     await Zevent.end.callback(ext, ctx)
 
     assert finishing["synced"] == [("2", True)]
     assert finishing["edited"] == ["message-2"]
     assert ext.guilds["2"].guild_id == "2"
-    assert ctx.replies == ["✅ Récapitulatif final publié."]
+    assert ctx.texts == ["✅ Récapitulatif final publié."]
 
 
 async def test_finishing_is_refused_where_the_module_is_off(ext, finishing):
-    ctx = FakeCtx(3)
+    ctx = organiser_in(3)
 
     await Zevent.end.callback(ext, ctx)
 

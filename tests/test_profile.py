@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember, bare_extension, run
+from xp_fakes import MemoryXp
 
 import extensions.profile as profile_module
 from extensions.profile import ProfileExtension, footprint_lines
@@ -27,20 +28,6 @@ def test_each_line_shows_only_when_there_is_something():
         "💡 3 suggestions retenues",
         "🎂 Anniversaire le 1er mars",  # never the year
     ]
-
-
-class MemoryXp:
-    def __init__(self, stats):
-        self.stats = stats
-
-    async def get_user(self, uid):
-        return self.stats.get(uid)
-
-    async def get_user_rank(self, uid):
-        return 2
-
-    async def season_xp(self, uid, start, end):
-        return 80
 
 
 class MemoryProfile:
@@ -69,7 +56,7 @@ def world(store_config, monkeypatch):
     channel = guild.add_channel(FakeChannel(10))
     member = guild.add_member(FakeMember(7, "camille"))
     profile = MemoryProfile()
-    xp = MemoryXp({"7": {"xp": 500, "msg": 40}})
+    xp = MemoryXp({"7": {"xp": 500, "msg": 40}}, rank=2, season_xp=80)
     ctx = FakeCtx(member, channel)
     ext = bare_extension(
         ProfileExtension, ctx.bot, xp_repo=lambda gid: xp, profile_repo=lambda gid: profile
@@ -111,7 +98,7 @@ async def test_the_right_click_card_is_private_and_bots_have_none(world):
 
 async def test_a_member_without_xp_still_has_a_card(world):
     ext, ctx, member, profile, xp, drawn = world
-    xp.stats = {}
+    xp.users = {}
     await run(ProfileExtension.profil, ext, ctx)
     (embed,) = ctx.replies[-1]["embeds"]
     assert embed.description.startswith("Pas encore d'XP") and drawn == []

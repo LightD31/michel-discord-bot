@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+from discord_fakes import FakeBot, FakeChannel, FakeGuild
 from twitchAPI.type import EventSubSubscriptionConflict
 
 from extensions.twitch import TwitchExtension
@@ -20,26 +21,14 @@ GUILD_ID = 809125340280520724
 NOTIF_CHANNEL_ID = "809134370510209054"
 
 
-class FakeChannel:
-    def __init__(self) -> None:
-        self._guild_id = GUILD_ID  # the streamer's guild
-        self.sent: list = []
-        self.sent_with: list[dict] = []
-
-    async def send(self, *args, **kwargs):
-        self.sent.append(kwargs.get("embed", args))
-        self.sent_with.append({"content": args[0] if args else None, **kwargs})
-        return SimpleNamespace(id=1)
+def notif_channel() -> FakeChannel:
+    """The streamer's notification channel, in their guild."""
+    return FakeGuild(GUILD_ID).add_channel(FakeChannel(int(NOTIF_CHANNEL_ID)))
 
 
-class FakeBot:
-    user = SimpleNamespace(id=999)
-
-    async def fetch_member(self, user_id, guild_id):
-        return SimpleNamespace(display_name="Michel", avatar_url="http://avatar")
-
-    async def fetch_channel(self, channel_id):
-        return FakeChannel()
+def sent_of(channel: FakeChannel) -> list[dict]:
+    """What was posted there: the text, then every argument it was sent with."""
+    return [{"content": m.content, **m.sent_with} for m in channel.sent]
 
 
 async def _agen(items):
@@ -136,14 +125,14 @@ def make_streamer(streamer_id: str = "zerator", guild_id: int = GUILD_ID, **over
     }
     streamer = StreamerInfo(guild_id=guild_id, streamer_id=streamer_id, config=config)
     streamer.user_id = "12345"
-    streamer.notif_channel = FakeChannel()
+    streamer.notif_channel = notif_channel()
     return streamer
 
 
 def make_extension(streamers=None, live: bool = False) -> TwitchExtension:
     """Build an extension instance without touching Discord or the config file."""
     ext = object.__new__(TwitchExtension)
-    ext.bot = FakeBot()
+    ext.bot = FakeBot(notif_channel().guild)
     ext.twitch = FakeTwitch(live=live)
     ext.eventsub = None
     ext.stop = False
@@ -357,7 +346,7 @@ async def test_stream_end_notification_is_sent():
     await ext.send_stream_end_notification(streamer, "ZeratoR")
 
     assert len(streamer.notif_channel.sent) == 1
-    embed = streamer.notif_channel.sent[0]
+    embed = streamer.notif_channel.sent[0].embeds[0]
     assert embed.title == "ZeratoR a terminé son live"
     fields = {f.name: f.value for f in embed.fields}
     assert fields["Durée"] == "2h 0min"
@@ -383,7 +372,7 @@ async def test_a_live_start_pings_the_streamers_role_with_the_admins_text():
 
     await ext.send_stream_start_notification(streamer, "ZeratoR", LIVE)
 
-    (sent,) = streamer.notif_channel.sent_with
+    (sent,) = sent_of(streamer.notif_channel)
     assert sent["content"] == (
         "<@&555> ZeratoR lance Celeste : Speedrun <@&1> @everyone → https://twitch.tv/zerator"
     )
@@ -399,7 +388,7 @@ async def test_a_live_start_without_a_role_or_text_is_the_embed_alone():
 
     await ext.send_stream_start_notification(streamer, "ZeratoR", LIVE)
 
-    (sent,) = streamer.notif_channel.sent_with
+    (sent,) = sent_of(streamer.notif_channel)
     assert sent["content"] is None and sent["components"] == []
     assert sent["embed"].title == "ZeratoR est en live !"
 

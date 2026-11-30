@@ -2,8 +2,7 @@
 
 import pytest
 from confrerie_fixtures import OEUVRES_SCHEMA
-from discord_fakes import FakeCtx as SharedCtx
-from discord_fakes import FakeUser as SharedUser
+from discord_fakes import FakeBot, FakeChannel, FakeCtx, FakeGuild, FakeUser
 
 from extensions.confrerie.review import ReviewMixin, review_buttons
 from features.confrerie.drafts import (
@@ -73,52 +72,26 @@ class FakeNotion:
         return {"id": "page", "public_url": "https://confrerie.notion.site/page"}
 
 
-class FakeUser:
-    def __init__(self, user_id: int) -> None:
-        self.id = user_id
-        self.mention = f"<@{user_id}>"
-        self.display_name = f"user{user_id}"
-        self.dms: list[str] = []
-
-    async def send(self, content=None, **kwargs):
-        self.dms.append(content)
+def review_bot() -> FakeBot:
+    """The drafts' guild (9), its thread (1), and the owner and the member by DM."""
+    guild = FakeGuild(9)
+    guild.add_channel(FakeChannel(1, "propositions"))
+    bot = FakeBot(guild)
+    bot.users = {MEMBER_ID: FakeUser(MEMBER_ID), OWNER_ID: FakeUser(OWNER_ID)}
+    return bot
 
 
-class FakeChannel:
-    def __init__(self) -> None:
-        self._guild_id = "9"  # the drafts' guild
-        self.sent: list[tuple] = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append((content, kwargs.get("reply_to")))
-        self.kwargs = kwargs
-
-
-class FakeBot:
-    def __init__(self) -> None:
-        self.users = {MEMBER_ID: FakeUser(MEMBER_ID), OWNER_ID: FakeUser(OWNER_ID)}
-        self.channel = FakeChannel()
-
-    def get_user(self, user_id):
-        return self.users.get(int(user_id))
-
-    async def fetch_user(self, user_id):
-        return self.users.get(int(user_id))
-
-    async def fetch_channel(self, channel_id):
-        return self.channel
-
-
-def FakeCtx(custom_id: str, author_id: int = OWNER_ID) -> SharedCtx:  # noqa: N802
+def owner_ctx(custom_id: str, author_id: int = OWNER_ID) -> FakeCtx:
     """A button or modal in a DM to the owner: the draft's guild comes from the draft itself."""
-    return SharedCtx(SharedUser(author_id), custom_id=custom_id)
+    return FakeCtx(FakeUser(author_id), custom_id=custom_id)
 
 
 class Harness(ReviewMixin):
     def __init__(self, repo: FakeRepo, notion: FakeNotion) -> None:
         self.repo = repo
         self.notion_client = notion
-        self.bot = FakeBot()
+        self.bot = review_bot()
+        self.thread = self.bot.get_channel(1)
 
     def notion(self, settings):
         return self.notion_client
@@ -155,7 +128,7 @@ def _draft(source=SOURCE_DEFI, draft_id="defi-1-2") -> Draft:
 
 
 async def _click(harness, action, draft_id, author_id=OWNER_ID):
-    ctx = FakeCtx(f"confrerie_draft:{action}:{draft_id}", author_id)
+    ctx = owner_ctx(f"confrerie_draft:{action}:{draft_id}", author_id)
     await ReviewMixin.on_draft_button.callback(harness, ctx)
     return ctx
 
@@ -176,11 +149,11 @@ async def test_approval_creates_one_page_and_replies_in_the_thread():
     assert harness.repo.status("defi-1-2") == STATUS_APPROVED
     edit = ctx.origin_edits[0]
     assert all(button.disabled for row in edit["components"] for button in row.components)
-    content, reply_to = harness.bot.channel.sent[0]
-    assert "https://confrerie.notion.site/page" in content
-    assert reply_to == 3
+    reply = harness.thread.sent[0]
+    assert "https://confrerie.notion.site/page" in reply.content
+    assert reply.sent_with["reply_to"] == 3
     # The title comes from a member: the reply must not be able to ping @everyone.
-    mentions = harness.bot.channel.kwargs["allowed_mentions"]
+    mentions = reply.sent_with["allowed_mentions"]
     assert mentions.parse == [] and mentions.replied_user is True
 
     # A second click (or a click on a stale copy of the message) is a no-op.

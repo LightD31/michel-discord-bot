@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 from discord_fakes import FakeChannel, FakeGuild, FakeMember, FakeRole, bare_extension
 from interactions import Permissions
+from xp_fakes import MemoryXp
 
 from extensions.xp import XpExtension
 from extensions.xp.seasons import podium_embed
@@ -58,26 +59,6 @@ def test_the_podium_reads_well():
     assert embed.fields[0].value.splitlines()[0] == "4. <@4>"
 
 
-class MemoryXp:
-    def __init__(self, ranking):
-        self.ranking = ranking
-        self.seasons = {}
-        self.asked = []
-
-    async def get_season(self, key):
-        return self.seasons.get(key)
-
-    async def season_ranking(self, start, end, limit=None):
-        self.asked.append((start, end))
-        return self.ranking[:limit]
-
-    async def record_season(self, key, label, top, now):
-        if key in self.seasons:
-            return False
-        self.seasons[key] = {"label": label, "top": top}
-        return True
-
-
 @pytest.fixture
 def world(store_config):
     guild = FakeGuild(1)
@@ -94,7 +75,7 @@ def world(store_config):
         "seasonChampionRoleId": "500",
     }
     store_config({"servers": {"1": {"moduleXp": settings}}})
-    repo = MemoryXp([("7", 900), ("8", 400), ("9", 10)])
+    repo = MemoryXp(ranking=[("7", 900), ("8", 400), ("9", 10)])
     from discord_fakes import FakeBot
 
     ext = bare_extension(XpExtension, FakeBot(guild), _repo=lambda gid: repo)

@@ -42,8 +42,8 @@ class FakeRepo:
         return FakeRepo.docs.pop((self.guild_id, slot), None)
 
 
-class FakeChannel:
-    def __init__(self, cid: str, bot: "FakeBot") -> None:
+class SlotChannel:
+    def __init__(self, cid: str, bot: "SlotBot") -> None:
         self.id = cid
         self.bot = bot
         # Channel "10" or "11" is guild 1's, "20" guild 2's, "90" guild 9's.
@@ -81,18 +81,18 @@ class FakeChannel:
         return message
 
 
-class FakeBot:
+class SlotBot:
     def __init__(self) -> None:
         self.next_id = 100
         self.messages: dict[int, SimpleNamespace] = {}
-        self.channels: dict[str, FakeChannel] = {}
+        self.channels: dict[str, SlotChannel] = {}
         self.sent: list[SimpleNamespace] = []
         self.fetched: list = []
         self.channel_fetches = 0
 
     async def fetch_channel(self, cid):
         self.channel_fetches += 1
-        return self.channels.setdefault(str(cid), FakeChannel(str(cid), self))
+        return self.channels.setdefault(str(cid), SlotChannel(str(cid), self))
 
 
 @pytest.fixture(autouse=True)
@@ -117,7 +117,7 @@ async def get(bot, channel="10", slot="status", pin=False, guild="1", v2=False):
 
 
 async def test_a_message_is_posted_once_then_reused(store):
-    bot = FakeBot()
+    bot = SlotBot()
 
     first = await get(bot, pin=True)
     again = await get(bot)
@@ -129,7 +129,7 @@ async def test_a_message_is_posted_once_then_reused(store):
 
 
 async def test_a_restart_finds_the_stored_message_instead_of_posting(store):
-    bot = FakeBot()
+    bot = SlotBot()
     first = await get(bot)
     restart()
 
@@ -141,7 +141,7 @@ async def test_a_restart_finds_the_stored_message_instead_of_posting(store):
 
 
 async def test_a_new_channel_gets_a_new_message(store):
-    bot = FakeBot()
+    bot = SlotBot()
     first = await get(bot, channel="10")
 
     moved = await get(bot, channel="11")
@@ -151,7 +151,7 @@ async def test_a_new_channel_gets_a_new_message(store):
 
 
 async def test_a_message_deleted_in_discord_is_posted_again(store):
-    bot = FakeBot()
+    bot = SlotBot()
     first = await get(bot)
     await first.delete()
     restart()
@@ -165,7 +165,7 @@ async def test_a_message_deleted_in_discord_is_posted_again(store):
 async def test_an_unreadable_store_posts_nothing(store):
     """Posting blind would leave a duplicate behind at every restart."""
     store.failing = True
-    bot = FakeBot()
+    bot = SlotBot()
 
     assert await get(bot) is None
     assert bot.sent == []
@@ -175,13 +175,13 @@ async def test_an_unreadable_store_posts_nothing(store):
 
 
 async def test_no_channel_means_no_message(store):
-    bot = FakeBot()
+    bot = SlotBot()
     assert await get(bot, channel=None) is None
     assert bot.channel_fetches == 0
 
 
 async def test_another_guilds_channel_is_refused(store):
-    bot = FakeBot()
+    bot = SlotBot()
 
     assert await get(bot, channel="90") is None
 
@@ -189,7 +189,7 @@ async def test_another_guilds_channel_is_refused(store):
 
 
 async def test_racing_refreshes_post_a_single_message(store):
-    bot = FakeBot()
+    bot = SlotBot()
 
     first, second = await asyncio.gather(get(bot), get(bot))
 
@@ -198,7 +198,7 @@ async def test_racing_refreshes_post_a_single_message(store):
 
 
 async def test_slots_and_guilds_are_independent(store):
-    bot = FakeBot()
+    bot = SlotBot()
     status = await get(bot, slot="status")
     live = await get(bot, slot="live")
     other = await get(bot, guild="2", channel="20")
@@ -208,7 +208,7 @@ async def test_slots_and_guilds_are_independent(store):
 
 
 async def test_forgetting_resolves_again_without_posting(store):
-    bot = FakeBot()
+    bot = SlotBot()
     first = await get(bot)
 
     forget_persistent_message("1", "status")
@@ -219,7 +219,7 @@ async def test_forgetting_resolves_again_without_posting(store):
 
 
 async def test_republishing_deletes_the_message_and_posts_it_anew(store):
-    bot = FakeBot()
+    bot = SlotBot()
     first = await get(bot)
 
     assert await republish_persistent_message(bot, "1", "status") is True
@@ -230,7 +230,7 @@ async def test_republishing_deletes_the_message_and_posts_it_anew(store):
 
 
 async def test_republishing_an_unknown_slot_says_so(store):
-    assert await republish_persistent_message(FakeBot(), "1", "nope") is False
+    assert await republish_persistent_message(SlotBot(), "1", "nope") is False
 
 
 # ── GuildMessages ────────────────────────────────────────────────────────
@@ -241,7 +241,7 @@ def _guild_messages(bot) -> GuildMessages:
 
 
 async def test_guild_messages_read_the_channel_and_pin_from_the_settings(store):
-    bot = FakeBot()
+    bot = SlotBot()
     msgs = _guild_messages(bot)
 
     message = await msgs.get(1, {"channelId": "10", "pin": True})
@@ -252,7 +252,7 @@ async def test_guild_messages_read_the_channel_and_pin_from_the_settings(store):
 
 
 async def test_guild_messages_without_a_channel_give_none(store):
-    msgs = _guild_messages(FakeBot())
+    msgs = _guild_messages(SlotBot())
     await msgs.get("1", {"channelId": "10"})
 
     assert await msgs.get("1", {}) is None
@@ -260,7 +260,7 @@ async def test_guild_messages_without_a_channel_give_none(store):
 
 
 async def test_guild_messages_drop_the_guilds_switched_off(store):
-    bot = FakeBot()
+    bot = SlotBot()
     msgs = _guild_messages(bot)
     await msgs.get("1", {"channelId": "10"})
     await msgs.get("2", {"channelId": "20"})
@@ -276,7 +276,7 @@ async def test_guild_messages_drop_the_guilds_switched_off(store):
 async def test_a_v2_slot_posts_a_v2_placeholder(store):
     from interactions import MessageFlags
 
-    bot = FakeBot()
+    bot = SlotBot()
     first = await get(bot, v2=True)
     assert first.flags & MessageFlags.IS_COMPONENTS_V2 and first.content is None
     restart()
@@ -286,7 +286,7 @@ async def test_a_v2_slot_posts_a_v2_placeholder(store):
 async def test_a_message_posted_before_v2_is_replaced_not_edited(store):
     from interactions import MessageFlags
 
-    bot = FakeBot()
+    bot = SlotBot()
     old = await get(bot)  # an embed-era message
     restart()
     new = await get(bot, v2=True)

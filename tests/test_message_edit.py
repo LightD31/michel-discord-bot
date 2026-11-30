@@ -6,37 +6,24 @@ an archived thread just to write the same bytes back.
 """
 
 import pytest
+from discord_fakes import FakeChannel, FakeMessage, FakeThread
 from interactions import Embed
 
 from src.discord_ext import messages as msgmod
 from src.discord_ext.messages import edit_message_if_changed
 
 
-class FakeThread:
-    """Stands in for ``interactions.ThreadChannel`` (patched in per test)."""
-
-    def __init__(self, archived: bool = False) -> None:
-        self.id = 4242
-        self.archived = archived
-        self.edit_calls: list[dict] = []
-
-    async def edit(self, **kwargs):
-        self.edit_calls.append(kwargs)
-        if "archived" in kwargs:
-            self.archived = kwargs["archived"]
+def a_thread(archived: bool = False) -> FakeThread:
+    """A thread (``interactions.ThreadChannel``, patched in per test)."""
+    found = FakeThread(4242, "fil", parent=FakeChannel())
+    found.archived = archived
+    return found
 
 
-class FakeMessage:
-    def __init__(self, *, content="", embeds=None, components=None, channel=None) -> None:
-        self.id = 1234
-        self.content = content
-        self.embeds = embeds or []
-        self.components = components or []
-        self.channel = channel
-        self.edit_calls: list[dict] = []
-
-    async def edit(self, **kwargs):
-        self.edit_calls.append(kwargs)
+def a_message(*, content="", embeds=None, components=None, channel=None) -> FakeMessage:
+    return FakeMessage(
+        1234, content=content, embeds=embeds, components=components or [], channel=channel
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -55,42 +42,42 @@ def _rendered(embed: Embed) -> Embed:
 
 async def test_identical_payload_is_a_noop():
     embed = Embed(title="Stats", description="42 joueurs")
-    message = FakeMessage(content="", embeds=[_rendered(embed)])
+    message = a_message(content="", embeds=[_rendered(embed)])
 
     assert await edit_message_if_changed(message, content="", embeds=[embed]) is False
-    assert message.edit_calls == []
+    assert message.edits == []
 
 
 async def test_noop_does_not_unarchive_the_thread():
     """The whole point of diffing first: no edit, no thread side effect."""
-    thread = FakeThread(archived=True)
+    thread = a_thread(archived=True)
     embed = Embed(title="Stats", description="42 joueurs")
-    message = FakeMessage(embeds=[_rendered(embed)], channel=thread)
+    message = a_message(embeds=[_rendered(embed)], channel=thread)
 
     assert await edit_message_if_changed(message, embeds=[embed]) is False
-    assert thread.edit_calls == []
+    assert thread.edits == []
     assert thread.archived is True
 
 
 async def test_changed_content_triggers_an_edit():
-    message = FakeMessage(content="ancien")
+    message = a_message(content="ancien")
 
     assert await edit_message_if_changed(message, content="nouveau") is True
-    assert message.edit_calls == [{"content": "nouveau"}]
+    assert message.edits == [{"content": "nouveau"}]
 
 
 async def test_changed_embed_triggers_an_edit():
-    message = FakeMessage(embeds=[_rendered(Embed(title="a"))])
+    message = a_message(embeds=[_rendered(Embed(title="a"))])
 
     assert await edit_message_if_changed(message, embeds=[Embed(title="b")]) is True
-    assert len(message.edit_calls) == 1
+    assert len(message.edits) == 1
 
 
 async def test_changed_components_trigger_an_edit():
     from interactions import ActionRow, Button, ButtonStyle
 
     row = ActionRow(Button(style=ButtonStyle.PRIMARY, label="Voter", custom_id="v"))
-    message = FakeMessage(components=[row])
+    message = a_message(components=[row])
 
     assert await edit_message_if_changed(message, components=[row]) is False
     assert await edit_message_if_changed(message, components=[]) is True
@@ -98,7 +85,7 @@ async def test_changed_components_trigger_an_edit():
 
 async def test_single_embed_kwarg_is_compared_too():
     embed = Embed(title="même")
-    message = FakeMessage(embeds=[_rendered(embed)])
+    message = a_message(embeds=[_rendered(embed)])
 
     assert await edit_message_if_changed(message, embed=embed) is False
     assert await edit_message_if_changed(message, embed=Embed(title="autre")) is True
@@ -110,19 +97,19 @@ async def test_single_embed_kwarg_is_compared_too():
 async def test_attachments_force_an_edit():
     """A freshly rendered image is opaque to us, so never skip on its account."""
     embed = Embed(title="Stats")
-    message = FakeMessage(embeds=[_rendered(embed)])
+    message = a_message(embeds=[_rendered(embed)])
 
     assert await edit_message_if_changed(message, embeds=[embed], file=object()) is True
 
 
 async def test_undiffable_payload_forces_an_edit():
-    message = FakeMessage()
+    message = a_message()
     assert await edit_message_if_changed(message, flags=64) is True
 
 
 async def test_force_skips_the_diff():
     embed = Embed(title="Stats")
-    message = FakeMessage(embeds=[_rendered(embed)])
+    message = a_message(embeds=[_rendered(embed)])
 
     assert await edit_message_if_changed(message, embeds=[embed], force=True) is True
 
@@ -146,7 +133,7 @@ async def test_cdn_attachment_url_matches_attachment_scheme():
             },
         }
     )
-    message = FakeMessage(embeds=[echoed])
+    message = a_message(embeds=[echoed])
 
     assert await edit_message_if_changed(message, embeds=[local]) is False
 
@@ -154,7 +141,7 @@ async def test_cdn_attachment_url_matches_attachment_scheme():
 async def test_foreign_image_url_is_left_alone():
     local = Embed(title="Stats")
     local.set_image("https://example.com/stats.png")
-    message = FakeMessage(embeds=[_rendered(local)])
+    message = a_message(embeds=[_rendered(local)])
 
     assert await edit_message_if_changed(message, embeds=[local]) is False
 
@@ -166,17 +153,17 @@ async def test_foreign_image_url_is_left_alone():
 async def test_ignore_timestamp_skips_refresh_only_renders():
     old = Embed(title="Stats", timestamp="2024-01-01T00:00:00+00:00")
     new = Embed(title="Stats", timestamp="2024-06-01T12:00:00+00:00")
-    message = FakeMessage(embeds=[_rendered(old)])
+    message = a_message(embeds=[_rendered(old)])
 
     assert await edit_message_if_changed(message, embeds=[new]) is True
-    message.edit_calls.clear()
+    message.edits.clear()
     assert await edit_message_if_changed(message, embeds=[new], ignore_timestamp=True) is False
 
 
 async def test_ignore_timestamp_still_sees_real_changes():
     old = Embed(title="Stats", description="42 joueurs", timestamp="2024-01-01T00:00:00+00:00")
     new = Embed(title="Stats", description="43 joueurs", timestamp="2024-06-01T12:00:00+00:00")
-    message = FakeMessage(embeds=[_rendered(old)])
+    message = a_message(embeds=[_rendered(old)])
 
     assert await edit_message_if_changed(message, embeds=[new], ignore_timestamp=True) is True
 
@@ -197,28 +184,29 @@ async def test_archived_thread_is_unarchived_before_the_edit():
             order.append("edit")
             await FakeMessage.edit(self, **kwargs)
 
-    thread = RecordingThread(archived=True)
-    message = RecordingMessage(content="ancien", channel=thread)
+    thread = RecordingThread(4242, "fil", parent=FakeChannel())
+    thread.archived = True
+    message = RecordingMessage(1234, content="ancien", channel=thread)
 
     assert await edit_message_if_changed(message, content="nouveau") is True
     assert order == ["unarchive", "edit"]
-    assert thread.edit_calls[0]["archived"] is False
+    assert thread.edits[0]["archived"] is False
     assert thread.archived is False
 
 
 async def test_live_thread_is_not_touched():
-    thread = FakeThread(archived=False)
-    message = FakeMessage(content="ancien", channel=thread)
+    thread = a_thread(archived=False)
+    message = a_message(content="ancien", channel=thread)
 
     assert await edit_message_if_changed(message, content="nouveau") is True
-    assert thread.edit_calls == []
+    assert thread.edits == []
 
 
 async def test_plain_channel_is_not_touched():
     class PlainChannel:
         archived = True  # never consulted: not a thread
 
-    message = FakeMessage(content="ancien", channel=PlainChannel())
+    message = a_message(content="ancien", channel=PlainChannel())
     assert await edit_message_if_changed(message, content="nouveau") is True
 
 
@@ -227,10 +215,12 @@ async def test_failing_unarchive_does_not_block_the_edit(caplog):
         async def edit(self, **kwargs):
             raise RuntimeError("thread locked")
 
-    message = FakeMessage(content="ancien", channel=BrokenThread(archived=True))
+    broken = BrokenThread(4242, "fil", parent=FakeChannel())
+    broken.archived = True
+    message = a_message(content="ancien", channel=broken)
 
     assert await edit_message_if_changed(message, content="nouveau") is True
-    assert message.edit_calls == [{"content": "nouveau"}]
+    assert message.edits == [{"content": "nouveau"}]
 
 
 # ── Editing an embed read back from the message ────────────────────────
@@ -239,7 +229,7 @@ async def test_failing_unarchive_does_not_block_the_edit(caplog):
 async def test_in_place_mutation_hides_the_change():
     """Documents the trap ``copy_embed`` exists for: the diff sees no change."""
     embed = _rendered(Embed(title="Vote").add_field("Votes", "Pas encore de votes"))
-    message = FakeMessage(embeds=[embed])
+    message = a_message(embeds=[embed])
 
     shown = message.embeds[0]
     shown.fields[0].value = "1 vote (Alice)"
@@ -248,20 +238,21 @@ async def test_in_place_mutation_hides_the_change():
 
 
 async def test_copied_embed_edit_is_sent():
-    message = FakeMessage(
+    message = a_message(
         embeds=[_rendered(Embed(title="Vote").add_field("Votes", "Pas encore de votes"))]
     )
 
-    embed = msgmod.copy_embed(message.embeds[0])
+    shown = message.embeds[0]
+    embed = msgmod.copy_embed(shown)
     embed.fields[0].value = "1 vote (Alice)"
 
     assert await edit_message_if_changed(message, embeds=[embed]) is True
-    assert message.embeds[0].fields[0].value == "Pas encore de votes"
-    assert message.edit_calls == [{"embeds": [embed]}]
+    assert shown.fields[0].value == "Pas encore de votes"  # the copy, not the original
+    assert message.edits == [{"embeds": [embed]}]
 
 
 async def test_unchanged_copy_is_still_a_noop():
-    message = FakeMessage(embeds=[_rendered(Embed(title="Vote", description="d"))])
+    message = a_message(embeds=[_rendered(Embed(title="Vote", description="d"))])
 
     embed = msgmod.copy_embed(message.embeds[0])
 
@@ -286,7 +277,7 @@ async def test_a_v2_card_unchanged_is_a_noop_even_with_discords_ids():
     sent[0]["id"] = 1
     for n, part in enumerate(sent[0]["components"], start=2):
         part["id"] = n
-    message = FakeMessage(components=sent)
+    message = a_message(components=sent)
     message.flags = MessageFlags.IS_COMPONENTS_V2
     same = {
         "components": [_v2_card("**Demain**\n📅 20:30 · Soirée")],
@@ -303,7 +294,7 @@ async def test_a_v2_card_unchanged_is_a_noop_even_with_discords_ids():
 async def test_a_message_that_is_not_v2_yet_differs():
     from interactions import MessageFlags
 
-    message = FakeMessage(components=[])
+    message = a_message(components=[])
     message.flags = 0
     payload = {"components": [], "flags": MessageFlags.IS_COMPONENTS_V2}
     assert await edit_message_if_changed(message, **payload) is True
@@ -325,7 +316,7 @@ async def test_an_uploaded_image_in_a_v2_card_compares_by_its_name():
         "width": 800,
         "height": 400,
     }
-    message = FakeMessage(components=sent)
+    message = a_message(components=sent)
     message.flags = MessageFlags.IS_COMPONENTS_V2
     payload = {"components": embeds_to_v2([embed]), "flags": MessageFlags.IS_COMPONENTS_V2}
     assert await edit_message_if_changed(message, **payload) is False

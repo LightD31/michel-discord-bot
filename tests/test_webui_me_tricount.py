@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from tricount_fakes import MemoryTricount
 from webui_fakes import FakeWebUI, member_session
 
 import src.webui.routes.me_tricount as routes
@@ -22,35 +23,19 @@ BASE = f"/api/me/servers/{GUILD}/tricount/{GROUP}"
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
 
 
-class MemoryTricount:
-    def __init__(self):
-        self.groups = {
-            GROUP: {
-                "_id": GROUP,
-                "name": "Coloc",
-                "members": [ME, OTHER, CREATOR],
-                "creator": CREATOR,
-            },
-            "g2": {"_id": "g2", "name": "Autre", "members": [ME], "creator": ME},
-        }
-        self.expenses = {
-            "mine": self._expense("mine", payer=OTHER, added_by=ME, amount=12.5),
-            "paid": self._expense("paid", payer=ME, added_by=OTHER, amount=8),
-            "theirs": self._expense("theirs", payer=OTHER, added_by=OTHER, amount=30),
-            "elsewhere": self._expense("elsewhere", group="g2", payer=ME, added_by=ME, amount=1),
-        }
-        self.recurring = {
-            "r-mine": {"_id": "r-mine", "group_id": GROUP, "added_by": ME, "payer": ME},
-            "r-theirs": {"_id": "r-theirs", "group_id": GROUP, "added_by": OTHER, "payer": OTHER},
-            "r-g2": {"_id": "r-g2", "group_id": "g2", "added_by": ME, "payer": ME},
-        }
-        for doc in self.recurring.values():
-            doc.update(active=True, amount=50, description=doc["_id"], frequency="monthly")
-            doc["next_run"] = NOW + timedelta(days=3)
-
-    @staticmethod
-    def _expense(eid, *, payer, added_by, amount, group=GROUP):
-        return {
+def coloc() -> MemoryTricount:
+    """g1, ME's group with OTHER and its CREATOR; g2, ME's own; their expenses and recurrences."""
+    repo = MemoryTricount(
+        {"_id": GROUP, "name": "Coloc", "members": [ME, OTHER, CREATOR], "creator": CREATOR},
+        {"_id": "g2", "name": "Autre", "members": [ME], "creator": ME},
+    )
+    for eid, payer, added_by, amount, group in (
+        ("mine", OTHER, ME, 12.5, GROUP),
+        ("paid", ME, OTHER, 8, GROUP),
+        ("theirs", OTHER, OTHER, 30, GROUP),
+        ("elsewhere", ME, ME, 1, "g2"),
+    ):
+        repo.expenses[eid] = {
             "_id": eid,
             "group_id": group,
             "payer": payer,
@@ -61,53 +46,29 @@ class MemoryTricount:
             "participants": [ME, OTHER, CREATOR],
             "date": NOW,
         }
-
-    async def find_active_group_by_str(self, group_id):
-        return self.groups.get(group_id)
-
-    async def list_recent_expenses(self, group_id, limit):
-        return [e for e in self.expenses.values() if e["group_id"] == group_id][:limit]
-
-    async def count_group_expenses(self, group_id):
-        return sum(1 for e in self.expenses.values() if e["group_id"] == group_id)
-
-    async def list_group_recurring(self, group_id):
-        return [r for r in self.recurring.values() if r["group_id"] == group_id and r["active"]]
-
-    async def add_expense(self, data):
-        self.expenses[f"new{len(self.expenses)}"] = {"_id": f"new{len(self.expenses)}", **data}
-
-    async def find_expense_in_group(self, expense_id, group_id):
-        e = self.expenses.get(expense_id)
-        return e if e and e["group_id"] == group_id else None
-
-    async def update_expense_fields(self, expense_id, fields, group_id=None):
-        e = await self.find_expense_in_group(expense_id, group_id)
-        if e is None:
-            return False
-        e.update(fields)
-        return True
-
-    async def delete_expense(self, expense_id, group_id):
-        if await self.find_expense_in_group(expense_id, group_id) is None:
-            return False
-        del self.expenses[expense_id]
-        return True
-
-    async def find_active_recurring(self, recurring_id):
-        r = self.recurring.get(recurring_id)
-        return r if r and r["active"] else None
-
-    async def stop_recurring(self, recurring_id):
-        r = self.recurring[recurring_id]
-        was, r["active"] = r["active"], False
-        return was
+    for rid, group, author in (
+        ("r-mine", GROUP, ME),
+        ("r-theirs", GROUP, OTHER),
+        ("r-g2", "g2", ME),
+    ):
+        repo.recurring[rid] = {
+            "_id": rid,
+            "group_id": group,
+            "added_by": author,
+            "payer": author,
+            "active": True,
+            "amount": 50,
+            "description": rid,
+            "frequency": "monthly",
+            "next_run": NOW + timedelta(days=3),
+        }
+    return repo
 
 
 @pytest.fixture
 def repo(store_config, monkeypatch):
     store_config({"servers": {GUILD: {"moduleTricount": {"enabled": True}}}})
-    memory = MemoryTricount()
+    memory = coloc()
     monkeypatch.setattr(routes, "TricountRepository", lambda gid: memory)
     return memory
 
@@ -170,7 +131,8 @@ def test_an_expense_added_shared_by_the_members_ticked(repo):
     assert (new["payer"], new["added_by"], new["participants"]) == (OTHER, ME, [ME, OTHER])
     # Nobody ticked: all of them, as /tricount depense.
     http.post(f"{BASE}/expenses", json={"cents": 100, "description": "Pain", "payer": str(ME)})
-    assert repo.expenses["new5"]["participants"] == [ME, OTHER, CREATOR]
+    (bread,) = [e for e in repo.expenses.values() if e["description"] == "Pain"]
+    assert bread["participants"] == [ME, OTHER, CREATOR]
 
 
 def test_a_payer_or_a_sharer_from_outside_is_refused(repo):
