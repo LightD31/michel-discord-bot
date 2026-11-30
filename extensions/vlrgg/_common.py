@@ -9,7 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from features.vlrgg import CompetitionView, _clean_vlr_text, competition_view, expand_round_name
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
-from src.webui.schemas import ModuleHelp, SchemaBase, enabled_field, register_module, ui
+from src.webui.schemas import (
+    ModuleHelp,
+    SchemaBase,
+    enabled_field,
+    register_module,
+    register_section,
+    ui,
+)
 
 
 class TeamEntry(BaseModel):
@@ -216,6 +223,40 @@ class ServerState:
 
 
 # Re-export helpers that originate from features.vlrgg but are used across submodules
+
+
+# ── The global « VLR.gg » section: the API the tracker calls (P49).
+
+
+@register_section("vlrgg")
+class VlrggSection(SchemaBase):
+    __label__ = "VLR.gg"
+    __icon__ = "🎯"
+
+    vlrggApiUrl: str = ui(
+        "URL de l'API",
+        "url",
+        required=True,
+        description=(
+            "URL de base du déploiement de l'API VLR.gg utilisé par le "
+            "tracker Valorant. Vide = aucune requête n'est envoyée."
+        ),
+    )
+    vlrggRateLimitPerMinute: int = ui(
+        "Requêtes par minute (/team, /match/details)",
+        "number",
+        ge=0,
+        le=600,
+        default=18,
+        description=(
+            "Plafond que le bot s'impose sur les routes /team et /match/details, que "
+            "l'API limite par défaut à 20 requêtes par minute et par client. Au-delà, "
+            "les requêtes attendent leur tour. À relever si ton déploiement accorde "
+            "un quota plus large au bot ; 0 = pas de limite côté bot."
+        ),
+    )
+
+
 __all__ = [
     "VlrggConfig",
     "logger",

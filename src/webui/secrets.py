@@ -27,6 +27,9 @@ def mask_section(data: Any, schema: dict[str, Any] | None) -> Any:
     """Return a copy of *data* with non-empty secret fields replaced by the placeholder."""
     if not isinstance(data, dict):
         return data
+    if schema and schema.get("unavailable"):
+        # Its extension didn't load (P49): no field is known not to be secret.
+        return {name: SECRET_PLACEHOLDER if value else value for name, value in data.items()}
     secret_names = secret_field_names(schema)
     if not secret_names:
         return dict(data)

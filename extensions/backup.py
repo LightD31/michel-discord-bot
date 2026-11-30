@@ -37,7 +37,7 @@ from src.core.config import global_config
 from src.core.db import mongo_manager
 from src.discord_ext.look import card
 from src.discord_ext.scopes import guild_scopes
-from src.webui.schemas import ModuleHelp
+from src.webui.schemas import ModuleHelp, SchemaBase, register_section, ui
 
 logger = logutil.init_logger(__name__)
 
@@ -167,3 +167,41 @@ class BackupExtension(Extension):
             logger.error("Manual backup failed: %s", e, exc_info=True)
             embed = card("michel", "error", title="❌ Erreur de sauvegarde", description=str(e))
             await ctx.send(embed=embed)
+
+
+# ── The global « Sauvegarde BDD » section (P49).
+
+
+@register_section("backup")
+class BackupSection(SchemaBase):
+    __label__ = "Sauvegarde BDD"
+    __icon__ = "💾"
+
+    enabled: bool = ui(
+        "Activé",
+        "boolean",
+        default=True,
+        description="Activer la sauvegarde automatique quotidienne.",
+    )
+    backupDir: str = ui(
+        "Dossier de sauvegarde",
+        "string",
+        default=backup_format.DEFAULT_BACKUP_DIR,
+        description="Chemin du dossier où les sauvegardes sont stockées.",
+    )
+    maxBackups: int = ui(
+        "Nombre de sauvegardes",
+        "number",
+        ge=1,
+        le=365,
+        default=7,
+        description="Nombre de sauvegardes à conserver (les plus anciennes sont supprimées).",
+    )
+    backupHour: int = ui(
+        "Heure de sauvegarde",
+        "number",
+        ge=0,
+        le=23,
+        default=4,
+        description="Heure locale à laquelle la sauvegarde quotidienne est effectuée (0-23).",
+    )

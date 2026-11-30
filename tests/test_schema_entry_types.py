@@ -10,6 +10,7 @@ import ast
 import pytest
 from source_scan import parse, python_files, rel
 
+from extensions.compareai._common import AiModelEntry, AISection
 from extensions.customcommands._common import CustomCommandsConfig
 from extensions.embedmanager import EmbedManagerConfig
 from extensions.rss._common import RssConfig
@@ -17,7 +18,7 @@ from extensions.twitch._common import TwitchConfig
 from extensions.vlrgg._common import VlrggConfig
 from extensions.youtube import YoutubeConfig
 from src.integrations.llm import SUPPORTED_APIS
-from src.webui.schemas import AiModelEntry, AISection, _where, validation_errors
+from src.webui.schemas import _where, validation_errors
 
 
 def errors(model, value):

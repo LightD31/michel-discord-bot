@@ -59,6 +59,7 @@ from src.core.config import bind_host, config_store
 from src.core.errors import DatabaseError
 from src.core.health import health, watch_loop_lag
 from src.core.tasks import spawn
+from src.webui.schemas import SchemaBase, register_section, ui
 
 logger = logutil.init_logger(__name__)
 
@@ -318,6 +319,55 @@ class MetricsExtension(Extension):
         names = await UserInfoRepository(guild_id).get_names(sorted(stats.user_ids()))
         label_of = member_label_resolver(server.get("discord2name"), names, UNKNOWN_MEMBER)
         return spotify_samples(guild_id, self._guild_name(guild_id, server), stats, label_of)
+
+
+# ── The global « Métriques Prometheus » section (P49).
+
+
+@register_section("metrics")
+class MetricsSection(SchemaBase):
+    __label__ = "Métriques Prometheus"
+    __icon__ = "📈"
+
+    enabled: bool = ui(
+        "Activé",
+        "boolean",
+        default=False,
+        description="Exposer les métriques du bot (XP, Spotify, santé) au format Prometheus.",
+    )
+    host: str = ui(
+        "Hôte",
+        "string",
+        default="",
+        description=(
+            "Adresse de liaison de l'endpoint /metrics. Vide : 127.0.0.1, ou 0.0.0.0 "
+            "dans l'image Docker (variable MICHEL_BIND_HOST)."
+        ),
+    )
+    port: int = ui(
+        "Port",
+        "number",
+        ge=1,
+        le=65535,
+        default=9108,
+        description="Port de l'endpoint /metrics (distinct de celui du dashboard).",
+    )
+    refreshSeconds: int = ui(
+        "Intervalle de rafraîchissement (s)",
+        "number",
+        ge=60,
+        le=24 * 3600,
+        default=300,
+        description="Fréquence de recalcul des statistiques XP et Spotify depuis MongoDB.",
+    )
+    topMembers: int = ui(
+        "Membres détaillés",
+        "number",
+        ge=1,
+        le=100,
+        default=25,
+        description="Nombre de membres (classement XP, contributeurs, votants) exportés individuellement.",
+    )
 
 
 def setup(bot: Client) -> None:

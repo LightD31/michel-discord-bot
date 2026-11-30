@@ -172,6 +172,34 @@ zunivers_cmd = SlashCommand(
     scopes=guild_scopes(ZUNIVERS.guild_ids()),
 )
 
+
+# ── The global « ZUnivers Ninja » section (P49).
+
+
+@register_section("zuniversNinja")
+class ZuniversNinjaSection(SchemaBase):
+    __label__ = "ZUnivers Ninja"
+    __icon__ = "🥷"
+
+    apiUrl: str | None = ui(
+        "URL de l'API",
+        "url",
+        description=(
+            "Adresse du serveur ZUnivers Ninja que le bot interroge pour /zunivers ninja (ex. "
+            "le nom du conteneur sur le réseau Docker partagé). Vide = /zunivers ninja désactivé."
+        ),
+    )
+    webUrl: str | None = ui(
+        "URL publique",
+        "url",
+        description=(
+            "Interface web de ZUnivers Ninja, accessible aux joueurs. /zunivers ninja affiche "
+            "un bouton vers la page du joueur, et les membres qui l'activent via /zunivers "
+            "journa set ninja:True reçoivent ce lien dans leurs rappels. Vide = aucun lien."
+        ),
+    )
+
+
 __all__ = [
     "ZUNIVERS",
     "GuildState",
