@@ -24,7 +24,7 @@ from src.core.text import format_discord_timestamp
 from src.discord_ext.look import SPACER_FIELD, V2_TEXT_LIMIT, Kind, card, embeds_to_v2, sign
 
 from ._base import VlrggBase
-from ._common import ScheduleDisplay, TeamConfig
+from ._common import BRACKET_FILE, ScheduleDisplay, TeamConfig
 
 # Le planning entier tient dans un message V2 (4000 caractères de texte en tout) :
 # la compétition en prend au plus ceci, les tours les plus anciens cédant la place.
@@ -94,8 +94,13 @@ class EmbedsMixin(VlrggBase):
         team: str,
         display: ScheduleDisplay,
         competition: Competition | None = None,
+        *,
+        drawn: bool = False,
     ) -> list[Embed]:
-        """Construit les embeds Discord à partir des données VLR.gg."""
+        """Construit les embeds Discord à partir des données VLR.gg.
+
+        ``drawn`` : l'arbre de la compétition est joint en image (:data:`BRACKET_FILE`).
+        """
         embeds = []
         profile = vlr_data.get("profile") or {}
         logo = _media_url(str(profile.get("logo") or ""))
@@ -147,7 +152,7 @@ class EmbedsMixin(VlrggBase):
 
         if competition is not None:
             official = str(profile.get("name") or team)
-            embed = self._build_competition_embed(competition, official)
+            embed = self._build_competition_embed(competition, official, drawn=drawn)
             if embed is not None:
                 embeds.append(embed)
 
@@ -155,8 +160,13 @@ class EmbedsMixin(VlrggBase):
 
     # ── Compétition en cours ──────────────────────────────────────────────────
 
-    def _build_competition_embed(self, competition: Competition, team: str) -> Embed | None:
-        """Classement ou arbre de la phase que joue l'équipe, None s'il n'y a rien à montrer."""
+    def _build_competition_embed(
+        self, competition: Competition, team: str, *, drawn: bool = False
+    ) -> Embed | None:
+        """Classement ou arbre de la phase que joue l'équipe, None s'il n'y a rien à montrer.
+
+        ``drawn`` : l'arbre est joint en image, la carte la montre au lieu de lister les tours.
+        """
         if competition.view == "standings":
             fields = [
                 self._standings_field(t, team, len(competition.tables) > 1)
@@ -164,21 +174,24 @@ class EmbedsMixin(VlrggBase):
             ]
             view_label = "Classement"
         else:
-            fields = self._bracket_fields(competition.rounds, team)
+            fields = [] if drawn else self._bracket_fields(competition.rounds, team)
             view_label = "Arbre"
-        if not fields:
+        if not fields and not drawn:
             return None
         stage = expand_round_name(competition.stage)
         link = f"[VLR.gg]({competition.url})" if competition.url else ""
+        parts = (stage, competition.section, view_label, link)
         embed = card(
             "moduleVlrgg",
             title=f"🏆 {competition.name or stage or 'Compétition'}",
             # Lien dans la description : un titre lié s'affiche en markdown brut en V2
-            description=" · ".join(p for p in (stage, view_label, link) if p),
+            description=" · ".join(p for p in parts if p),
             timestamp=Timestamp.now(),
         )
         for name, value in fields:
             embed.add_field(name=name, value=value, inline=False)
+        if drawn:
+            embed.set_image(url=f"attachment://{BRACKET_FILE}")
         logo = _media_url(competition.logo)
         if logo:
             embed.set_thumbnail(url=logo)
