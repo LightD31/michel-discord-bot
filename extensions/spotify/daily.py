@@ -48,6 +48,7 @@ from ._common import (
     TOO_FAST,
     EmbedType,
     ServerData,
+    add_missing_preview,
     embed_message_vote,
     embed_song,
     has_legacy_ids,
@@ -217,6 +218,8 @@ class DailyVoteMixin(SpotifyBase):
                 f"{timestamp_converter(new_time).format(TimestampStyles.RelativeTime)}"
             )
             embed_original.timestamp = Timestamp.fromdatetime(new_time)
+            # Posted without its extract (Spotify had none to give then): try again.
+            preview_file = await add_missing_preview(embed_original, track_id)
             await edit_message_if_changed(
                 message,
                 content=(
@@ -226,6 +229,7 @@ class DailyVoteMixin(SpotifyBase):
                     f"(poke <@{song['added_by']}>)"
                 ),
                 embeds=[embed_original],
+                files=[preview_file] if preview_file else None,
                 logger=logger,
             )
             logger.info(f"Vote prolongé de 24h car seulement {total_votes} votes")
