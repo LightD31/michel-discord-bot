@@ -3,7 +3,7 @@
 import importlib
 import random
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -176,14 +176,26 @@ CLOSED = {"message_id": None, "track_id": None, "extensions": 0, "reminder_messa
 
 
 def daily_harness(
-    votes_mod, *, song, start_fails=False, daily_vote=True, spotify=None, unpin_fails=False
+    votes_mod,
+    *,
+    song,
+    start_fails=False,
+    daily_vote=True,
+    spotify=None,
+    unpin_fails=False,
+    votes=None,
+    embeds=(),
 ):
     """A DailyVoteMixin stand-in around one guild whose daily vote is due (B07)."""
     events: list = []
+    if votes is None:
+        votes = {"1": "supprimer", "2": "supprimer", "3": "supprimer"}
 
     class Message:
         id = 9
-        embeds = []
+
+        def __init__(self):
+            self.embeds = list(embeds)
 
         async def unpin(self):
             events.append("unpin")
@@ -198,7 +210,7 @@ def daily_harness(
 
     class Repo:
         async def get_votes_doc(self, track_id):
-            return {"votes": {"1": "supprimer", "2": "supprimer", "3": "supprimer"}}
+            return {"votes": votes}
 
         async def get_playlist_item(self, track_id):
             return song
@@ -227,6 +239,7 @@ def daily_harness(
         _start_new_vote=start_new_vote,
         _close_daily_vote=close,
         _delete_low_vote_reminder=nothing,
+        _next_vote_time=lambda: datetime(2026, 12, 2, 19, tzinfo=UTC),
     )
     harness._forget_daily_vote = lambda server: votes_mod.DailyVoteMixin._forget_daily_vote(
         harness, server
@@ -242,6 +255,7 @@ def daily_harness(
         discord2name={},
         vote_infos={"message_id": "9", "track_id": "t", "extensions": 2},
         daily_vote=daily_vote,
+        vote_reminder_every_days=0,
     )
     return harness, server, events
 
@@ -420,3 +434,58 @@ def test_the_daily_vote_follows_its_switch(votes_mod, store_config, stored, expe
     store_config({"config": {}, "servers": {"1": {"moduleSpotify": {"enabled": True, **stored}}}})
     common = importlib.import_module("extensions.spotify._common")
     assert common.ServerData("1").daily_vote is expected
+
+
+def poll_embed(title_value):
+    from src.discord_ext.look import card
+
+    embed = card("moduleSpotify", "warning", title="Vote ouvert")
+    embed.add_field(name="Titre", value=title_value, inline=True)
+    return embed
+
+
+@pytest.mark.parametrize(
+    ("title", "fetched", "sent_file"),
+    [
+        ("[BANG!!!](https://s/t)", True, True),  # posted without its extract: tried again
+        ("[BANG!!!](https://s/t)\n([Écouter un extrait](https://p/1))", False, False),
+    ],
+)
+async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
+    votes_mod, monkeypatch, title, fetched, sent_file
+):
+    """A vote opened right after an outage went out without its extract, for good."""
+    import extensions.spotify._common as common
+
+    fetches: list = []
+    edits: list = []
+
+    async def fetch_audio_preview(track_id):
+        fetches.append(track_id)
+        return "https://p/2", "preview.mp3"
+
+    async def fake_edit(message, **kwargs):
+        edits.append(kwargs)
+
+    async def track(track_id, market):
+        return {}
+
+    monkeypatch.setattr(common, "fetch_audio_preview", fetch_audio_preview)
+    monkeypatch.setattr(votes_mod, "edit_message_if_changed", fake_edit)
+    harness, server, events = daily_harness(
+        votes_mod,
+        song={"added_by": "1"},
+        spotify=SimpleNamespace(track=track),
+        votes={"1": "conserver"},
+        embeds=[poll_embed(title)],
+    )
+
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
+
+    assert fetches == (["t"] if fetched else [])
+    (edit,) = edits
+    assert edit["files"] == (["preview.mp3"] if sent_file else None)
+    (field,) = [f for f in edit["embeds"][0].fields if f.name == "Titre"]
+    assert field.value.count("Écouter un extrait") == 1
+    assert ("https://p/2" in field.value) == fetched
+    assert server.vote_infos["extensions"] == 3

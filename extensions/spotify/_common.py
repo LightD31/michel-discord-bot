@@ -23,7 +23,7 @@ from features.spotify.votes import tally_add_votes
 from src.core import clock
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, config_store, global_config, load_discord2name
-from src.core.errors import ConfigError
+from src.core.errors import ConfigError, is_expected_failure
 from src.core.http import http_client
 from src.discord_ext.look import Kind, card, sign
 from src.integrations.spotify import (
@@ -408,6 +408,98 @@ SERVERS: dict[str, ServerData] = {
 }
 
 
+TITLE_FIELD = "Titre"
+PREVIEW_LABEL = "Écouter un extrait"
+# Spotify now and then serves the embed page without the preview (a daily vote
+# opened right after an outage went out without its extract), so it is asked
+# again a couple of times before the poll goes out without one.
+PREVIEW_ATTEMPTS = 3
+PREVIEW_RETRY_DELAY = 2.0  # seconds between two attempts
+_AUDIO_PREVIEW = re.compile(r"\"audioPreview\":{\"url\":\"(.*?)\"}")
+
+
+def preview_link(preview_url: str) -> str:
+    """The line added under a track's title in the ``Titre`` field."""
+    return f"\n([{PREVIEW_LABEL}]({preview_url}))"
+
+
+async def fetch_audio_preview(track_id: str) -> tuple[str | None, interactions.File | None]:
+    """Find a track's 30-second extract on its Spotify embed page and download it.
+
+    Returns ``(url, file)``; ``file`` is ``None`` when the download failed and
+    both are ``None`` when no attempt found an extract, which is logged so a
+    message posted without one says why. An outage is retried like a page
+    without an extract, then given up: the extract is never worth a failed post.
+    """
+    embed_url = f"https://open.spotify.com/embed/track/{track_id}"
+    session = await http_client.session()
+    found: str | None = None
+    for attempt in range(1, PREVIEW_ATTEMPTS + 1):
+        if attempt > 1:
+            await asyncio.sleep(PREVIEW_RETRY_DELAY)
+        try:
+            async with session.get(embed_url) as response:
+                status = response.status
+                content = await response.text()
+            match = _AUDIO_PREVIEW.search(content)
+            if match is None:
+                logger.info(
+                    "Extrait de %s : absent de la page Spotify (HTTP %s, essai %s/%s)",
+                    track_id,
+                    status,
+                    attempt,
+                    PREVIEW_ATTEMPTS,
+                )
+                continue
+            found = match.group(1)
+            async with session.get(found) as resp:
+                if resp.status == 200:
+                    audio = await resp.read()
+                    return found, interactions.File(file_name="preview.mp3", file=io.BytesIO(audio))
+                logger.info(
+                    "Extrait de %s : téléchargement refusé (HTTP %s, essai %s/%s)",
+                    track_id,
+                    resp.status,
+                    attempt,
+                    PREVIEW_ATTEMPTS,
+                )
+        except Exception as e:
+            if not is_expected_failure(e):
+                raise
+            logger.info(
+                "Extrait de %s : Spotify injoignable (essai %s/%s) : %s",
+                track_id,
+                attempt,
+                PREVIEW_ATTEMPTS,
+                e,
+            )
+    if found is None:
+        logger.warning(
+            "Pas d'extrait audio pour %s après %s essais : message sans extrait",
+            track_id,
+            PREVIEW_ATTEMPTS,
+        )
+    else:
+        logger.warning("Extrait de %s introuvable au téléchargement : lien seul", track_id)
+    return found, None
+
+
+async def add_missing_preview(embed: interactions.Embed, track_id: str) -> interactions.File | None:
+    """Give a poll posted without its extract another try, on a copied embed.
+
+    Adds the link to the ``Titre`` field and returns the file to attach, or
+    ``None`` when the poll already has its extract or Spotify still has none.
+    """
+    field = next((f for f in embed.fields or [] if f.name == TITLE_FIELD), None)
+    if field is None or PREVIEW_LABEL in field.value:
+        return None
+    preview_url, preview_file = await fetch_audio_preview(track_id)
+    if preview_url:
+        field.value += preview_link(preview_url)
+        logger.info("Extrait de %s ajouté au vote après coup", track_id)
+    return preview_file
+
+
 async def embed_song(
     song: dict,
     track: dict,
@@ -483,27 +575,11 @@ async def embed_song(
     )
     embed.set_thumbnail(url=track["album"]["images"][0]["url"])
 
-    track_id = track["id"]
-    embed_url = f"https://open.spotify.com/embed/track/{track_id}"
-    session = await http_client.session()
-    async with session.get(embed_url) as response:
-        content = await response.text()
-    preview_match = re.search(r"\"audioPreview\":{\"url\":\"(.*?)\"}", content)
-
-    preview_url = preview_match.group(1) if preview_match else None
-    preview_text = f"\n([Écouter un extrait]({preview_url}))" if preview_url else ""
-
-    preview_file = None
-    if preview_url:
-        async with session.get(preview_url) as resp:
-            if resp.status == 200:
-                audio_data = await resp.read()
-                preview_file = interactions.File(
-                    file_name="preview.mp3", file=io.BytesIO(audio_data)
-                )
+    preview_url, preview_file = await fetch_audio_preview(track["id"])
+    preview_text = preview_link(preview_url) if preview_url else ""
 
     embed.add_field(
-        name="Titre",
+        name=TITLE_FIELD,
         value=f"[{track['name']}]({track['external_urls']['spotify']}){preview_text}",
         inline=True,
     )
