@@ -104,3 +104,11 @@ async def test_the_result_page_sends_no_text_back_to_the_dashboard(store_config)
     assert "(inconnue)" in body
     assert "msg=" not in body
     assert 'href="/#/module/123/moduleSpotify?spotify_auth=error"' in body
+
+
+def test_the_result_page_escapes_its_link():
+    from src.webui.oauth_flow import result_page
+
+    body = result_page(service="X", ok=False, message="m", back='a"><script>x</script>').body
+    assert b"<script>" not in body
+    assert b'href="/#/a&quot;&gt;&lt;script&gt;x&lt;/script&gt;=error"' in body

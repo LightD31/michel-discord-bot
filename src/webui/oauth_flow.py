@@ -85,6 +85,7 @@ def result_page(*, service: str, ok: bool, message: str, back: str) -> HTMLRespo
 
     Only the outcome goes back to the dashboard, never a text: a link carrying
     its own message would let anyone show any toast on the dashboard's origin.
+    *back* is escaped all the same, should a caller ever pass it something else.
     """
     title = f"{service} connecté" if ok else f"Échec de connexion {service}"
     color = "#1ed760" if ok else "#e53e3e"
@@ -115,7 +116,7 @@ body {{
 <body><div class="card">
 <h1>{html.escape(title)}</h1>
 <p>{html.escape(message)}</p>
-<a href="/#/{back}={status}">Retour au dashboard</a>
+<a href="/#/{html.escape(back)}={status}">Retour au dashboard</a>
 </div></body></html>"""
     return HTMLResponse(content=body, status_code=200 if ok else 400)
 
