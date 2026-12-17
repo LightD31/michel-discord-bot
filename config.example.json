@@ -325,6 +325,18 @@
                 "spotifyRecapPinMessage": false,
                 "publicDashboard": false,
                 "spotifyIconUrl": "",
+                "mirrorYoutube": false,
+                "youtubeClientId": "",
+                "youtubeClientSecret": "",
+                "googleAuthUrl": "",
+                "googleTokenUrl": "",
+                "youtubeApiUrl": "",
+                "youtubePrivacy": "unlisted",
+                "mirrorDeezer": false,
+                "deezerArl": "",
+                "deezerGatewayUrl": "",
+                "deezerApiUrl": "",
+                "deezerPublic": true,
                 "spotifyUsers": []
             },
             "moduleStarboard": {

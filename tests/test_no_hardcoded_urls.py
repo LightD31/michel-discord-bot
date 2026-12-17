@@ -26,6 +26,9 @@ DERIVED_HOSTS = {
     "youtu.be",
     "www.youtube.com",
     "open.spotify.com",
+    "music.youtube.com",  # a playlist's page, from its id
+    "www.deezer.com",  # a playlist's page, from its id
+    "www.googleapis.com",  # a Google OAuth scope is named by a URL, never fetched
     "www.vlr.gg",
     "www.w3.org",  # an XML namespace, never fetched
     "cdn.jsdelivr.net",  # Chart.js, pinned with its SRI digest (security_headers.py)

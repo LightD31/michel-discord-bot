@@ -83,6 +83,7 @@ The Operator does not sell personal data. Data is sent to third parties only whe
 
   This means **your messages can be sent when someone else asks a question, or asks for a catch-up, in the same channel.** The AI features are off by default: server administrators must enable them, and replies to mentions are a separate option. `/demander` only exists on the servers that enabled them: not in direct messages, nor through a user install. The AI providers process this data under their own terms and policies. Do not share sensitive information in channels where the AI features are used.
 - **Spotify:** what you type in the song search, and the playlist changes the Bot makes on the Operator's Spotify account.
+- **YouTube (Google) and Deezer**, where a server's administrators turn on copies of its Spotify playlist: the title, artists and ISRC code of each track in the playlist, to find it on those services, and the copy's changes, made on the YouTube and Deezer accounts the administrators connected. Who added a track is not sent.
 - **Notion**, for the book club: drafts and works are kept in a Notion workspace chosen by the server's administrators.
 - **A link-shortening service** chosen by the Operator: links in the Bot's posts are replaced by short links.
 - **ZUnivers / ZUnivers Ninja:** the ZUnivers username you provide, to fetch your public game data.

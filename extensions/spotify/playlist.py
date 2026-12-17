@@ -287,6 +287,8 @@ class PlaylistMixin(SpotifyBase):
                     tags=["spotify"],
                 )
                 recap_content += f"\nDashboard : {dashboard}"
+            for line in await self.mirror_links(server):
+                recap_content += f"\nAussi sur {line}"
             try:
                 # Resolved again when the recap channel changes in the dashboard.
                 recap_message = await fetch_or_create_persistent_message(

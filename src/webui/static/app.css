@@ -3606,3 +3606,16 @@ body.has-save-bar .toast-container { bottom: 88px; }
 
 /* A global section whose extension didn't load (P49) */
 .global-unavailable { margin: 0 0 8px; padding: 8px 12px; border-left: 3px solid var(--warning); background: var(--bg-tertiary); border-radius: var(--radius); color: var(--text-secondary); font-size: 13px; }
+
+/* The Spotify playlist copies: choosing a track's match by hand (features/spotify-mirror.js). */
+.mirror-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.mirror-search .form-input { flex: 1; }
+.mirror-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.mirror-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.mirror-row-main { flex: 1; min-width: 0; }
+.mirror-row-title { overflow-wrap: anywhere; }
+.mirror-row-meta { color: var(--text-secondary); font-size: 13px; }
+.mirror-row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mirror-recommended { border-color: var(--success); }
+.mirror-unmatched { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mirror-unmatched li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

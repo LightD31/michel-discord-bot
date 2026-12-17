@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 import interactions
 
@@ -52,6 +52,14 @@ logger = logutil.init_logger(__name__)
 
 # What a track search for an autocomplete can raise: it answers a message instead.
 SEARCH_ERRORS: tuple[type[Exception], ...] = (TimeoutError, *SPOTIFY_ERRORS)
+
+
+# Who sees the YouTube copy (``youtubePrivacy``), as YouTube names it.
+YOUTUBE_PRIVACY = {
+    "public": "Publique",
+    "unlisted": "Non répertoriée (avec le lien)",
+    "private": "Privée",
+}
 
 
 @register_module("moduleSpotify")
@@ -142,6 +150,95 @@ class SpotifyConfig(SchemaBase):
         "Icône des embeds",
         "url",
         description="Icône affichée en pied des embeds Spotify. Vide = aucune icône.",
+    )
+    mirrorYoutube: bool = ui(
+        "Copie sur YouTube",
+        "boolean",
+        default=False,
+        description=(
+            "Tenir une copie de la playlist principale sur YouTube (et donc YouTube Music), "
+            "sur le compte connecté sous « Copies de la playlist ». Le quota de YouTube "
+            "permet environ 200 ajouts ou retraits par jour : une longue playlist est "
+            "copiée en quelques jours."
+        ),
+    )
+    youtubeClientId: str | None = ui(
+        "Client ID Google",
+        "string",
+        description=(
+            "Un identifiant client OAuth « Application Web » de la console Google Cloud, "
+            "dans un projet où l'API YouTube Data v3 est activée. Publie l'écran de "
+            "consentement (« En production ») : en test, Google déconnecte le compte "
+            "au bout de 7 jours."
+        ),
+    )
+    youtubeClientSecret: str | None = secret_field(
+        "Code secret du client Google",
+        sent_to=("youtubeClientId", "googleTokenUrl"),
+    )
+    googleAuthUrl: str | None = ui(
+        "Page d'autorisation Google",
+        "url",
+        description="Ex. https://accounts.google.com/o/oauth2/v2/auth",
+    )
+    googleTokenUrl: str | None = ui(
+        "Point d'accès des jetons Google",
+        "url",
+        description="Ex. https://oauth2.googleapis.com/token",
+    )
+    youtubeApiUrl: str | None = ui(
+        "URL de l'API YouTube",
+        "url",
+        description="Base de l'API YouTube Data v3 (https://www.googleapis.com/youtube/v3).",
+    )
+    youtubePrivacy: Literal["public", "unlisted", "private"] = ui(
+        "Visibilité de la copie YouTube",
+        "choice",
+        default="unlisted",
+        choices=YOUTUBE_PRIVACY,
+        description=(
+            "Au moment où la playlist est créée. Privée, son lien n'est pas donné "
+            "dans le message récap."
+        ),
+    )
+    mirrorDeezer: bool = ui(
+        "Copie sur Deezer",
+        "boolean",
+        default=False,
+        description=(
+            "Tenir une copie de la playlist principale sur le compte Deezer du cookie "
+            "ci-dessous. Deezer ne crée plus d'applications pour son API : la copie passe "
+            "par l'API interne de son site, que Deezer peut changer à tout moment et que "
+            "ses conditions d'utilisation ne prévoient pas."
+        ),
+    )
+    deezerArl: str | None = secret_field(
+        "Cookie arl Deezer",
+        description=(
+            "La valeur du cookie « arl » de deezer.com, connecté au compte qui tiendra la "
+            "copie (outils de développement du navigateur, onglet Stockage). Il donne accès "
+            "à tout le compte : utilise un compte dédié. Il expire au bout de quelques mois."
+        ),
+        sent_to=("deezerGatewayUrl",),
+    )
+    deezerGatewayUrl: str | None = ui(
+        "Passerelle Deezer",
+        "url",
+        description="Ex. https://www.deezer.com/ajax/gw-light.php",
+    )
+    deezerApiUrl: str | None = ui(
+        "API publique Deezer",
+        "url",
+        description="Pour trouver les titres, sans compte. Ex. https://api.deezer.com",
+    )
+    deezerPublic: bool = ui(
+        "Copie Deezer publique",
+        "boolean",
+        default=True,
+        description=(
+            "Au moment où la playlist est créée. Privée, son lien n'est pas donné dans "
+            "le message récap."
+        ),
     )
     spotifyUsers: list[dict[str, str]] = ui(
         "Mapping Spotify → Discord",
