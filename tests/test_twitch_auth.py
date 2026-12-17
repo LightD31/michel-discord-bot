@@ -176,7 +176,7 @@ async def test_a_good_callback_keeps_the_tokens_and_restarts_their_users(
         request(cookie="s"), code="c0de", state="s", error=""
     )
     assert page.status_code == 200
-    assert 'href="/#/global?section=twitch&twitch_auth=ok"' in page.body.decode()
+    assert 'href="/#/global?section=twitch&amp;twitch_auth=ok"' in page.body.decode()
     assert json.loads(token_file.read_text()) == {"token": "tok", "refresh": "ref"}
     assert reloaded == [("reload", "extensions.twitch")]  # streamlabs isn't loaded here
     assert audited == ["twitch.connect"]
