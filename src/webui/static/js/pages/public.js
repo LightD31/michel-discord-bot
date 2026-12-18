@@ -17,7 +17,7 @@ import { toast } from '../ui/toast.js';
 // `token` is the guild's random secret, not its id.
 export const PUBLIC_DASHBOARDS = {
     xp: { tab: '⭐ XP', title: 'Statistiques XP' },
-    spotify: { tab: '🎵 Playlist Spotify', title: 'Playlist Spotify' },
+    spotify: { tab: '🎵 Playlist', title: 'La playlist : liens d\'écoute et votes' },
 };
 
 export function parsePublicPath(pathname = location.pathname) {
@@ -115,6 +115,17 @@ export function renderPublicPage() {
             <div class="card">
                 <div class="card-header">
                     <div>
+                        <div class="card-title">🎧 Écouter la playlist</div>
+                        <div class="card-subtitle">La même playlist, sur la plateforme de ton choix.</div>
+                    </div>
+                </div>
+                <div id="listen-links">
+                    ${SPINNER}
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <div>
                         <div class="card-title">📊 Playlist et votes</div>
                         <div class="card-subtitle">Playlist et votes tels que le bot les a enregistrés.</div>
                     </div>
@@ -141,6 +152,38 @@ export function renderPublicPage() {
         `);
 }
 
+// Where to listen, atop the Spotify page: Spotify and each copy that isn't private. A copy still
+// filling up says how many of the playlist's tracks it already has.
+function listenCount(link) {
+    const titles = n => `${n} titre${n > 1 ? 's' : ''}`;
+    return link.tracks >= link.total ? titles(link.total) : `${link.tracks} sur ${titles(link.total)}`;
+}
+
+export function renderListenLinks(links) {
+    if (!links.length) {
+        return String(html`<p class="history-empty">Aucun lien pour l'instant.</p>`);
+    }
+    return String(html`<ul class="listen-links">${links.map(link => html`
+            <li class="listen-item">
+                <a class="listen-link" href="${link.url}" target="_blank" rel="noopener noreferrer">
+                    <span class="listen-name">${link.name}</span>
+                    <span class="listen-meta">${listenCount(link)}</span>
+                </a>
+                ${link.other_url && html`<a class="listen-other" href="${link.other_url}" target="_blank" rel="noopener noreferrer">ou sur YouTube ↗</a>`}
+            </li>`)}</ul>`);
+}
+
+export async function loadListenLinks(token) {
+    const container = document.getElementById('listen-links');
+    if (!container) return;
+    try {
+        const data = await publicApi(`/api/public/${token}/spotify/links`);
+        container.innerHTML = renderListenLinks(data.links || []);
+    } catch (e) {
+        container.innerHTML = String(html`<p class="history-empty">${e.message || String(e)}</p>`);
+    }
+}
+
 // Module page: the public link is a per-guild secret, fetched (and minted
 // on first use) from the server, then shown in the modal.
 export function publicPageButton(serverId, kind, modConfig) {
@@ -163,7 +206,7 @@ export async function showPublicLink(serverId, kind, rotate = false) {
     overlay.querySelector('.modal-body').innerHTML = String(html`
             <p class="u-c-text-secondary u-fs-13 u-mb-12">
                 Toute personne disposant de ce lien peut consulter la page, sans connexion.
-                Régénérer le lien désactive immédiatement l'ancien (pour les deux pages publiques du serveur).
+                Régénérer le lien désactive immédiatement l'ancien, pour toutes les pages publiques du serveur.
             </p>
             <div class="u-d-flex u-gap-8 u-wrap-wrap">
                 <input id="public-link-url" class="u-fx-1 u-minw-220 form-input" readonly value="${url}" data-click="select-self" data-click-args="[{&quot;$&quot;:&quot;el&quot;}]">
@@ -191,7 +234,7 @@ export async function copyPublicLink() {
 }
 
 export async function rotatePublicLink(serverId, kind) {
-    if (!(await askConfirm('Les liens déjà partagés (XP et Spotify) cesseront de fonctionner.', { title: 'Régénérer le lien ?', confirm: 'Régénérer', danger: true }))) return;
+    if (!(await askConfirm('Les liens déjà partagés vers les pages publiques du serveur cesseront de fonctionner.', { title: 'Régénérer le lien ?', confirm: 'Régénérer', danger: true }))) return;
     showPublicLink(serverId, kind, true);
 }
 

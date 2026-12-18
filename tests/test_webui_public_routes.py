@@ -18,6 +18,7 @@ import src.webui.public_links as public_links
 import src.webui.routes.public as public_routes
 import src.webui.routes.spotify as spotify_routes
 import src.webui.routes.xp as xp_routes
+from features.spotify import listen
 from features.spotify.stats import CurrentPoll, NamedCount, PlaylistStats, VoterTally
 from src.core.errors import DatabaseError
 from src.webui.errors import install_error_handlers
@@ -228,7 +229,7 @@ def test_guild_meta_lists_published_dashboards(http):
     ],
 )
 def test_ids_wrong_or_unpublished_tokens_are_indistinguishable(http, key):
-    for path in ("", "/xp/stats", "/spotify/stats"):
+    for path in ("", "/xp/stats", "/spotify/stats", "/spotify/links"):
         resp = http.get(f"/api/public/{key}{path}")
         assert resp.status_code == 404, path
         assert resp.json()["detail"] == public_routes.NOT_FOUND
@@ -419,3 +420,89 @@ def test_the_season_tab_carries_the_badges_where_the_succes_are_on(http, store, 
     monkeypatch.setattr(public_routes, "badge_labels", labels)
     top = http.get(f"/api/public/{TOKEN}/xp/season").json()["top"]
     assert top[0]["badges"] == [{"emoji": "⭐", "name": "Étoilé·e"}] and top[1]["badges"] == []
+
+
+# --- Where to listen, atop the Spotify page ---------------------------------
+
+
+class _FakeListenRepo:
+    calls = 0
+
+    def __init__(self, guild_id):
+        self.guild_id = guild_id
+
+    async def find_playlist_items(self, query):
+        type(self).calls += 1
+        return {"t1": {"_id": "t1"}, "t2": {"_id": "t2"}, "t3": {"_id": "t3"}}
+
+    async def mirror_state(self, service):
+        return {"youtube": {"playlist_id": "PL1"}, "deezer": {"playlist_id": "42"}}[service]
+
+    async def mirror_matches(self, service):
+        if service == "youtube":
+            return {
+                "t1": {"target_id": "v1"},
+                "t2": {"target_id": None},  # not found on YouTube
+                "gone": {"target_id": "v9"},  # no longer in the playlist
+            }
+        return {sid: {"target_id": f"d{sid}"} for sid in ("t1", "t2", "t3")}
+
+
+def _publish_listen_page(store, **settings):
+    store.data["servers"][PUBLISHED]["moduleSpotify"] = {
+        "enabled": True,
+        "publicDashboard": True,
+        "spotifyPlaylistId": "spl",
+        "mirrorYoutube": True,
+        "mirrorDeezer": True,
+        **settings,
+    }
+
+
+def test_the_spotify_page_links_spotify_and_the_copies(http, store, monkeypatch):
+    _FakeListenRepo.calls = 0
+    monkeypatch.setattr(listen, "SpotifyRepository", _FakeListenRepo)
+    _publish_listen_page(store)
+    body = http.get(f"/api/public/{TOKEN}/spotify/links").json()
+    assert body["links"] == [
+        {
+            "service": "spotify",
+            "name": "Spotify",
+            "url": "https://open.spotify.com/playlist/spl",
+            "tracks": 3,
+            "total": 3,
+            "other_url": None,
+        },
+        {
+            "service": "youtube",
+            "name": "YouTube Music",
+            "url": "https://music.youtube.com/playlist?list=PL1",
+            "tracks": 1,
+            "total": 3,
+            "other_url": "https://www.youtube.com/playlist?list=PL1",
+        },
+        {
+            "service": "deezer",
+            "name": "Deezer",
+            "url": "https://www.deezer.com/playlist/42",
+            "tracks": 3,
+            "total": 3,
+            "other_url": None,
+        },
+    ]
+    http.get(f"/api/public/{TOKEN}/spotify/links")
+    assert _FakeListenRepo.calls == 1  # cached
+
+
+def test_the_spotify_page_leaves_out_private_and_unused_copies(http, store, monkeypatch):
+    monkeypatch.setattr(listen, "SpotifyRepository", _FakeListenRepo)
+    _publish_listen_page(store, youtubePrivacy="private", mirrorDeezer=False)
+    links = http.get(f"/api/public/{TOKEN}/spotify/links").json()["links"]
+    assert [link["service"] for link in links] == ["spotify"]
+
+
+def test_the_links_stay_private_with_the_spotify_page(http, store, monkeypatch):
+    monkeypatch.setattr(listen, "SpotifyRepository", _FakeListenRepo)
+    _publish_listen_page(store, enabled=False)
+    assert http.get(f"/api/public/{TOKEN}/spotify/links").status_code == 404
+    assert http.get(f"/api/public/{PRIVATE_TOKEN}/spotify/links").status_code == 404

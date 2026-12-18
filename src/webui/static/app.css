@@ -3619,3 +3619,16 @@ body.has-save-bar .toast-container { bottom: 88px; }
 .mirror-recommended { border-color: var(--success); }
 .mirror-unmatched { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .mirror-unmatched li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* The public "Écouter" page: one wide link per platform. */
+.listen-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.listen-item { display: flex; flex-direction: column; gap: 4px; }
+.listen-link {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--bg-tertiary); color: var(--text-primary); text-decoration: none;
+}
+.listen-link:hover, .listen-link:focus-visible { border-color: var(--accent); }
+.listen-name { font-size: 16px; font-weight: 600; }
+.listen-meta { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
+.listen-other { align-self: flex-end; font-size: 13px; color: var(--link); }

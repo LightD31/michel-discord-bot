@@ -11,6 +11,7 @@ from interactions import (
     Buckets,
     Embed,
     IntervalTrigger,
+    MessageFlags,
     OptionType,
     SlashContext,
     Task,
@@ -52,6 +53,7 @@ from ._common import (
     autocomplete_track_choices,
     embed_message_vote,
     embed_song,
+    recap_card,
 )
 
 logger = logutil.init_logger(__name__)
@@ -272,23 +274,24 @@ class PlaylistMixin(SpotifyBase):
             logger.debug("Snapshot mis à jour")
 
         if server.recap_channel_id:
-            recap_content = (
-                f"`/musique ajouter Titre et artiste de la chanson` pour ajouter une chanson\n"
-                f"Il y a actuellement **{server.snapshot.get('length', 0)}** chansons dans la "
-                f"playlist, pour un total de "
-                f"**{milliseconds_to_string(server.snapshot.get('duration', 0))}**"
-            )
-            if server.links.dashboard:
+            links = server.links
+            listen = [("Spotify", links.playlist)] if links.playlist else []
+            listen += await self.mirror_links(server)
+            dashboard = ""
+            if links.dashboard:
                 dashboard = await shorten_keyed(
                     f"spotify-dashboard-{server.guild_id}",
-                    server.links.dashboard,
+                    links.dashboard,
                     guild_id=server.guild_id,
                     title="Dashboard playlist",
                     tags=["spotify"],
                 )
-                recap_content += f"\nDashboard : {dashboard}"
-            for line in await self.mirror_links(server):
-                recap_content += f"\nAussi sur {line}"
+            recap = recap_card(
+                server.snapshot.get("length", 0),
+                milliseconds_to_string(server.snapshot.get("duration", 0)),
+                listen,
+                dashboard,
+            )
             try:
                 # Resolved again when the recap channel changes in the dashboard.
                 recap_message = await fetch_or_create_persistent_message(
@@ -297,14 +300,16 @@ class PlaylistMixin(SpotifyBase):
                     slot="spotify:recap",
                     channel_id=server.recap_channel_id,
                     label="Récap playlist Spotify",
-                    initial_content=recap_content,
+                    initial_content="🎵 Le récap de la playlist arrive…",
                     pin=server.recap_pin,
                     logger=logger,
-                    v2=False,  # plain text
                 )
                 if recap_message is not None:
                     await edit_message_if_changed(
-                        recap_message, content=recap_content, logger=logger
+                        recap_message,
+                        components=[recap],
+                        flags=MessageFlags.IS_COMPONENTS_V2,
+                        logger=logger,
                     )
             except Exception as e:
                 log_failure(logger, "Error while trying to edit recap message: %s", e)

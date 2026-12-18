@@ -22,7 +22,7 @@ import { loadOnboarding } from '../pages/onboarding.js';
 import { loadAgenda } from '../pages/agenda.js';
 import { loadIncidents } from '../pages/incidents.js';
 import { loadOverview } from '../pages/overview.js';
-import { renderPublicPage } from '../pages/public.js';
+import { loadListenLinks, renderPublicPage } from '../pages/public.js';
 import { renderServerPage } from '../pages/server.js';
 import { renderSetupPage } from '../pages/setup.js';
 import { refreshPreviews } from '../forms/template-test.js';
@@ -48,7 +48,10 @@ export function render() {
             loadPublicSeason(state.publicView.token);
             loadXpStats(meta.id);
         }
-        if (meta && kind === 'spotify') loadSpotifyStats(meta.id);
+        if (meta && kind === 'spotify') {
+            loadListenLinks(state.publicView.token);
+            loadSpotifyStats(meta.id);
+        }
         return;
     }
     if (!state.user) {
