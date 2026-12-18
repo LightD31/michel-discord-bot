@@ -841,6 +841,19 @@ body {
     gap: 4px;
 }
 
+.form-advanced summary {
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.form-advanced-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 12px;
+}
+
 .form-field-header {
     display: flex;
     align-items: center;

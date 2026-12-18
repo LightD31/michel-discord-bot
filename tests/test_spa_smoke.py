@@ -43,6 +43,7 @@ class SmokeConfig(SchemaBase):
     rounds: int = ui("Nombre de tours", "number", default=3, ge=1, le=10)
     notify: bool = ui("Prévenir les membres", "boolean", default=True)
     board: str | None = ui("Forum suivi", "forum")
+    apiUrl: str | None = ui("URL de l'API", "url", default="https://api.example/v1")
 
 
 @pytest.fixture
@@ -451,6 +452,35 @@ def test_a_field_emptied_in_the_form_is_emptied_in_the_config(page, dashboard):
     stored = json.loads(dashboard["config"].read_text(encoding="utf-8"))
     assert "greeting" not in stored["servers"][GUILD][MODULE]
     assert stored["servers"][GUILD][MODULE]["enabled"] is True  # not a field of the form
+
+
+def test_a_services_address_is_folded_away_until_someone_changes_it(page, dashboard):
+    def stored():
+        data = json.loads(dashboard["config"].read_text(encoding="utf-8"))
+        return data["servers"][GUILD][MODULE]
+
+    folded = page.locator("details.form-advanced")
+    address = page.locator('[data-field="apiUrl"]')
+    assert folded.locator("summary").inner_text() == "Adresses des services"
+    assert not address.is_visible()
+    folded.locator("summary").click()
+    assert address.get_attribute("placeholder") == "Défaut: https://api.example/v1"
+
+    address.fill("https://mine.example")
+    save(page)
+    page.locator("#toasts .toast", has_text="Configuration sauvegardée").first.wait_for()
+    assert stored()["apiUrl"] == "https://mine.example"
+
+    page.reload()
+    folded.locator("summary", has_text="1 modifiée").wait_for()
+    assert not address.is_visible()
+    folded.locator("summary").click()
+    # Back to the default is an empty field, which follows it: not a copy of it.
+    folded.locator(".btn-reset-default").click()
+    assert address.input_value() == ""
+    save(page)
+    page.locator("#toasts .toast", has_text="Configuration sauvegardée").first.wait_for()
+    assert "apiUrl" not in stored()
 
 
 def test_a_custom_command_keeps_its_target_cooldown_and_roles(page, dashboard, monkeypatch):

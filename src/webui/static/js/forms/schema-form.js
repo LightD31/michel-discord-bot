@@ -38,7 +38,7 @@ function fieldHtml(formId, key, field, values, options) {
             <div class="form-field-header">
                 <label class="form-label" for="${fieldId}">${field.label || key}${field.required && html` <span class="required-badge">requis</span>`}</label>
                 ${resettable && html`<button type="button" class="btn-reset-default" data-click="resetFieldToDefault" data-click-args="${actionArgs(EL)}"
-                    data-default="${JSON.stringify(field.default)}" title="Rétablir la valeur par défaut (à sauvegarder ensuite)">↺ Par défaut</button>`}
+                    data-default="${JSON.stringify(isOverride(field) ? '' : field.default)}" title="Rétablir la valeur par défaut (à sauvegarder ensuite)">↺ Par défaut</button>`}
             </div>
             ${field.description && html`<div class="form-description">${raw(mdInline(field.description))}</div>`}
             ${fieldOf(type).render({ key, field, value, hasValue, fieldId, options })}
@@ -59,11 +59,36 @@ function fieldHtml(formId, key, field, values, options) {
             `<div class="form-field" data-key="${key}" role="group" aria-labelledby="${fieldId}-label">`));
 }
 
+// A public service's address (src/core/default_urls.py): used while the field
+// is empty, so nobody has to fill it in.
+function isOverride(field) {
+    return field.type === 'url' && Boolean(field.default);
+}
+
+// Those addresses, folded at the end of the form; the title says when one is changed.
+function overridesHtml(fields, values, render) {
+    if (!fields.length) return '';
+    const changed = fields.filter(([key, field]) => values[key] && values[key] !== field.default).length;
+    return html`
+        <details class="form-advanced">
+            <summary>Adresses des services${changed > 0 && html` <span class="u-c-warning">· ${changed} modifiée${changed > 1 ? 's' : ''}</span>`}</summary>
+            <div class="form-advanced-fields">
+                <div class="form-description">Déjà réglées : à changer seulement pour passer par une autre adresse.</div>
+                ${fields.map(render)}
+            </div>
+        </details>`;
+}
+
 export function renderSchemaForm(formId, schema, values, options = {}) {
     const entries = Object.entries(schema.fields || {})
         .filter(([key]) => !(options.excludeEnabled && key === 'enabled'));
     if (!entries.length) return String(html`<p class="form-empty">Aucun champ défini.</p>`);
-    return String(html`<div class="schema-form" data-form-id="${formId}">${entries.map(([key, field]) => fieldHtml(formId, key, field, values, options))}</div>`);
+    const render = ([key, field]) => fieldHtml(formId, key, field, values, options);
+    const overrides = entries.filter(([, field]) => isOverride(field));
+    return String(html`<div class="schema-form" data-form-id="${formId}">
+        ${entries.filter(([, field]) => !isOverride(field)).map(render)}
+        ${overridesHtml(overrides, values, render)}
+    </div>`);
 }
 
 // Field types whose default can be restored with one click.
