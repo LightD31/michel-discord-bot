@@ -23,6 +23,10 @@ function twitchBadgeAndBody(s) {
         return [html`<span class="u-c-warning">○ Non configuré</span>`,
             html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne Client ID et Client Secret ci-dessus, puis recharge la page.</div>`];
     }
+    if (s.ended_at) {
+        return [html`<span class="u-c-danger">⚠ Connexion terminée</span>`,
+            html`<div class="u-c-text-muted u-fs-0_85rem">Twitch a mis fin à la connexion (${new Date(s.ended_at * 1000).toLocaleString('fr-FR')}). Les notifications de live et l'état des lives Streamlabs sont en pause : reconnecte le compte.</div>`];
+    }
     if (!s.connected) {
         return [html`<span class="u-c-warning">○ Non connecté</span>`,
             html`<div class="u-c-text-muted u-fs-0_85rem">Sans compte connecté, les notifications de live et l'état des lives Streamlabs sont arrêtés. Clique sur « Connecter Twitch ».</div>`];

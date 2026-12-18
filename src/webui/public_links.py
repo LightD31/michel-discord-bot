@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from src.core.config import config_store
+from src.core.dashboard_links import dashboard_link
 
 # Dashboard kind (URL segment) -> module config key that owns it.
 PUBLIC_DASHBOARDS: dict[str, str] = {
@@ -107,11 +108,7 @@ def ensure_public_token(
 
 def module_page_url(global_config: dict[str, Any], guild_id: str, module: str) -> str:
     """A server's *module* page on the dashboard, or ``""`` when it is off or has no address."""
-    webui = global_config.get("webui") or {}
-    base = str(webui.get("baseUrl") or "").strip().rstrip("/")
-    if not webui.get("enabled") or not base:
-        return ""
-    return f"{base}/#/module/{guild_id}/{module}"
+    return dashboard_link(global_config, f"#/module/{guild_id}/{module}")
 
 
 def public_dashboard_url(global_config: dict[str, Any], token: str, kind: str) -> str:
@@ -121,8 +118,4 @@ def public_dashboard_url(global_config: dict[str, Any], token: str, kind: str) -
     unset; callers treat that as "no link", like any other unset URL. Does
     not check the per-guild opt-in; pair it with :func:`public_dashboard_enabled`.
     """
-    webui = global_config.get("webui") or {}
-    base = str(webui.get("baseUrl") or "").strip().rstrip("/")
-    if not token or not webui.get("enabled") or not base:
-        return ""
-    return f"{base}/public/{token}/{kind}"
+    return dashboard_link(global_config, f"public/{token}/{kind}") if token else ""

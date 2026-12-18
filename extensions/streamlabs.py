@@ -17,7 +17,6 @@ from interactions import (
     listen,
     slash_command,
 )
-from twitchAPI.oauth import UserAuthenticationStorageHelper
 from twitchAPI.twitch import Twitch
 
 from src.core import clock, log_context
@@ -36,12 +35,8 @@ from src.discord_ext.messages import (
     send_error,
 )
 from src.discord_ext.scopes import guild_scopes
-from src.integrations.twitch_auth import (
-    SCOPES,
-    TOKEN_PATH,
-    TwitchNotConnected,
-    refuse_browser_login,
-)
+from src.discord_ext.twitch_login import tell_twitch_login_ended
+from src.integrations.twitch_auth import TwitchNotConnected, bind_account
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -159,16 +154,12 @@ class StreamlabsCharityExtension(Extension):
             self.twitch = await Twitch(
                 twitch_settings["twitchClientId"], twitch_settings["twitchClientSecret"]
             )
-            helper = UserAuthenticationStorageHelper(
-                twitch=self.twitch,
-                scopes=SCOPES,
-                storage_path=TOKEN_PATH,
-                auth_generator_func=refuse_browser_login,
-            )
-            await helper.bind()
+            await bind_account(self.twitch)
         except TwitchNotConnected as e:
             logger.warning("Live status disabled: %s", e)
             await self.async_drop()  # closes the half-built client
+            if e.ended:
+                await tell_twitch_login_ended(self.bot)
         except Exception as e:
             log_failure(logger, f"Twitch init failed; live status disabled: {e}")
             self.twitch = None

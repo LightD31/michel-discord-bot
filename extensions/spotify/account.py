@@ -1,17 +1,30 @@
-"""The server's Spotify login: tell its members before it ends, and when it did.
+"""The server's logins: tell its members when one ended, and before Spotify's does.
 
 Spotify ends a login six months after an admin connected the account
 (``src/integrations/spotify.py``). The playlist and the votes then stop, which
 nobody was told: on 2026-12-07 they stopped for eleven days. Each notice goes
 once per login to the server's Spotify channel, with a button to the module page.
+
+YouTube and Deezer, where the playlist is copied, give no date: the copies' task
+(``mirror.py``) finds out, and :func:`send_copy_login_ended` says it.
 """
 
 from datetime import UTC, datetime
+from typing import Any
 
-from interactions import Button, ButtonStyle, Embed, IntervalTrigger, Task, TimestampStyles
+from interactions import (
+    Button,
+    ButtonStyle,
+    Client,
+    Embed,
+    IntervalTrigger,
+    Task,
+    TimestampStyles,
+)
 from interactions.client.utils import timestamp_converter
 
-from src.core import log_context
+from features.spotify.mirror_targets import SERVICE_NAMES
+from src.core import clock, log_context
 from src.core import logging as logutil
 from src.core.logging import log_failure
 from src.discord_ext.channels import fetch_guild_channel
@@ -60,6 +73,56 @@ def login_notice_card(notice: LoginNotice) -> Embed:
     )
 
 
+def copy_login_ended_card(name: str) -> Embed:
+    """What the channel is told when *name* (YouTube, Deezer) ended the login."""
+    return card(
+        "moduleSpotify",
+        "error",
+        title=f"🔌 {name} est déconnecté",
+        description=(
+            f"{name} a mis fin à ma connexion : la copie de la playlist est en pause.\n"
+            "Un administrateur peut reconnecter le compte depuis la page du module Spotify, "
+            "dans le tableau de bord."
+        ),
+    )
+
+
+async def _post(channel: Any, server: ServerData, embed: Embed, name: str) -> None:
+    url = module_page_url(global_config(), server.guild_id, "moduleSpotify")
+    button = Button(style=ButtonStyle.URL, label=f"Reconnecter {name}", url=url)
+    await channel.send(
+        embeds=[embed], components=[button] if url else None, allowed_mentions=NO_PINGS
+    )
+
+
+async def send_copy_login_ended(bot: Client, server: ServerData, service: str) -> None:
+    """Tell the server, once, that *service* ended the login its copy runs on.
+
+    From the second refused run on: a service can answer oddly once. A server
+    whose copy never worked isn't told: its admin is setting it up.
+    """
+    state = await server.repo.mirror_state(service) or {}
+    if not state.get("account_id"):
+        return
+    ended = state.get("login_ended")
+    if not ended:
+        await server.repo.set_mirror_login_ended(service, clock.now(), told=False)
+        return
+    if ended.get("told"):
+        return
+    channel = await fetch_guild_channel(bot, server.guild_id, server.channel_id)
+    if channel is None:
+        return
+    name = SERVICE_NAMES[service]
+    await server.repo.set_mirror_login_ended(service, ended["at"], told=True)
+    try:
+        await _post(channel, server, copy_login_ended_card(name), name)
+    except Exception:
+        await server.repo.set_mirror_login_ended(service, ended["at"], told=False)
+        raise
+    logger.info("%s login notice sent to %s", name, server.guild_id)
+
+
 class AccountMixin(SpotifyBase):
     """Watches each server's login."""
 
@@ -81,16 +144,10 @@ class AccountMixin(SpotifyBase):
         channel = await fetch_guild_channel(self.bot, server.guild_id, server.channel_id)
         if channel is None:
             return  # nowhere to say it: the dashboard does
-        url = module_page_url(global_config(), server.guild_id, "moduleSpotify")
-        button = Button(style=ButtonStyle.URL, label="Reconnecter Spotify", url=url)
         # Remembered first: a notice that can't be recorded would come back every ten minutes.
         await run_spotify(remember_login_notice, server.guild_id, notice.kind)
         try:
-            await channel.send(
-                embeds=[login_notice_card(notice)],
-                components=[button] if url else None,
-                allowed_mentions=NO_PINGS,
-            )
+            await _post(channel, server, login_notice_card(notice), "Spotify")
         except Exception:
             await run_spotify(remember_login_notice, server.guild_id, notice.kind, sent=False)
             raise

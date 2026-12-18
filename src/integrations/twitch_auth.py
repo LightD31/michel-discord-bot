@@ -1,13 +1,17 @@
 """The bot's Twitch account, connected from the dashboard (P29). No Discord imports.
 
-EventSub and Streamlabs' live status need a *user* token. twitchAPI's
-``UserAuthenticationStorageHelper`` keeps it in :data:`TOKEN_PATH` and refreshes
-it; when the file is missing or its refresh token is dead, the library falls
-back to logging in through a browser on the bot's own machine, which a
-container doesn't have. So the extensions bind with :func:`refuse_browser_login`
-instead, and a developer connects the account in the dashboard's global
-settings: an OAuth authorization-code flow whose callback writes the file in
-the format the helper reads (:func:`save_tokens`).
+EventSub and Streamlabs' live status need a *user* token, kept in
+:data:`TOKEN_PATH`. A developer connects the account in the dashboard's global
+settings: an OAuth authorization-code flow whose callback writes the file
+(:func:`save_tokens`), and the extensions log their client in with it
+(:func:`bind_account`). twitchAPI's own ``UserAuthenticationStorageHelper``
+isn't used: whatever goes wrong, an outage included, it logs in through a
+browser on the bot's machine, which a container doesn't have.
+
+When Twitch refuses the refresh token for good (revoked, password changed), the
+file says so (``ended_at``): the account then counts as not connected, and the
+bot's owner is told once (``src/discord_ext/twitch_login.py``). Connecting again
+writes a new file.
 
 Twitch's endpoints come from twitchAPI (``TWITCH_AUTH_BASE_URL``). The client
 secret only travels in a POST body, never in a URL.
@@ -17,18 +21,28 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from twitchAPI.helper import TWITCH_AUTH_BASE_URL
-from twitchAPI.type import AuthScope
+from twitchAPI.type import (
+    AuthScope,
+    InvalidRefreshTokenException,
+    InvalidTokenException,
+    MissingScopeException,
+    UnauthorizedException,
+)
 
 from src.core import logging as logutil
 from src.core.backup_format import make_private_dir, open_private
 from src.core.config import global_config
 from src.core.errors import IntegrationError
 from src.core.http import http_client
+
+if TYPE_CHECKING:
+    from twitchAPI.twitch import Twitch
 
 logger = logutil.init_logger(__name__)
 
@@ -37,7 +51,17 @@ SCOPES = [AuthScope.USER_READ_SUBSCRIPTIONS]
 
 
 class TwitchNotConnected(IntegrationError):
-    """No usable Twitch user token: a developer must connect the account."""
+    """No usable Twitch user token: a developer must connect the account.
+
+    *ended*: there was one, and Twitch ended its login.
+    """
+
+    def __init__(self, *, ended: bool = False) -> None:
+        super().__init__(
+            "Twitch n'est pas connecté : un développeur peut le connecter depuis les "
+            "réglages globaux du tableau de bord (section Twitch)."
+        )
+        self.ended = ended
 
 
 class TwitchAuthError(IntegrationError):
@@ -86,24 +110,85 @@ async def exchange_code(
 
 
 def save_tokens(token: str, refresh: str, path: Path | None = None) -> None:
-    """Write the tokens where ``UserAuthenticationStorageHelper`` reads them, ``0600``."""
-    path = path or TOKEN_PATH
+    """Write the tokens :func:`bind_account` reads, ``0600``."""
+    _write({"token": token, "refresh": refresh}, path or TOKEN_PATH)
+
+
+def _write(data: dict[str, Any], path: Path) -> None:
     make_private_dir(path.parent)
     tmp = path.with_suffix(".tmp")
     with open_private(tmp, "w") as f:
-        json.dump({"token": token, "refresh": refresh}, f)
+        json.dump(data, f)
     os.replace(tmp, path)
 
 
-def stored_tokens(path: Path | None = None) -> dict[str, str] | None:
-    """The stored ``{"token", "refresh"}``, or ``None`` when there is no usable file."""
+def _read(path: Path | None = None) -> dict[str, Any] | None:
+    """The whole file, or ``None`` when it isn't usable."""
     try:
         data = json.loads((path or TOKEN_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(data, dict) or not data.get("token") or not data.get("refresh"):
         return None
-    return {"token": str(data["token"]), "refresh": str(data["refresh"])}
+    return data
+
+
+def stored_tokens(path: Path | None = None) -> dict[str, str] | None:
+    """The stored ``{"token", "refresh"}``, or ``None`` when there is no usable file."""
+    data = _read(path)
+    return {"token": str(data["token"]), "refresh": str(data["refresh"])} if data else None
+
+
+async def bind_account(twitch: Twitch) -> None:
+    """Log *twitch* in with the stored account, and keep the tokens it refreshes.
+
+    Raises :class:`TwitchNotConnected` when only connecting the account again can
+    help. An outage raises what the library raises: the login is still good.
+    """
+
+    async def keep(token: str, refresh: str) -> None:
+        save_tokens(token, refresh)
+
+    twitch.user_auth_refresh_callback = keep
+    for _ in range(2):
+        data = _read()
+        if data is None or data.get("ended_at"):
+            raise TwitchNotConnected(ended=data is not None)
+        try:
+            await twitch.set_user_authentication(data["token"], SCOPES, data["refresh"])
+            return
+        except (InvalidTokenException, MissingScopeException) as e:
+            raise TwitchNotConnected() from e
+        except (InvalidRefreshTokenException, UnauthorizedException) as e:
+            latest = _read()
+            if latest is not None and latest["refresh"] != data["refresh"]:
+                continue  # another extension, or the dashboard, has just replaced it
+            if (
+                isinstance(e, InvalidRefreshTokenException)
+                and "refresh token" not in str(e).lower()
+            ):
+                raise TwitchNotConnected() from e  # the application's credentials, not the login
+            if latest is not None:
+                _write({**latest, "ended_at": int(time.time())}, TOKEN_PATH)
+            logger.warning("Twitch ended the bot's login: %s", e)
+            raise TwitchNotConnected(ended=True) from e
+    raise TwitchNotConnected()
+
+
+def claim_end_notice() -> bool:
+    """Whether the owner is still to be told that the login ended; they then count as told."""
+    data = _read()
+    if data is None or not data.get("ended_at") or data.get("told"):
+        return False
+    _write({**data, "told": True}, TOKEN_PATH)
+    return True
+
+
+def release_end_notice() -> None:
+    """The notice couldn't be sent: the next :func:`claim_end_notice` gets it."""
+    data = _read()
+    if data is not None and data.get("ended_at"):
+        _write({**data, "told": False}, TOKEN_PATH)
 
 
 async def account_status(path: Path | None = None) -> dict[str, Any]:
@@ -113,9 +198,11 @@ async def account_status(path: Path | None = None) -> dict[str, Any]:
     with a refresh token still counts as connected: the extensions refresh it
     when they start.
     """
-    tokens = stored_tokens(path)
+    tokens = _read(path)
     if tokens is None:
         return {"connected": False}
+    if tokens.get("ended_at"):
+        return {"connected": False, "ended_at": tokens["ended_at"]}
     session = await http_client.session()
     headers = {"Authorization": f"OAuth {tokens['token']}"}
     async with session.get(f"{TWITCH_AUTH_BASE_URL}validate", headers=headers) as response:
@@ -132,14 +219,6 @@ async def account_status(path: Path | None = None) -> dict[str, Any]:
     return {"connected": True, "login": None, "scopes": [], "expires_in": 0, "stale": True}
 
 
-async def refuse_browser_login(_twitch: Any, _scopes: list[AuthScope]) -> tuple[str, str]:
-    """``auth_generator_func`` for ``UserAuthenticationStorageHelper``: never open a browser."""
-    raise TwitchNotConnected(
-        "Twitch n'est pas connecté : un développeur peut le connecter depuis les "
-        "réglages globaux du tableau de bord (section Twitch)."
-    )
-
-
 __all__ = [
     "SCOPES",
     "TOKEN_PATH",
@@ -148,8 +227,10 @@ __all__ = [
     "account_status",
     "app_credentials",
     "authorize_url",
+    "bind_account",
+    "claim_end_notice",
     "exchange_code",
-    "refuse_browser_login",
+    "release_end_notice",
     "save_tokens",
     "stored_tokens",
 ]
