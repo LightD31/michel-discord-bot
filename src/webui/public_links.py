@@ -105,6 +105,15 @@ def ensure_public_token(
     return minted["token"]
 
 
+def module_page_url(global_config: dict[str, Any], guild_id: str, module: str) -> str:
+    """A server's *module* page on the dashboard, or ``""`` when it is off or has no address."""
+    webui = global_config.get("webui") or {}
+    base = str(webui.get("baseUrl") or "").strip().rstrip("/")
+    if not webui.get("enabled") or not base:
+        return ""
+    return f"{base}/#/module/{guild_id}/{module}"
+
+
 def public_dashboard_url(global_config: dict[str, Any], token: str, kind: str) -> str:
     """Absolute URL of a public *kind* page, or ``""`` when unreachable.
 

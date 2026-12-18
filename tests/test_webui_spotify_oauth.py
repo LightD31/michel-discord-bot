@@ -4,6 +4,7 @@ Each server connects its own account (P36): only its admins start the flow,
 and the callback checks again for the server the state names.
 """
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -112,3 +113,22 @@ def test_the_result_page_escapes_its_link():
     body = result_page(service="X", ok=False, message="m", back='a"><script>x</script>').body
     assert b"<script>" not in body
     assert b'href="/#/a&quot;&gt;&lt;script&gt;x&lt;/script&gt;=error"' in body
+
+
+async def test_the_status_says_when_spotify_ended_the_login(store_config, monkeypatch):
+    """Reading the account is often what finds out: the same answer already says so."""
+    store_config({"config": {"webui": {"baseUrl": "https://michel.example"}}, "servers": {}})
+    statuses = [
+        {"configured": True, "authorized": True},
+        {"configured": True, "authorized": False, "rejected_at": 5},
+    ]
+    monkeypatch.setattr(spotify_routes, "get_token_status", lambda guild_id: statuses.pop(0))
+
+    async def no_account(guild_id):
+        return None
+
+    monkeypatch.setattr(spotify_routes, "fetch_account_summary", no_account)
+    response = await endpoint("/api/servers/{server_id}/spotify/status")(request(), server_id="123")
+    status = json.loads(response.body)
+    assert status["authorized"] is False and status["rejected_at"] == 5
+    assert status["callback_url"] == "https://michel.example/spotify/auth/callback"

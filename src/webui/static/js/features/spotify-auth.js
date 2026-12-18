@@ -14,17 +14,23 @@ function spotifyBadgeAndBody(s) {
         return [html`<span class="u-c-warning">○ Application manquante</span>`,
             html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le Client ID et le Client Secret de l'application Spotify dans les réglages, enregistre, puis connecte le compte.</div>`];
     }
+    if (s.rejected_at) {
+        return [html`<span class="u-c-danger">⚠ Connexion terminée</span>`,
+            html`<div class="u-c-text-muted u-fs-0_85rem">Spotify a mis fin à la connexion (${new Date(s.rejected_at * 1000).toLocaleString('fr-FR')}) : elle dure six mois, ou moins si l'accès est révoqué. La playlist, les votes et <code>/musique</code> sont en pause : reconnecte le compte.</div>`];
+    }
     if (!s.authorized) {
         return [html`<span class="u-c-warning">○ Non connecté</span>`,
             html`<div class="u-c-text-muted u-fs-0_85rem">Sans compte connecté, la playlist, les votes et <code>/musique</code> sont en pause sur ce serveur.</div>`];
     }
     const acct = s.account || {};
     const exp = s.expires_at ? new Date(s.expires_at * 1000) : null;
+    const end = s.login_expires_at ? new Date(s.login_expires_at * 1000) : null;
     return [s.is_expired
         ? html`<span class="u-c-warning">⏳ Jeton expiré (renouvelé au prochain appel)</span>`
         : html`<span class="u-c-success">● Connecté</span>`,
     html`<div class="u-fs-0_9rem u-lh-1_6">
             <div><strong>Compte :</strong> ${acct.display_name || '?'} <code>${acct.id || '?'}</code></div>
+            ${end && html`<div><strong>À reconnecter avant le :</strong> ${end.toLocaleDateString('fr-FR')}</div>`}
             ${exp && html`<div><strong>Jeton valide jusqu'à :</strong> ${exp.toLocaleString('fr-FR')}</div>`}
         </div>`];
 }
