@@ -1,7 +1,8 @@
 """Delete a guild's data 30 days after the bot leaves it.
 
 The bot keeps a database per guild (``guild_<id>``) and its settings in
-``config.json`` (``servers.<id>``). Nothing used to remove them when the bot
+``config.json`` (``servers.<id>``), and the logins of the Spotify and YouTube
+accounts its admins connected in ``data/``. Nothing used to remove them when the bot
 was kicked or the guild deleted, so they stayed for good, against what
 ``Privacy.md`` promises. Now:
 
@@ -9,7 +10,7 @@ was kicked or the guild deleted, so they stayed for good, against what
   the bot has data for but isn't in at startup (left while the bot was down)
   is scheduled then;
 * a guild seen again (rejoined, or back after an outage) cancels it;
-* a daily task deletes the database and the guild's settings once due
+* a daily task deletes the guild's settings, its logins and its database once due
   (:data:`features.datapurge.PURGE_DELAY`).
 """
 
@@ -25,6 +26,7 @@ from src.core import logging as logutil
 from src.core.config import config_store
 from src.core.db import mongo_manager
 from src.core.errors import DatabaseError
+from src.integrations import spotify, youtube_playlists
 
 logger = logutil.init_logger(os.path.basename(__file__))
 
@@ -46,6 +48,22 @@ def drop_guild_settings(guild_id: str) -> None:
     config_store.mutate(mutator)
 
 
+# The integrations keeping a login per guild, in ``TOKEN_DIR/<guild id>.json``.
+ACCOUNTS = (spotify, youtube_playlists)
+
+
+def guilds_with_logins() -> set[str]:
+    """Every guild a Spotify or YouTube login is kept for."""
+    files = (path for service in ACCOUNTS for path in service.TOKEN_DIR.glob("*.json"))
+    return {path.stem for path in files if path.stem.isdecimal()}
+
+
+def forget_logins(guild_id: str) -> None:
+    """Delete the Spotify and YouTube logins kept for *guild_id*."""
+    for service in ACCOUNTS:
+        service.token_path(guild_id).unlink(missing_ok=True)
+
+
 class DataPurgeExtension(Extension):
     """Schedules, cancels and runs the purge of the guilds the bot left."""
 
@@ -60,8 +78,8 @@ class DataPurgeExtension(Extension):
         present = present_guild_ids(self.bot)
         try:
             await self.repo.cancel(sorted(present))
-            stored = await mongo_manager.guild_ids_with_data()
-            for guild_id in sorted(set(stored) - present):
+            stored = set(await mongo_manager.guild_ids_with_data()) | guilds_with_logins()
+            for guild_id in sorted(stored - present):
                 await self.repo.schedule(guild_id, clock.now())
                 logger.info("Guild %s: the bot isn't in it, its data is due for deletion", guild_id)
         except DatabaseError as e:
@@ -92,10 +110,15 @@ class DataPurgeExtension(Extension):
             if guild_id in present:  # back without an event we saw
                 await self.repo.cancel([guild_id])
                 continue
+            # The settings first, so that no task refreshes a login after its deletion;
+            # the database last, with the pending purge: a failure before it is retried.
+            drop_guild_settings(guild_id)
+            forget_logins(guild_id)
             await self.repo.purge(guild_id)
             await DeparturesRepository().cancel_guild(guild_id)  # nothing left to forget there
-            drop_guild_settings(guild_id)
-            logger.info("Guild %s: data and settings deleted, 30 days after leaving", guild_id)
+            logger.info(
+                "Guild %s: data, settings and logins deleted, 30 days after leaving", guild_id
+            )
 
 
 def setup(bot: Client) -> None:
