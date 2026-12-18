@@ -15,7 +15,8 @@ id) as tags:
 
 WARNING records and above travel with an event as breadcrumbs. Nothing else
 is collected: no local variables of the stack frames (they can hold tokens or
-message text), no user details (``send_default_pii`` off), no performance
+message text), no user details (``data_collection`` turns both off: sentry-sdk 3
+collects them unless told not to), no performance
 tracing, and no automatic integration (they would add database queries and
 HTTP calls as breadcrumbs).
 """
@@ -56,8 +57,7 @@ def init(settings: dict[str, Any]) -> bool:
     sentry_sdk.init(
         dsn=dsn,
         environment=str(settings.get("environment") or "production"),
-        send_default_pii=False,
-        include_local_variables=False,
+        data_collection={"user_info": False, "stack_frame_variables": False},
         default_integrations=False,
         auto_enabling_integrations=False,
         integrations=[LoggingIntegration(level=logging.WARNING, event_level=logging.ERROR)],
