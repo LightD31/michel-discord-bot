@@ -888,6 +888,52 @@ def test_the_public_xp_page_shows_the_season_where_there_is_one(browser, dashboa
         assert not card.is_visible()
 
 
+def test_the_public_spotify_page_links_each_platform(browser, dashboard):
+    """Atop the public playlist page, one link per platform; a copy still filling up says how far it got."""
+    meta = {"id": GUILD, "name": "Les Copains", "icon": None, "dashboards": ["spotify"]}
+    links = [
+        {
+            "service": "spotify",
+            "name": "Spotify",
+            "url": "https://open.spotify.com/playlist/s",
+            "tracks": 12,
+            "total": 12,
+            "other_url": None,
+        },
+        {
+            "service": "youtube",
+            "name": "<i>YouTube Music</i>",
+            "url": "https://music.youtube.com/playlist?list=PL1",
+            "tracks": 11,
+            "total": 12,
+            "other_url": "https://www.youtube.com/playlist?list=PL1",
+        },
+    ]
+    base = f"http://127.0.0.1:{dashboard['port']}"
+    with logged_in_page(browser, base, None) as page:  # an anonymous visitor
+        page.route("**/api/public/tok", lambda r: r.fulfill(json=meta))
+        page.route("**/api/public/tok/spotify/links", lambda r: r.fulfill(json={"links": links}))
+        page.route(
+            "**/api/public/tok/spotify/stats",
+            lambda r: r.fulfill(status=503, json={"detail": "Base indisponible"}),
+        )
+        page.goto(f"{base}/public/tok/spotify")
+        rows = page.locator(".listen-row")
+        rows.first.wait_for()
+        assert rows.count() == 2
+        play = rows.nth(0).locator(".listen-play")
+        assert play.inner_text() == "▶ Écouter"
+        assert play.get_attribute("href") == "https://open.spotify.com/playlist/s"
+        assert play.get_attribute("aria-label") == "Écouter sur Spotify"
+        assert rows.nth(0).locator(".listen-meta").inner_text() == "12 titres"
+        assert rows.nth(0).locator("svg.listen-logo").count() == 1
+        assert rows.nth(1).locator(".listen-name").inner_text() == "<i>YouTube Music</i>"  # escaped
+        assert rows.nth(1).locator(".listen-meta").inner_text() == "11 sur 12 titres"
+        other = page.locator(".listen-other")
+        assert other.get_attribute("href") == "https://www.youtube.com/playlist?list=PL1"
+        assert page.title() == "Les Copains — La playlist : liens d'écoute et votes"
+
+
 def test_a_forum_field_offers_the_forums_only(page, dashboard):
     """P15: the Confrérie's forums are picked by name; a forum is never a channel to post in."""
     channels = {

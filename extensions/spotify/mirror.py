@@ -7,6 +7,12 @@ from typing import Any
 from interactions import IntervalTrigger, Task
 
 from features.links import shorten_keyed
+from features.spotify.listen import (
+    LISTEN_NAMES,
+    listed_publicly,
+    mirrored_services,
+    public_copies,
+)
 from features.spotify.mirror import MirrorReport, MirrorTrack, QuotaExceeded, sync_mirror
 from features.spotify.mirror_targets import (
     DEEZER,
@@ -29,21 +35,7 @@ from ._common import SERVERS, SPOTIFY, SPOTIFY_ERRORS, ServerData, playlist_url
 
 logger = logutil.init_logger(__name__)
 
-# Setting that turns each copy on.
-ENABLED_BY = {YOUTUBE: "mirrorYoutube", DEEZER: "mirrorDeezer"}
 FALLBACK_TITLE = "Playlist du serveur"
-
-
-def mirrored_services(settings: dict[str, Any]) -> list[str]:
-    """The services the server copies its playlist to."""
-    return [service for service in SERVICES if settings.get(ENABLED_BY[service]) is True]
-
-
-def listed_publicly(service: str, settings: dict[str, Any]) -> bool:
-    """Whether the copy's link may be given to members (it isn't private)."""
-    if service == YOUTUBE:
-        return settings.get("youtubePrivacy", "unlisted") != "private"
-    return settings.get("deezerPublic", True) is not False
 
 
 def _added_order(doc: dict[str, Any]) -> str:
@@ -169,24 +161,18 @@ class MirrorMixin(SpotifyBase):
                 fill_isrc=fill_isrc,
             )
 
-    async def mirror_links(self, server: ServerData) -> list[str]:
-        """``YouTube Music : <link>`` lines for the recap, for each listed copy."""
-        settings = SPOTIFY.get(server.guild_id)
-        lines = []
-        for service in mirrored_services(settings):
-            if not listed_publicly(service, settings):
-                continue
-            state = await server.repo.mirror_state(service) or {}
-            playlist_id = state.get("playlist_id")
-            if not playlist_id:
-                continue
-            label = "YouTube Music" if service == YOUTUBE else "Deezer"
+    async def mirror_links(self, server: ServerData) -> list[tuple[str, str]]:
+        """``(YouTube Music, <short link>)`` for each copy members may open, for the recap."""
+        copies = await public_copies(server.repo, SPOTIFY.get(server.guild_id))
+        links = []
+        for service, playlist_id in copies.items():
+            label = LISTEN_NAMES[service]
             link = await shorten_keyed(
                 f"spotify-{service}-{server.guild_id}",
-                playlist_link(service, str(playlist_id)),
+                playlist_link(service, playlist_id),
                 guild_id=server.guild_id,
                 title=f"Playlist sur {label}",
                 tags=["spotify"],
             )
-            lines.append(f"{label} : {link}")
-        return lines
+            links.append((label, link))
+        return links

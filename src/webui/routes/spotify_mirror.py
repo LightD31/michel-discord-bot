@@ -35,6 +35,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from features.spotify import SpotifyRepository
+from features.spotify.listen import ENABLED_BY
 from features.spotify.mirror import MirrorTrack
 from features.spotify.mirror_targets import (
     SERVICE_NAMES,
@@ -75,7 +76,6 @@ logger = logutil.init_logger("webui.routes.spotify_mirror")
 
 STATE_COOKIE = "youtube_oauth_state"
 MODULE = "moduleSpotify"
-ENABLED_BY = {"youtube": "mirrorYoutube", "deezer": "mirrorDeezer"}
 # Tracks not found, listed on the card.
 MAX_UNMATCHED_SHOWN = 30
 MAX_CANDIDATES = 15
