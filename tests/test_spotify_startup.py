@@ -13,6 +13,7 @@ TASKS = (
     "reminder_check",
     "check_for_end",
     "new_titles_playlist",
+    "mirror_playlists",
 )
 
 

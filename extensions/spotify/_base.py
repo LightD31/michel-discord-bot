@@ -31,3 +31,6 @@ class SpotifyBase:
 
         # playlist.py
         async def _check_playlist_changes_for_server(self, server: ServerData) -> None: ...
+
+        # mirror.py
+        async def mirror_links(self, server: ServerData) -> list[str]: ...

@@ -17,6 +17,7 @@ import './features/module-pages.js';
 import './features/rolemenus.js';
 import './features/secretsanta.js';
 import './features/spotify-auth.js';
+import './features/spotify-mirror.js';
 import './features/twitch-auth.js';
 import './features/spotify.js';
 import './features/suggestions.js';
@@ -101,12 +102,12 @@ async function init() {
         await Promise.all(promises);
     }
 
-    // Handle the redirect back from an OAuth callback (Spotify, Twitch; a hash-routed link).
+    // Handle the redirect back from an OAuth callback (Spotify, YouTube, Twitch; a hash-routed link).
     const hashParams = new URLSearchParams((location.hash.split('?')[1]) || '');
     // Only the outcome comes back, never a text (a link could carry any), and
     // only who could start the flow is told about it: a server's admins for
-    // its Spotify account (P36), a developer for the bot's Twitch account.
-    for (const [param, service, may] of [['spotify_auth', 'Spotify', isAdmin], ['twitch_auth', 'Twitch', isDeveloper]]) {
+    // its Spotify and YouTube accounts (P36), a developer for the bot's Twitch account.
+    for (const [param, service, may] of [['spotify_auth', 'Spotify', isAdmin], ['youtube_auth', 'YouTube', isAdmin], ['twitch_auth', 'Twitch', isDeveloper]]) {
         if (!hashParams.get(param) || !may()) continue;
         const ok = hashParams.get(param) === 'ok';
         toast(ok ? `${service} connecté.` : `Échec de la connexion ${service} : voir les logs du bot.`,

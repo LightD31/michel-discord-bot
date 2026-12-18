@@ -263,6 +263,7 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
             "name": inner["name"],
             "artists": [artist.get("name") for artist in inner["artists"]],
             "album": inner["album"].get("name"),
+            **_isrc(inner),
         }
 
     return {
@@ -275,4 +276,11 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
         "name": track["name"],
         "artists": [artist.get("name") for artist in track["artists"]],
         "album": track["album"].get("name"),
+        **_isrc(track),
     }
+
+
+def _isrc(track: dict[str, Any]) -> dict[str, str]:
+    """``{"isrc": …}`` when Spotify gives the track's ISRC (its id on every service)."""
+    isrc = (track.get("external_ids") or {}).get("isrc")
+    return {"isrc": str(isrc).upper()} if isrc else {}

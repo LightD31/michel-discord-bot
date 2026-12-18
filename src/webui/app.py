@@ -122,6 +122,9 @@ from src.webui.routes import (
     spotify as spotify_routes,
 )
 from src.webui.routes import (
+    spotify_mirror as spotify_mirror_routes,
+)
+from src.webui.routes import (
     suggestions as suggestions_routes,
 )
 from src.webui.routes import (
@@ -268,6 +271,7 @@ def create_app(bot=None, bot_loop=None) -> FastAPI:
     app.include_router(xp_routes.create_router(ctx))
     app.include_router(extensions_routes.create_router(ctx))
     app.include_router(spotify_routes.create_router(ctx))
+    app.include_router(spotify_mirror_routes.create_router(ctx))
     app.include_router(twitch_routes.create_router(ctx))
     app.include_router(shlink_routes.create_router(ctx))
     app.include_router(ai_routes.create_router(ctx))

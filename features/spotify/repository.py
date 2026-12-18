@@ -9,8 +9,11 @@ extension. Collections live in each guild's database:
 - ``snapshot``          — playlist snapshot id / total duration / length.
 - ``reminders``         — vote reminder times and subscribed user ids.
 - ``addwithvotes``      — pending add-with-vote polls.
+- ``mirror_state``      — per service (YouTube, Deezer), the playlist copied to.
+- ``mirror_tracks``     — per service and Spotify track, the service's id for it.
 """
 
+from datetime import datetime
 from typing import Any
 
 from pymongo import ReturnDocument
@@ -23,6 +26,8 @@ VOTE_INFOS_COLLECTION = "vote_infos"
 SNAPSHOT_COLLECTION = "snapshot"
 REMINDERS_COLLECTION = "reminders"
 ADDWITHVOTES_COLLECTION = "addwithvotes"
+MIRROR_STATE_COLLECTION = "mirror_state"
+MIRROR_TRACKS_COLLECTION = "mirror_tracks"
 
 
 class SpotifyRepository(GuildRepository):
@@ -89,6 +94,13 @@ class SpotifyRepository(GuildRepository):
             {"_id": song["_id"]}, {"$setOnInsert": fields}, upsert=True
         )
         return result.upserted_id is not None
+
+    @translates_db_errors
+    async def set_playlist_isrc(self, track_id: str, isrc: str) -> None:
+        """Keep the ISRC of a track stored before it was kept (it never changes)."""
+        await self._col(PLAYLIST_COLLECTION).update_one(
+            {"_id": track_id, "isrc": {"$exists": False}}, {"$set": {"isrc": isrc}}
+        )
 
     @translates_db_errors
     async def get_playlist_item(self, track_id: str) -> dict[str, Any] | None:
@@ -228,4 +240,156 @@ class SpotifyRepository(GuildRepository):
         update = {"$unset": {field: ""}} if vote is None else {"$set": {field: vote}}
         return await self._col(ADDWITHVOTES_COLLECTION).find_one_and_update(
             {"_id": song_id}, update, return_document=ReturnDocument.AFTER
+        )
+
+    # --- mirror_state / mirror_tracks (features/spotify/mirror.py) -------------
+
+    @translates_db_errors
+    async def mirror_state(self, service: str) -> dict[str, Any] | None:
+        """What the bot knows of its copy of the playlist on *service*."""
+        return await self._col(MIRROR_STATE_COLLECTION).find_one({"_id": service})
+
+    @translates_db_errors
+    async def set_mirror_playlist(
+        self, service: str, account_id: str, account_name: str, playlist_id: str
+    ) -> None:
+        """Record the playlist made on *account_id*: the next run fills it."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service},
+            {
+                "$set": {
+                    "account_id": account_id,
+                    "account_name": account_name,
+                    "playlist_id": playlist_id,
+                },
+                "$unset": {"synced": "", "checked_at": ""},
+            },
+            upsert=True,
+        )
+
+    @translates_db_errors
+    async def set_mirror_account_name(self, service: str, account_name: str) -> None:
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service}, {"$set": {"account_name": account_name}}
+        )
+
+    @translates_db_errors
+    async def forget_mirror_playlist(self, service: str, playlist_id: str) -> None:
+        """Forget *playlist_id* (deleted on the service), unless another one replaced it."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service, "playlist_id": playlist_id},
+            {"$unset": {"playlist_id": "", "synced": "", "checked_at": ""}},
+        )
+
+    @translates_db_errors
+    async def pause_mirror(self, service: str, until: datetime) -> None:
+        """No run on *service* before *until* (its quota is spent)."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service}, {"$set": {"paused_until": until}}, upsert=True
+        )
+
+    @translates_db_errors
+    async def mark_mirror_synced(self, service: str, digest: str, at: datetime) -> None:
+        """The copy matched the playlist named by *digest* at *at*."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service},
+            {"$set": {"synced": digest, "checked_at": at}, "$unset": {"last_error": ""}},
+        )
+
+    @translates_db_errors
+    async def record_mirror_error(self, service: str, message: str, at: datetime) -> None:
+        """Why the last run on *service* failed, for the dashboard."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service},
+            {"$set": {"last_error": {"message": message[:300], "at": at}}},
+            upsert=True,
+        )
+
+    @translates_db_errors
+    async def mirror_matches(self, service: str) -> dict[str, dict[str, Any]]:
+        """Each Spotify track searched on *service*, by Spotify id."""
+        return {
+            doc["spotify_id"]: doc
+            async for doc in self._col(MIRROR_TRACKS_COLLECTION).find({"service": service})
+        }
+
+    @translates_db_errors
+    async def save_mirror_match(
+        self, service: str, track: Any, target_id: str | None, retry_at: datetime | None
+    ) -> None:
+        """Record what the search for *track* (a ``MirrorTrack``) found on *service*.
+
+        One upsert per track, keyed by service and Spotify id: a second search
+        overwrites the first.
+        """
+        await self._col(MIRROR_TRACKS_COLLECTION).update_one(
+            {"_id": f"{service}:{track.spotify_id}"},
+            {
+                "$set": {
+                    "service": service,
+                    "spotify_id": track.spotify_id,
+                    "target_id": target_id,
+                    "retry_at": retry_at,
+                    "name": track.name,
+                    "artists": list(track.artists),
+                },
+                "$inc": {"searches": 1},
+            },
+            upsert=True,
+        )
+
+    @translates_db_errors
+    async def set_manual_mirror_match(
+        self, service: str, track: Any, target_id: str | None
+    ) -> None:
+        """An admin's choice for *track* (a ``MirrorTrack``) on *service*; ``None``: not there.
+
+        One pipeline update: the match it replaces joins ``retired``, so the next
+        run removes it from the copy, and the choice is never searched again.
+        """
+        previous = {"$ifNull": ["$target_id", None]}
+        await self._col(MIRROR_TRACKS_COLLECTION).update_one(
+            {"_id": f"{service}:{track.spotify_id}"},
+            [
+                {
+                    "$set": {
+                        "retired": {
+                            "$setUnion": [
+                                {"$ifNull": ["$retired", []]},
+                                {
+                                    "$cond": [
+                                        {
+                                            "$and": [
+                                                {"$ne": [previous, None]},
+                                                {"$ne": [previous, target_id]},
+                                            ]
+                                        },
+                                        [previous],
+                                        [],
+                                    ]
+                                },
+                            ]
+                        },
+                    }
+                },
+                {
+                    "$set": {
+                        "service": service,
+                        "spotify_id": track.spotify_id,
+                        "target_id": target_id,
+                        "retry_at": None,
+                        "manual": True,
+                        "name": track.name,
+                        "artists": list(track.artists),
+                    }
+                },
+            ],
+            upsert=True,
+        )
+
+    @translates_db_errors
+    async def mark_mirror_stale(self, service: str) -> None:
+        """The copy on *service* is read again at the next run (a match changed)."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service}, {"$unset": {"synced": ""}}
         )

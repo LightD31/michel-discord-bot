@@ -51,6 +51,7 @@ dependencies = [
     "fastapi",
     "uvicorn[standard]",
     "sse-starlette",
+    "ytmusicapi>=1.12.4",
 ]
 
 # The project ships as a flat collection of modules (main.py + extensions/ +
