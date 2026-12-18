@@ -1,0 +1,74 @@
+/* The public homepage (home.html), on top of app.css's colours. */
+html { scroll-behavior: smooth; }
+.site { line-height: 1.6; }
+.site-bar, .site main, .site-foot { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.site :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+.site code { font-size: 0.88em; color: var(--link); background: var(--bg-tertiary); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+
+.site-bar { display: flex; align-items: center; gap: 28px; padding-top: 20px; padding-bottom: 20px; }
+.site-brand { font-size: 18px; font-weight: 800; color: var(--text-primary); text-decoration: none; }
+.site-nav { display: flex; gap: 24px; margin-left: auto; }
+.site-nav-link { font-size: 14px; color: var(--text-secondary); text-decoration: none; }
+.site-nav-link:hover { color: var(--text-primary); }
+.site-signin { font-size: 14px; font-weight: 600; color: var(--text-primary); text-decoration: none; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.site-signin:hover { background: var(--bg-secondary); }
+
+/* ── Hero ── */
+.site-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 64px; align-items: center; padding: 72px 0 104px; }
+.site-hero h1 { font-size: clamp(36px, 5.2vw, 60px); font-weight: 800; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+.site-lead { margin: 22px 0 30px; font-size: 18px; color: var(--text-secondary); max-width: 34em; }
+.site-note { margin-top: 18px; font-size: 14px; color: var(--text-muted); max-width: 32em; }
+
+.site-chat { background: var(--bg-tertiary); border-radius: var(--radius-lg); box-shadow: 0 24px 60px var(--shadow); overflow: hidden; padding-bottom: 12px; font-size: 15px; }
+.site-chat-head { padding: 14px 20px; margin-bottom: 6px; font-weight: 600; border-bottom: 1px solid var(--bg-primary); }
+.site-chat-head span { color: var(--text-muted); margin-right: 4px; }
+.site-msg { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 11px 20px; line-height: 1.45; }
+.site-avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: white; background: var(--accent); }
+.site-avatar-lea { background: var(--success-strong); }
+.site-who { font-weight: 600; }
+.site-who time { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.site-app { font-size: 10px; font-weight: 700; color: white; background: var(--accent); padding: 2px 5px; border-radius: 3px; vertical-align: 2px; }
+.site-mention { color: var(--link); font-weight: 500; }
+.site-feur, .site-votes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.site-feur span { width: 30px; height: 30px; display: grid; place-items: center; font-weight: 800; color: white; background: var(--accent); border-radius: 6px; animation: site-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: 0.7s; }
+.site-feur span:nth-child(2) { animation-delay: 0.95s; }
+.site-feur span:nth-child(3) { animation-delay: 1.2s; }
+.site-feur span:nth-child(4) { animation-delay: 1.45s; }
+@keyframes site-pop { from { opacity: 0; transform: scale(0.4); } }
+.site-votes span { font-size: 13px; font-weight: 600; padding: 6px 11px; background: var(--border); border-radius: 6px; }
+
+/* ── Sections ── */
+.site-section { padding: 64px 0; border-top: 1px solid var(--border); scroll-margin-top: 12px; }
+.site-section h2 { font-size: clamp(26px, 3.2vw, 36px); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+.site-intro { margin-top: 14px; font-size: 17px; color: var(--text-secondary); max-width: 42em; }
+.site-section h3 { font-size: 18px; line-height: 1.35; }
+.site-group { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; margin-top: 48px; }
+.site-group dl { display: grid; gap: 16px; }
+.site-group dl > div, .site-access dl > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 24px; }
+.site-section dt { font-weight: 600; }
+.site-section dd { color: var(--text-secondary); }
+
+.site-access { margin-top: 36px; padding: 32px; background: var(--bg-card); border-radius: var(--radius-lg); }
+.site-access p { margin-top: 10px; color: var(--text-secondary); max-width: 44em; }
+.site-access dl { display: grid; gap: 14px; margin: 24px 0; }
+.site-english { margin-top: 24px; font-size: 15px; color: var(--text-secondary); max-width: 48em; }
+
+.site-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; padding-top: 28px; padding-bottom: 48px; font-size: 14px; color: var(--text-muted); }
+.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+
+@media (max-width: 900px) {
+    .site-hero { grid-template-columns: minmax(0, 1fr); gap: 44px; padding: 40px 0 72px; }
+    .site-group { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 640px) {
+    .site-bar, .site main, .site-foot { padding-left: 16px; padding-right: 16px; }
+    .site-nav { display: none; }
+    .site-signin { margin-left: auto; }
+    .site-section { padding: 48px 0; }
+    .site-group dl > div, .site-access dl > div { grid-template-columns: minmax(0, 1fr); }
+    .site-access { padding: 22px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .site-feur span { animation: none; }
+}

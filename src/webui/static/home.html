@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Michel Bot, le bot Discord qui s'occupe de ton serveur</title>
+    <meta name="description" content="Michel Bot est un bot Discord gratuit et en français : niveaux, anniversaires, rappels, modération, playlist Spotify du serveur et sa copie sur YouTube.">
+    <link rel="stylesheet" href="/static/app.css">
+    <link rel="stylesheet" href="/static/home.css">
+</head>
+<body class="site">
+    <header class="site-bar">
+        <a class="site-brand" href="/">Michel Bot</a>
+        <nav class="site-nav" aria-label="Sections">
+            <a class="site-nav-link" href="#modules">Modules</a>
+            <a class="site-nav-link" href="#youtube">Spotify et YouTube</a>
+            <a class="site-nav-link" href="#donnees">Tes données</a>
+        </nav>
+        <a class="site-signin" href="/auth/login">Se connecter</a>
+    </header>
+
+    <main>
+        <section class="site-hero">
+            <div class="site-pitch">
+                <h1>Je m'occupe de ton serveur Discord.</h1>
+                <p class="site-lead">Moi, c'est Michel. Je compte les niveaux, je souhaite les anniversaires, je tiens la playlist et j'aide les modérateurs. Chaque serveur n'active que ce qu'il veut.</p>
+                <a class="login-btn" href="/auth/login">Se connecter avec Discord</a>
+                <p class="site-note">Gratuit et open source. La connexion ouvre le tableau de bord : les réglages pour les admins, ton espace pour toi.</p>
+            </div>
+
+            <figure class="site-chat" aria-label="Exemple de conversation avec Michel">
+                <div class="site-chat-head"><span aria-hidden="true">#</span> général</div>
+                <div class="site-msg">
+                    <span class="site-avatar site-avatar-lea" aria-hidden="true">L</span>
+                    <div>
+                        <p class="site-who">Léa <time>19:42</time></p>
+                        <p>Bon, ce soir on regarde quoi ?</p>
+                        <p class="site-feur" role="img" aria-label="Michel réagit : feur"><span>F</span><span>E</span><span>U</span><span>R</span></p>
+                    </div>
+                </div>
+                <div class="site-msg">
+                    <span class="site-avatar" aria-hidden="true">M</span>
+                    <div>
+                        <p class="site-who">Michel <span class="site-app">APP</span> <time>19:43</time></p>
+                        <p>Bravo <span class="site-mention">@Léa</span>, tu as atteint le niveau 12 !</p>
+                    </div>
+                </div>
+                <div class="site-msg">
+                    <span class="site-avatar" aria-hidden="true">M</span>
+                    <div>
+                        <p class="site-who">Michel <span class="site-app">APP</span> <time>20:00</time></p>
+                        <p>Le vote du jour : on garde cette chanson dans la playlist ?</p>
+                        <p class="site-votes"><span>✅ Conserver</span><span>🗑️ Supprimer</span><span>🤷 Menfou</span></p>
+                    </div>
+                </div>
+            </figure>
+        </section>
+
+        <section class="site-section" id="modules">
+            <h2>Ce que je sais faire</h2>
+            <p class="site-intro">Tout est en modules. Un admin les allume et les règle depuis le tableau de bord. Dans Discord, <code>/aide</code> liste ce que tu peux utiliser sur ton serveur.</p>
+
+            <div class="site-group">
+                <h3>Faire vivre le serveur</h3>
+                <dl>
+                    <div><dt>Niveaux</dt><dd>De l'XP pour les messages et le vocal, un classement, des rôles à gagner. <code>/niveau</code></dd></div>
+                    <div><dt>Anniversaires</dt><dd>Tu donnes ta date, je pense à la fêter. <code>/anniversaire ajouter</code></dd></div>
+                    <div><dt>Sondages et concours</dt><dd>Votes publics, anonymes ou par classement, et tirages au sort. <code>/sondage</code> <code>/concours lancer</code></dd></div>
+                    <div><dt>Suggestions</dt><dd>Chacun propose, tout le monde vote, l'équipe répond. <code>/suggerer</code></dd></div>
+                    <div><dt>Père Noël secret</dt><dd>Inscriptions, paires interdites, tirage, et chacun apprend en MP à qui il offre. <code>/secretsanta creer</code></dd></div>
+                </dl>
+            </div>
+
+            <div class="site-group">
+                <h3>Rendre service</h3>
+                <dl>
+                    <div><dt>Rappels</dt><dd>« samedi 9h », « dans 2h », une fois ou toutes les semaines. <code>/rappel creer</code></dd></div>
+                    <div><dt>Tricount</dt><dd>Les dépenses du groupe, et qui doit combien à qui. <code>/tricount depense</code></dd></div>
+                    <div><dt>Questions à l'IA</dt><dd>Plusieurs modèles répondent sans dire leur nom, et le salon vote pour la meilleure réponse. <code>/demander</code></dd></div>
+                </dl>
+            </div>
+
+            <div class="site-group">
+                <h3>Garder le calme</h3>
+                <dl>
+                    <div><dt>Sanctions</dt><dd>Avertir, exclure, bannir, avec un historique numéroté. <code>/avertir</code></dd></div>
+                    <div><dt>Filtres automatiques</dt><dd>Contre le spam, les invitations et les mots interdits.</dd></div>
+                    <div><dt>Signalements</dt><dd>Clic droit sur un message, « 🚩 Signaler », et les modérateurs sont prévenus.</dd></div>
+                </dl>
+            </div>
+
+            <div class="site-group">
+                <h3>Donner des nouvelles</h3>
+                <dl>
+                    <div><dt>Twitch et YouTube</dt><dd>Un message quand un live commence ou qu'une vidéo sort.</dd></div>
+                    <div><dt>Flux RSS</dt><dd>Les sites que tu suis, dans le salon de ton choix.</dd></div>
+                    <div><dt>Esport et jeux</dt><dd>Matchs Valorant, Mythic Dungeon International, ZUnivers.</dd></div>
+                </dl>
+            </div>
+        </section>
+
+        <section class="site-section" id="youtube">
+            <h2>La playlist du serveur, sur Spotify et sur YouTube</h2>
+            <p class="site-intro">Les membres ajoutent leurs titres avec <code>/musique ajouter</code>. Chaque jour, un vote décide si une chanson reste ou s'en va. Pour ceux qui n'ont pas Spotify, je peux recopier la playlist sur YouTube et la garder à jour.</p>
+
+            <div class="site-access">
+                <h3>Pourquoi je demande l'accès à un compte YouTube</h3>
+                <p>Seulement pour tenir cette copie. Ça ne concerne que les admins qui l'activent et connectent un compte Google pour leur serveur. Les membres n'ont rien à connecter.</p>
+                <dl>
+                    <div><dt>Ce que je lis</dt><dd>Le nom et l'identifiant de la chaîne connectée, et le contenu de la playlist que j'ai créée.</dd></div>
+                    <div><dt>Ce que je modifie</dt><dd>Je crée cette playlist, j'y ajoute des titres et j'en retire ceux que j'y ai mis.</dd></div>
+                    <div><dt>Ce que je garde</dt><dd>La connexion au compte, pour les mises à jour suivantes, et la liste des titres copiés.</dd></div>
+                    <div><dt>Ce que je ne fais pas</dt><dd>L'autorisation de Google couvre tout le compte YouTube, mais je ne touche ni à tes vidéos, ni à tes abonnements, ni à ton historique, ni à tes autres playlists.</dd></div>
+                </dl>
+                <p>Tu peux couper cet accès quand tu veux, depuis <a href="https://myaccount.google.com/permissions" rel="noopener">les autorisations de ton compte Google</a>.</p>
+            </div>
+
+            <p class="site-english" lang="en"><strong>In English:</strong> Michel Bot is a free Discord bot. If a server's administrators connect a YouTube account, Michel Bot uses that access only to create a copy of the server's Spotify playlist on that account and keep it up to date. It reads the channel's name and ID and the contents of that playlist, and nothing else on the account. See the <a href="/privacy">Privacy Policy</a>.</p>
+        </section>
+
+        <section class="site-section" id="donnees">
+            <h2>Tes données, tu peux les voir et les effacer</h2>
+            <p class="site-intro"><code>/mes-donnees exporter</code> t'envoie tout ce que je garde sur toi. <code>/mes-donnees supprimer</code> efface ce qui n'est qu'à toi et retire ton nom du reste. Les exceptions, comme les sanctions de modération, sont expliquées dans la <a href="/privacy" hreflang="en">politique de confidentialité</a>.</p>
+        </section>
+    </main>
+
+    <footer class="site-foot">
+        <p>Michel Bot, un projet de LightD31.</p>
+        <nav aria-label="Informations légales">
+            <a href="/terms" hreflang="en">Conditions d'utilisation</a>
+            <a href="/privacy" hreflang="en">Confidentialité</a>
+            <a href="https://github.com/LightD31/michel-discord-bot" rel="noopener">Code source</a>
+        </nav>
+    </footer>
+</body>
+</html>

@@ -79,6 +79,13 @@ def test_the_docs_name_commands_that_exist(commands):  # noqa: F811
     assert wrong == {}, "a doc names a command that doesn't exist: fix it after a rename"
 
 
+def test_the_homepage_names_commands_that_exist(commands):  # noqa: F811
+    page = (ROOT / "src/webui/static/home.html").read_text(encoding="utf-8")
+    written = re.findall(r"<code>(/[^<]+)</code>", page)
+    assert written
+    assert unknown(" ".join(f"`{c}`" for c in written), known(commands)) == []
+
+
 def test_the_dashboard_descriptions_name_commands_that_exist(probe, commands):  # noqa: F811
     tops = {p for p in known(commands) if " " not in p}
     wrong = sorted(

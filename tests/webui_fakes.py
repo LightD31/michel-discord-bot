@@ -70,6 +70,9 @@ class FakeWebUI(ConfigViews):
 
     # ── Tiers ────────────────────────────────────────────────────────
 
+    def get_session(self, request: Any) -> Any:  # noqa: ARG002 — signature parity
+        return self.session
+
     def require_session(self, request: Any) -> Any:  # noqa: ARG002 — signature parity
         return self.session
 
