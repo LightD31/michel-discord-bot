@@ -148,7 +148,7 @@ export function renderPublicPage() {
                 </div>
                 ${raw(meta.dashboards.length > 1 ? `<nav class="public-tabs">${tabs}</nav>` : '')}
                 ${raw(body)}
-                <div class="public-footer">Michel Bot · données actualisées toutes les 5 minutes</div>
+                <div class="public-footer">Michel Bot · données actualisées toutes les 5 minutes<br><a href="/terms" target="_blank" rel="noopener" hreflang="en">Conditions d'utilisation</a> · <a href="/privacy" target="_blank" rel="noopener" hreflang="en">Confidentialité</a></div>
             </div>
         `);
 }

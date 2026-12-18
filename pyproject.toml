@@ -51,6 +51,8 @@ dependencies = [
     "fastapi",
     "uvicorn[standard]",
     "sse-starlette",
+    # Renders ToS.md and Privacy.md as pages (src/webui/legal.py)
+    "markdown-it-py>=4",
     "ytmusicapi>=1.12.4",
 ]
 

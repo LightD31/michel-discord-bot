@@ -140,6 +140,7 @@ export function renderLogin() {
                         Se connecter avec Discord
                     </a>
                     <p class="login-foot">Pour tout le reste, ça se passe dans Discord : tape <code>/aide</code>.</p>
+                    <p class="login-foot"><a href="/terms" target="_blank" rel="noopener" hreflang="en">Conditions d'utilisation</a> · <a href="/privacy" target="_blank" rel="noopener" hreflang="en">Confidentialité</a></p>
                 </div>
             </div>
         `;
@@ -211,6 +212,7 @@ export function renderSidebar() {
                         <span class="user-name">${state.user.username}</span>
                         <button class="logout-btn" data-click="logout" title="Déconnexion" aria-label="Déconnexion">🚪</button>
                     </div>
+                    <div class="sidebar-legal"><a href="/terms" target="_blank" rel="noopener" hreflang="en">Conditions d'utilisation</a> · <a href="/privacy" target="_blank" rel="noopener" hreflang="en">Confidentialité</a></div>
                 </div>
             </div>
         `);

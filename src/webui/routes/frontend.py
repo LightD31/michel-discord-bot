@@ -2,7 +2,8 @@
 
 The SPA is ``index.html`` (markup), ``app.css`` (styles) and native ES modules
 under ``js/`` (``js/main.js`` imports the others; the Content-Security-Policy
-allows no inline script). The catch-all returns ``index.html`` for every other
+allows no inline script). ``/terms`` and ``/privacy`` are the two legal pages
+(:mod:`src.webui.legal`), public and script-free. The catch-all returns ``index.html`` for every other
 path — the client-side router handles them.
 
 Cache-busting: the version is a hash of every file under ``static/``. The page
@@ -20,6 +21,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from src.webui import legal
 from src.webui.context import WebUIContext
 
 _STATIC_DIR = Path("src/webui/static").resolve()
@@ -102,11 +104,24 @@ def _serve_frontend(request: Request | None = None) -> Response:
             content="<h1>Dashboard en construction</h1><p>Le fichier frontend n'a pas été trouvé.</p>",
             status_code=500,
         )
+    return _respond_page(page, request)
+
+
+def _respond_page(page: str, request: Request | None) -> Response:
+    """*page*, naming its assets by version."""
     version = static_version()
     for asset in PAGE_ASSETS:
         page = page.replace(f'"{asset}"', f'"{asset}?v={version}"')
     # Revalidated on every load (no-cache), so a deploy shows up right away.
     return _respond(page, "text/html; charset=utf-8", request, "no-cache")
+
+
+def _serve_legal(document: legal.LegalDocument, request: Request) -> Response:
+    try:
+        text = _read(document.source)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Document introuvable") from None
+    return _respond_page(legal.render_page(document, text), request)
 
 
 def _serve_static(path: str, request: Request) -> Response:
@@ -138,6 +153,16 @@ def create_router(ctx: WebUIContext) -> APIRouter:
     async def static_file(request: Request, path: str):
         """The SPA's modules and stylesheet (separate files: the CSP allows no inline script)."""
         return _serve_static(path, request)
+
+    @router.get(legal.TERMS.path, response_class=HTMLResponse)
+    async def terms(request: Request):
+        """The Terms of Service (``ToS.md``), without signing in."""
+        return _serve_legal(legal.TERMS, request)
+
+    @router.get(legal.PRIVACY.path, response_class=HTMLResponse)
+    async def privacy(request: Request):
+        """The Privacy Policy (``Privacy.md``), without signing in."""
+        return _serve_legal(legal.PRIVACY, request)
 
     @router.get("/", response_class=HTMLResponse)
     async def index(request: Request):

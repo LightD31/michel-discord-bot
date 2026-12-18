@@ -6,6 +6,9 @@
 !pyproject.toml
 !uv.lock
 !LICENSE
+# Served by the dashboard at /terms and /privacy (src/webui/legal.py).
+!ToS.md
+!Privacy.md
 !src/
 !features/
 !extensions/
