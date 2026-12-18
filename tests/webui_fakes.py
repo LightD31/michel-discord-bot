@@ -60,7 +60,7 @@ class FakeWebUI(ConfigViews):
         self.owner = owner
         self.written: list[dict[str, Any]] = []
         self.checked: list[str] = []  # the guilds require_guild_admin was asked about
-        self.oauth = SimpleNamespace(is_developer=lambda _session: self.developer)
+        self.oauth = SimpleNamespace(is_developer=lambda _session: self.developer, client_id="42")
         self.extension_methods: dict[tuple[str, str], Any] = {}
 
     @classmethod
@@ -69,6 +69,9 @@ class FakeWebUI(ConfigViews):
         return cls({"config": {}, "servers": {str(guild_id): server or {}}}, **kwargs)
 
     # ── Tiers ────────────────────────────────────────────────────────
+
+    def get_session(self, request: Any) -> Any:  # noqa: ARG002 — signature parity
+        return self.session
 
     def require_session(self, request: Any) -> Any:  # noqa: ARG002 — signature parity
         return self.session

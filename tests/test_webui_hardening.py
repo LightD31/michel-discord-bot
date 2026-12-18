@@ -276,7 +276,7 @@ def _frontend_client(tmp_path, monkeypatch):
     frontend._cache.clear()
     frontend._version.clear()
     app = FastAPI()
-    app.include_router(frontend.create_router(None))
+    app.include_router(frontend.create_router(FakeWebUI()))
     return TestClient(app), frontend
 
 

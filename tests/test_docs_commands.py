@@ -23,7 +23,7 @@ DOCS = [ROOT / "README.md", ROOT / "Privacy.md", ROOT / "ToS.md"] + sorted(
 )
 # Not commands: URL paths and folders the docs name, the APIs' routes included.
 PATHS = {"api", "metrics", "tmp", "models", "chat", "static", "health", "healthz", "me", "push"}
-PATHS |= {"events", "team", "match", "terms", "privacy"}
+PATHS |= {"events", "team", "match", "terms", "privacy", "invite"}
 # Not Michel's: the ZUnivers game's own commands, which the reminders tell members to type.
 GAME = {"journa", "bonus", "im"}
 # Registered only where a developer guild is configured (DEV_GUILD), which the probe has not.
@@ -77,6 +77,13 @@ def test_the_docs_name_commands_that_exist(commands):  # noqa: F811
         if (found := unknown(doc.read_text(encoding="utf-8"), paths))
     }
     assert wrong == {}, "a doc names a command that doesn't exist: fix it after a rename"
+
+
+def test_the_homepage_names_commands_that_exist(commands):  # noqa: F811
+    page = (ROOT / "src/webui/static/home.html").read_text(encoding="utf-8")
+    written = re.findall(r"<code>(/[^<]+)</code>", page)
+    assert written
+    assert unknown(" ".join(f"`{c}`" for c in written), known(commands)) == []
 
 
 def test_the_dashboard_descriptions_name_commands_that_exist(probe, commands):  # noqa: F811

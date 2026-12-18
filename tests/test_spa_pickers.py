@@ -232,7 +232,7 @@ def test_a_long_page_has_an_index_of_its_sections(page, dashboard):
 def test_the_login_page_says_what_michel_is(browser, dashboard):
     context = browser.new_context()
     page = context.new_page()
-    page.goto(dashboard["base"])
+    page.goto(f"{dashboard['base']}/login")  # "/" is the homepage until you sign in
     card = page.locator(".login-card")
     card.get_by_role("link", name="Se connecter avec Discord").wait_for()
     text = card.inner_text()

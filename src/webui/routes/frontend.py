@@ -2,7 +2,9 @@
 
 The SPA is ``index.html`` (markup), ``app.css`` (styles) and native ES modules
 under ``js/`` (``js/main.js`` imports the others; the Content-Security-Policy
-allows no inline script). ``/terms`` and ``/privacy`` are the two legal pages
+allows no inline script). ``/`` is the public homepage
+(``home.html``, script-free) until you sign in, then the SPA, whose links
+(``/#/me``) point there. ``/terms`` and ``/privacy`` are the two legal pages
 (:mod:`src.webui.legal`), public and script-free. The catch-all returns ``index.html`` for every other
 path — the client-side router handles them.
 
@@ -19,10 +21,11 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from src.webui import legal
 from src.webui.context import WebUIContext
+from src.webui.invite import invite_url
 
 _STATIC_DIR = Path("src/webui/static").resolve()
 
@@ -31,7 +34,8 @@ STATIC_MEDIA_TYPES = {".js": SCRIPT_MEDIA_TYPE, ".css": "text/css; charset=utf-8
 IMMUTABLE = "public, max-age=31536000, immutable"
 # A relative import, the one form the modules use (tests/test_spa_csp.py keeps it so).
 IMPORT = re.compile(r"""^(import (?:[^'"\n]* from )?)'(\.{1,2}/[\w./-]+\.js)';$""", re.MULTILINE)
-PAGE_ASSETS = ("/static/app.css", "/static/js/main.js")
+PAGE_ASSETS = ("/static/app.css", "/static/home.css", "/static/js/main.js")
+HOMEPAGE = "home.html"
 
 # Each file is read once and kept in memory, keyed on its mtime, so an edited
 # file is still picked up without a restart.
@@ -116,6 +120,13 @@ def _respond_page(page: str, request: Request | None) -> Response:
     return _respond(page, "text/html; charset=utf-8", request, "no-cache")
 
 
+def _serve_home(request: Request) -> Response:
+    """The public homepage: what Michel does, for someone who isn't signed in."""
+    response = _respond_page(_read(_STATIC_DIR / HOMEPAGE), request)
+    response.headers["Vary"] = "Cookie"  # the same address is the dashboard once signed in
+    return response
+
+
 def _serve_legal(document: legal.LegalDocument, request: Request) -> Response:
     try:
         text = _read(document.source)
@@ -154,6 +165,13 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         """The SPA's modules and stylesheet (separate files: the CSP allows no inline script)."""
         return _serve_static(path, request)
 
+    @router.get("/invite")
+    async def invite():
+        """Off to Discord, to add Michel to a server."""
+        if not ctx.oauth.client_id:
+            raise HTTPException(status_code=404, detail="Pas de lien d'invitation")
+        return RedirectResponse(invite_url(ctx.oauth.client_id), status_code=302)
+
     @router.get(legal.TERMS.path, response_class=HTMLResponse)
     async def terms(request: Request):
         """The Terms of Service (``ToS.md``), without signing in."""
@@ -166,8 +184,12 @@ def create_router(ctx: WebUIContext) -> APIRouter:
 
     @router.get("/", response_class=HTMLResponse)
     async def index(request: Request):
-        """Serve the main dashboard page."""
-        return _serve_frontend(request)
+        """The homepage, or the dashboard for someone signed in."""
+        if ctx.get_session(request) is None:
+            return _serve_home(request)
+        response = _serve_frontend(request)
+        response.headers["Vary"] = "Cookie"
+        return response
 
     @router.get("/{path:path}", response_class=HTMLResponse)
     async def catch_all(request: Request, path: str):
