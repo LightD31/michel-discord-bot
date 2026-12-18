@@ -406,7 +406,9 @@ async def sync_mirror(
             await store.set_mirror_playlist(service, account_id, account_name, playlist_id)
             report.created = True
         try:
-            present = await target.list_items(playlist_id)
+            # A new playlist is empty, and not read: YouTube answers "not found" for
+            # a moment, which would forget it and make another one at each run.
+            present = [] if report.created else await target.list_items(playlist_id)
         except PlaylistGone:
             # Made again at the next run, with everything in it.
             await store.forget_mirror_playlist(service, playlist_id)

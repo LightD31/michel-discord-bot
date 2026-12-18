@@ -295,6 +295,17 @@ async def test_the_first_run_creates_the_playlist_and_fills_it():
     assert store.state["account_id"] == "acc" and store.state["playlist_id"] == "pl1"
 
 
+async def test_a_new_playlist_the_service_cant_read_yet_is_kept():
+    class SlowService(Service):
+        async def list_items(self, playlist_id):
+            raise PlaylistGone(playlist_id)  # YouTube, just after the creation
+
+    store, service = Store(), SlowService()
+    report = await run(store, service, ["a", "b"])
+    assert report.created and report.added == 2
+    assert store.state["playlist_id"] == "pl1" and service.content() == ["A", "B"]
+
+
 async def test_an_unchanged_playlist_costs_no_call_until_the_daily_check():
     store, service = Store(), Service()
     await run(store, service, ["a"])
