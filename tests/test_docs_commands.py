@@ -23,7 +23,7 @@ DOCS = [ROOT / "README.md", ROOT / "Privacy.md", ROOT / "ToS.md"] + sorted(
 )
 # Not commands: URL paths and folders the docs name, the APIs' routes included.
 PATHS = {"api", "metrics", "tmp", "models", "chat", "static", "health", "healthz", "me", "push"}
-PATHS |= {"events", "team", "match", "terms", "privacy"}
+PATHS |= {"events", "team", "match", "terms", "privacy", "invite"}
 # Not Michel's: the ZUnivers game's own commands, which the reminders tell members to type.
 GAME = {"journa", "bonus", "im"}
 # Registered only where a developer guild is configured (DEV_GUILD), which the probe has not.

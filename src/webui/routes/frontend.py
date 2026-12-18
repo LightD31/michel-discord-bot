@@ -21,10 +21,11 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from src.webui import legal
 from src.webui.context import WebUIContext
+from src.webui.invite import invite_url
 
 _STATIC_DIR = Path("src/webui/static").resolve()
 
@@ -163,6 +164,13 @@ def create_router(ctx: WebUIContext) -> APIRouter:
     async def static_file(request: Request, path: str):
         """The SPA's modules and stylesheet (separate files: the CSP allows no inline script)."""
         return _serve_static(path, request)
+
+    @router.get("/invite")
+    async def invite():
+        """Off to Discord, to add Michel to a server."""
+        if not ctx.oauth.client_id:
+            raise HTTPException(status_code=404, detail="Pas de lien d'invitation")
+        return RedirectResponse(invite_url(ctx.oauth.client_id), status_code=302)
 
     @router.get(legal.TERMS.path, response_class=HTMLResponse)
     async def terms(request: Request):

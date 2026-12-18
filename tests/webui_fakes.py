@@ -60,7 +60,7 @@ class FakeWebUI(ConfigViews):
         self.owner = owner
         self.written: list[dict[str, Any]] = []
         self.checked: list[str] = []  # the guilds require_guild_admin was asked about
-        self.oauth = SimpleNamespace(is_developer=lambda _session: self.developer)
+        self.oauth = SimpleNamespace(is_developer=lambda _session: self.developer, client_id="42")
         self.extension_methods: dict[tuple[str, str], Any] = {}
 
     @classmethod

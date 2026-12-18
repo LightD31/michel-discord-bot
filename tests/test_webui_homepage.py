@@ -27,7 +27,7 @@ def home() -> str:
 
 
 def test_a_visitor_gets_the_homepage_without_any_script(home):
-    assert "<h1>" in home and 'href="/auth/login"' in home
+    assert "<h1>" in home and 'href="/auth/login"' in home and 'href="/invite"' in home
     assert "<script" not in home and 'id="app"' not in home
     assert f"/static/home.css?v={frontend.static_version()}" in home
 
