@@ -10,7 +10,7 @@ import ast
 import re
 
 import pytest
-from source_scan import BOT_SOURCES, python_files, rel
+from source_scan import BOT_SOURCES, ROOT, python_files, rel
 
 POLITE = re.compile(
     r"\b(vous|votre|vos|veuillez|utilisez|cliquez|essayez|réessayez|vérifiez|choisissez|"
@@ -94,3 +94,29 @@ def test_the_scan_catches(source):
 )
 def test_the_scan_lets_through(source):
     assert polite_lines(source) == []
+
+
+def test_the_bot_is_named_as_on_discord():
+    """« Michel·le » wherever it is read, « Michel.le » where only ASCII fits (a header)."""
+    short = re.compile(r"\bMichel\b(?!·le|\.le)")
+    offenders = []
+    for path in python_files(*BOT_SOURCES):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        skipped = _docstrings(tree) | _logged(tree)
+        offenders += [
+            f"{rel(path)}:{node.lineno}"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in skipped
+            and short.search(node.value)
+        ]
+    for path in sorted((ROOT / "src/webui/static").rglob("*")):
+        if path.suffix in {".js", ".html"}:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            offenders += [
+                f"{rel(path)}:{number}"
+                for number, line in enumerate(lines, 1)
+                if short.search(line) and not line.lstrip().startswith("//")
+            ]
+    assert offenders == []

@@ -12,7 +12,7 @@ NATIVE_MAX_HOURS = 32 * 24
 NATIVE_DEFAULT_HOURS = 24
 # A button's label (the vote buttons of anonymous and ranked polls).
 BUTTON_OPTION_LIMIT = 70
-# A poll's footer names its author, after Michel's: "Michel · Utilitaires · Sondage de bob".
+# A poll's footer names its author, after Michel's: "Michel·le · Utilitaires · Sondage de bob".
 POLL_FOOTER_MARK = "Sondage de "
 
 

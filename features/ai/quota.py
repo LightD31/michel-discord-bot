@@ -28,10 +28,12 @@ DEFAULT_DAILY_CALLS = 1000
 DEFAULT_USER_DAILY_CALLS = 60
 MAX_LIMIT = 1_000_000
 
-PAUSED = "L'IA de Michel est temporairement désactivée."
+PAUSED = "L'IA de Michel·le est temporairement désactivée."
 MODULE_DISABLED = "/ask n'est disponible que sur les serveurs où le module IA est activé."
-USER_LIMIT_REACHED = "Tu as atteint ta limite quotidienne de questions à Michel — réessaie demain."
-GLOBAL_LIMIT_REACHED = "Michel a atteint sa limite quotidienne de questions — réessaie demain."
+USER_LIMIT_REACHED = (
+    "Tu as atteint ta limite quotidienne de questions à Michel·le — réessaie demain."
+)
+GLOBAL_LIMIT_REACHED = "Michel·le a atteint sa limite quotidienne de questions — réessaie demain."
 QUOTA_UNAVAILABLE = "Impossible de vérifier les quotas de l'IA pour le moment — réessaie plus tard."
 
 # Which counter a reservation ran into.

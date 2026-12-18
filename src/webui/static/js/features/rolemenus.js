@@ -202,7 +202,7 @@ export function roleMenuPreviewHtml(payload, roleNames) {
         title: payload.title || 'Sans titre',
         description,
         author: '🎭 Rôles à boutons',
-        footer: 'Michel · Rôles à boutons',
+        footer: 'Michel·le · Rôles à boutons',
     }, { roles: roleNames });
     const controls = payload.style === 'select'
         ? html`${discordSelect('Choisis tes rôles')}${discordButtons([{ label: 'Retirer mes rôles' }])}`

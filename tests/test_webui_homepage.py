@@ -45,7 +45,7 @@ def test_signing_in_is_not_answered_with_the_cached_homepage():
 
 def test_it_has_what_google_asks_of_an_apps_homepage(home):
     """The app's name, its legal links, and what the YouTube access is for (in English too)."""
-    assert "Michel Bot" in re.search(r"<title>(.*?)</title>", home)[1]
+    assert "Michel·le" in re.search(r"<title>(.*?)</title>", home)[1]
     assert 'href="/privacy"' in home and 'href="/terms"' in home
     assert 'id="youtube"' in home and 'lang="en"' in home
 

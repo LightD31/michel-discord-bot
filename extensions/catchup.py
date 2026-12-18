@@ -100,7 +100,7 @@ class CatchupExtension(Extension):
             await send_error(
                 ctx,
                 "Le rattrapage n'est pas ouvert dans ce salon : un administrateur peut l'ajouter "
-                "dans le module IA du tableau de bord de Michel (« Salons de /rattrapage »).",
+                "dans le module IA du tableau de bord de Michel·le (« Salons de /rattrapage »).",
             )
             return
         global_cfg = global_settings()

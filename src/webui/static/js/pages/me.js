@@ -58,7 +58,7 @@ export function renderMePage() {
     const header = html`
         <div class="page-header">
             <h2>Salut ${state.user?.username || ''} !</h2>
-            <p>Ce que Michel sait de toi et ce que tu peux régler toi-même${count > 1 ? `, sur tes ${count} serveurs` : ''}.</p>
+            <p>Ce que Michel·le sait de toi et ce que tu peux régler toi-même${count > 1 ? `, sur tes ${count} serveurs` : ''}.</p>
         </div>`;
     if (servers === null) {
         return html`${header}<div class="loading"><div class="spinner"></div> Chargement…</div>`;
@@ -70,7 +70,7 @@ export function renderMePage() {
                 href="${routeHash('me', s.id)}" data-click="navigate" data-click-args="${actionArgs('me', s.id)}" data-prevent>${s.name}</a>`)}
         </div>` : '';
     const body = count === 0
-        ? html`<div class="card"><p class="me-empty">Tu ne partages aucun serveur avec Michel pour l'instant.
+        ? html`<div class="card"><p class="me-empty">Tu ne partages aucun serveur avec Michel·le pour l'instant.
             Quand tu en rejoins un, ce que tu y règles s'affiche ici.</p></div>`
         : html`<div id="me-body">${serverHtml(sid)}</div>`;
     return html`${header}${tabs}${body}${dataCardHtml()}`;
@@ -275,7 +275,7 @@ function remindersCardHtml(sid, data) {
         inner = html`
             ${reminders.items.length
                 ? html`<ul class="me-list">${rows}</ul>`
-                : html`<p class="me-empty">Aucun rappel : Michel t'écrit en MP à l'heure dite.</p>`}
+                : html`<p class="me-empty">Aucun rappel : Michel·le t'écrit en MP à l'heure dite.</p>`}
             ${editing === 'new'
                 ? reminderFormHtml(sid, null)
                 : html`<button type="button" class="btn btn-primary btn-sm" data-click="meNewReminder" ${full ? 'disabled' : ''}>+ Nouveau rappel</button>
@@ -289,8 +289,8 @@ function birthdayCardHtml(sid, data) {
     const b = data.birthday;
     const inner = unavailable(data, 'birthday') || html`
         <p class="me-row-sub">${b
-            ? html`Michel te le souhaite le <strong>${b.label}</strong>${b.hasYear && b.hideYear ? ' (ton âge reste caché)' : ''}.`
-            : 'Donne ta date : Michel te le souhaite le jour J. L\'année est facultative.'}</p>
+            ? html`Michel·le te le souhaite le <strong>${b.label}</strong>${b.hasYear && b.hideYear ? ' (ton âge reste caché)' : ''}.`
+            : 'Donne ta date : Michel·le te le souhaite le jour J. L\'année est facultative.'}</p>
         <div class="me-form">
             <label class="form-label" for="me-birthday-date">Date</label>
             <input class="form-input" id="me-birthday-date" maxlength="40" autocomplete="off" placeholder="12/03, 12/03/1990 ou 12 mars" value="${b?.date || ''}">
@@ -386,7 +386,7 @@ function dataCardHtml() {
     return html`
         <div class="card" id="me-data">
             <div class="card-title">🗂️ Mes données</div>
-            <p class="me-row-sub">Ce que Michel garde sur toi, sur tous les serveurs : en recevoir une copie, ou tout effacer
+            <p class="me-row-sub">Ce que Michel·le garde sur toi, sur tous les serveurs : en recevoir une copie, ou tout effacer
                 (comme <code>/mes-donnees</code> dans Discord).</p>
             <div class="me-actions me-actions-start">
                 <button type="button" class="btn btn-ghost btn-sm" data-click="meExportData" data-click-args="${actionArgs(EL)}">⬇️ Télécharger mes données</button>
@@ -499,7 +499,7 @@ export async function meSaveReminder(sid, id, btn) {
     }
     const url = id ? `${base(sid)}/reminders/${encodeURIComponent(id)}` : `${base(sid)}/reminders`;
     const ok = await write(btn, url, { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) },
-        id ? 'Rappel modifié.' : 'Rappel créé : Michel t\'écrira en MP.');
+        id ? 'Rappel modifié.' : 'Rappel créé : Michel·le t\'écrira en MP.');
     if (!ok) return;
     me().editing = null;
     await loadMeServer(sid);
@@ -528,7 +528,7 @@ export async function meSaveBirthday(sid, btn) {
 }
 
 export async function meDeleteBirthday(sid, btn) {
-    if (!(await askConfirm('Michel ne te souhaitera plus ton anniversaire sur ce serveur.',
+    if (!(await askConfirm('Michel·le ne te souhaitera plus ton anniversaire sur ce serveur.',
         { title: 'Retirer ton anniversaire', confirm: 'Retirer', danger: true }))) return;
     if (await write(btn, `${base(sid)}/birthday`, { method: 'DELETE' }, 'Anniversaire retiré.')) {
         await loadMeServer(sid);
@@ -590,7 +590,7 @@ export async function meExportData(btn) {
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        toast('Voici tout ce que Michel garde sur toi.', 'success');
+        toast('Voici tout ce que Michel·le garde sur toi.', 'success');
     } catch (e) {
         toast('L\'export n\'a pas abouti : réessaie dans un instant.', 'error');
     } finally {
@@ -599,7 +599,7 @@ export async function meExportData(btn) {
 }
 
 export async function meDeleteData(btn) {
-    if (!(await askConfirm('Effacer ce que Michel garde sur toi, sur tous les serveurs ? Ton XP, ton anniversaire et tes '
+    if (!(await askConfirm('Effacer ce que Michel·le garde sur toi, sur tous les serveurs ? Ton XP, ton anniversaire et tes '
         + 'rappels sont supprimés ; tes votes et ce que tu as proposé restent, sans ton nom. C\'est définitif.',
     { title: 'Tout effacer', confirm: 'Tout effacer', danger: true }))) return;
     const report = await write(btn, '/api/me/data/delete', { method: 'POST', body: JSON.stringify({ confirm: true }) });

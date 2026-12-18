@@ -81,7 +81,7 @@ def test_a_card_carries_the_module_and_michel():
     embed = card("moduleXp", title="Classement", footer="Page 2/3")
     assert embed.color == LOOKS["moduleXp"].accent
     assert embed.author.name == "⭐ Système d'XP"
-    assert embed.footer.text == "Michel · Système d'XP · Page 2/3"
+    assert embed.footer.text == "Michel·le · Système d'XP · Page 2/3"
 
 
 def test_a_status_card_takes_the_status_colour():
@@ -99,15 +99,15 @@ def test_a_card_can_name_someone_instead_of_the_module():
 
 
 def test_michel_signs_alone():
-    assert footer_text("michel") == "Michel"
-    assert footer_text("michel", "Page 1/4") == "Michel · Page 1/4"
+    assert footer_text("michel") == "Michel·le"
+    assert footer_text("michel", "Page 1/4") == "Michel·le · Page 1/4"
 
 
 def test_sign_and_recolour_rewrite_a_card():
     embed = card("moduleGiveaway")
     sign(embed, "moduleGiveaway", "3 gagnants")
     recolour(embed, "moduleGiveaway", "neutral")
-    assert embed.footer.text == "Michel · Giveaways · 3 gagnants"
+    assert embed.footer.text == "Michel·le · Giveaways · 3 gagnants"
     assert embed.color == Palette.GREY
 
 
@@ -302,7 +302,7 @@ def test_a_v2_card_has_the_module_stripe_its_name_and_michels_signature():
     assert texts == [
         "-# 🗓️ Agenda\n## Les 14 prochains jours",
         "**Demain**\n📅 Soirée",
-        "-# Michel · Agenda · toutes les 30 minutes",
+        "-# Michel·le · Agenda · toutes les 30 minutes",
     ]
 
 
@@ -341,7 +341,7 @@ def test_an_embed_becomes_a_v2_card_with_its_parts():
     assert parts[0]["components"][0]["content"] == "-# 🎉 Zevent\n## [Zevent](https://zevent.fr)"
     assert parts[2]["content"] == "En direct\n\n**Total**\n150 000 €"
     assert parts[3]["items"][0]["media"]["url"] == "https://example.com/banner.png"
-    assert parts[-1]["content"] == "-# Michel · Zevent"  # no timestamp: a refresh would differ
+    assert parts[-1]["content"] == "-# Michel·le · Zevent"  # no timestamp: a refresh would differ
 
 
 def test_v2_fields_keep_their_own_bold_and_drop_spacers():

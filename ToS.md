@@ -2,13 +2,13 @@
 
 **Effective date: 2026-11-06**
 
-These terms apply to the use of **Michel** (the "Bot"), a Discord bot, and of its web dashboard. They cover the instance run by **LightD31** (the "Operator"). Contact: **michel.f40ls@wholeakedmyemail.fr**.
+These terms apply to the use of **Michel·le** (the "Bot"), a Discord bot, and of its web dashboard. They cover the instance run by **LightD31** (the "Operator"). Contact: **michel.f40ls@wholeakedmyemail.fr**.
 
 By adding the Bot to a server, using its commands, or signing in to its dashboard, you accept these terms. If you do not accept them, do not use the Bot.
 
 ## 1. The service
 
-Michel is a modular Discord bot. It offers, among other things:
+Michel·le is a modular Discord bot. It offers, among other things:
 
 - levels and leaderboards;
 - reminders, birthdays, polls, giveaways and suggestions;
@@ -24,7 +24,7 @@ The Bot is provided **free of charge**, as a hobby project. There is no subscrip
 
 ## 2. Open-source software
 
-Michel's source code is published under the **GNU General Public License v3.0**. These terms govern your use of the instance run by the Operator. They do not restrict the rights the license gives you to use, study, modify and redistribute the software. If you run your own copy, you are its operator and responsible for it, and these terms do not apply to your copy.
+Michel·le's source code is published under the **GNU General Public License v3.0**. These terms govern your use of the instance run by the Operator. They do not restrict the rights the license gives you to use, study, modify and redistribute the software. If you run your own copy, you are its operator and responsible for it, and these terms do not apply to your copy.
 
 ## 3. Who can use the Bot
 

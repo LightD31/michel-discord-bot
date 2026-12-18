@@ -71,7 +71,7 @@ export function onboardingHtml(sid) {
                     <div class="card-title">Pour bien démarrer · ${done}/${steps.length}</div>
                     <button type="button" class="btn btn-ghost btn-sm" data-click="dismissOnboarding" data-click-args="${actionArgs(sid, true)}">Masquer</button>
                 </div>
-                ${fresh && html`<p class="onboarding-intro">Bienvenue sur ${name} 👋 Michel vient d'arriver : l'assistant active les bons modules pour ton type de communauté, en quatre étapes. Tout reste modifiable ensuite.</p>`}
+                ${fresh && html`<p class="onboarding-intro">Bienvenue sur ${name} 👋 Michel·le vient d'arriver : l'assistant active les bons modules pour ton type de communauté, en quatre étapes. Tout reste modifiable ensuite.</p>`}
                 <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="Étapes faites">
                     <div class="progress-fill" style="width:${Math.round(100 * done / Math.max(steps.length, 1))}%"></div></div>
                 <ul class="checklist">${items}</ul>

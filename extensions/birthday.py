@@ -77,7 +77,7 @@ class BirthdayConfig(SchemaBase):
     __icon__ = "🎂"
     __category__ = "Communauté"
     __help__ = ModuleHelp(
-        "Enregistre ton anniversaire : Michel te le souhaite le jour J.",
+        "Enregistre ton anniversaire : Michel·le te le souhaite le jour J.",
         ("/anniversaire ajouter", "/anniversaire liste", "/anniversaire supprimer"),
         "Chaque matin, les vœux du jour, et le rôle d'anniversaire pour la journée si le serveur en a un.",
     )

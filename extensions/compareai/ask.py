@@ -298,8 +298,8 @@ class AskMixin:
         # Anyone can install it: English by default, French for French clients
         # (src/discord_ext/locale.py). The answer follows the question's language.
         description=en_fr_desc(
-            "Ask Michel a question (model comparison or quick answer)",
-            "Pose une question à Michel (comparaison de modèles ou réponse rapide)",
+            "Ask Michel·le a question (model comparison or quick answer)",
+            "Pose une question à Michel·le (comparaison de modèles ou réponse rapide)",
         ),
         # Only where the module is on: on others, /ask would spend the shared
         # budget and send channel history to the provider unasked.

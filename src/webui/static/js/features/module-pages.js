@@ -133,7 +133,7 @@ export function loadRssFeeds(sid) {
 }
 
 export async function resetRssFeed(sid, feedId, label, btn) {
-    if (!(await askConfirm(`« ${label} » oublie ce qu'il a déjà posté. Au prochain passage, Michel relit le flux sans rien poster, puis reprend avec les articles suivants.`, { title: 'Réinitialiser le flux ?', confirm: '↺ Réinitialiser' }))) return;
+    if (!(await askConfirm(`« ${label} » oublie ce qu'il a déjà posté. Au prochain passage, Michel·le relit le flux sans rien poster, puis reprend avec les articles suivants.`, { title: 'Réinitialiser le flux ?', confirm: '↺ Réinitialiser' }))) return;
     if (btn) btn.disabled = true;
     try {
         await api(`${server(sid)}/rss/${encodeURIComponent(feedId)}/reset`, { method: 'POST' });

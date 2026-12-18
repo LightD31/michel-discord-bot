@@ -37,16 +37,16 @@ MODULE_KEY = "moduleIA"
 class IAConfig(SchemaBase):
     __label__ = "Intelligence Artificielle"
     __description__ = (
-        "Réponses de Michel via OpenRouter ou NanoGPT : /ask (comparaison de modèles avec vote, "
+        "Réponses de Michel·le via OpenRouter ou NanoGPT : /ask (comparaison de modèles avec vote, "
         "ou réponse rapide), en option réponses quand on le mentionne, et /rattrapage dans les "
         "salons choisis."
     )
     __icon__ = "🤖"
     __category__ = "Outils"
     __help__ = ModuleHelp(
-        "Pose une question à Michel : plusieurs modèles d'IA répondent, et le serveur vote pour la meilleure réponse.",
+        "Pose une question à Michel·le : plusieurs modèles d'IA répondent, et le serveur vote pour la meilleure réponse.",
         ("/ask", "/ask-stats", "/rattrapage"),
-        "En option, Michel répond aussi quand on le mentionne, et /rattrapage résume un salon "
+        "En option, Michel·le répond aussi quand on le mentionne, et /rattrapage résume un salon "
         "depuis ton dernier message, là où les administrateurs l'ont activé.",
     )
 
@@ -55,7 +55,7 @@ class IAConfig(SchemaBase):
         "Clé API OpenRouter",
         description=(
             "La clé du serveur : ses questions sont payées sur son compte OpenRouter. "
-            "Il faut au moins une clé, OpenRouter ou NanoGPT, pour que Michel réponde."
+            "Il faut au moins une clé, OpenRouter ou NanoGPT, pour que Michel·le réponde."
         ),
         # The URL is the bot's (global): no admin of this server can re-point it.
         sent_to=("OpenRouter.baseUrl",),
@@ -69,13 +69,13 @@ class IAConfig(SchemaBase):
         "Personnalité",
         "text",
         default=DEFAULT_PERSONA,
-        description="Identité et ton de Michel. Les règles techniques (format de réponse, "
+        description="Identité et ton de Michel·le. Les règles techniques (format de réponse, "
         "contexte du salon, date) sont ajoutées automatiquement. Vide : personnalité par défaut.",
     )
     serverContext: str | None = ui(
         "Contexte du serveur",
         "text",
-        description="Ce que Michel doit savoir du serveur pour être dans le ton : qui est qui, "
+        description="Ce que Michel·le doit savoir du serveur pour être dans le ton : qui est qui, "
         "surnoms, blagues récurrentes, vocabulaire maison. Reste bref (2000 caractères max) : "
         "ce texte est envoyé avec chaque question.",
     )
@@ -119,7 +119,7 @@ class IAConfig(SchemaBase):
         "Répondre aux mentions",
         "boolean",
         default=False,
-        description="Michel répond quand on le mentionne (@Michel) ou qu'on répond à l'une de "
+        description="Michel·le répond quand on le mentionne (@Michel·le) ou qu'on répond à l'une de "
         "ses réponses. Les messages concernés et le contexte récent du salon sont envoyés au "
         "fournisseur d'IA.",
     )
@@ -230,7 +230,7 @@ class AISection(SchemaBase):
     appTitle: str = ui(
         "Nom de l'application",
         "string",
-        default="Michel Discord Bot",
+        default="Michel.le",
         description="Envoyé à OpenRouter (en-tête X-Title) pour identifier le bot.",
     )
     paused: bool = ui(

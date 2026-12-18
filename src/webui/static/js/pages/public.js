@@ -79,7 +79,7 @@ export function navigatePublic(event, kind) {
 export function renderPublicPage() {
     const { meta, kind, error } = state.publicView;
     if (error) {
-        document.title = 'Michel Bot';
+        document.title = 'Michel·le';
         return String(html`<div class="public-page"><div class="empty-state">
                 <div class="icon">🔒</div><h3>Page indisponible</h3>
                 <p>${error}</p></div></div>`);
@@ -148,7 +148,7 @@ export function renderPublicPage() {
                 </div>
                 ${raw(meta.dashboards.length > 1 ? `<nav class="public-tabs">${tabs}</nav>` : '')}
                 ${raw(body)}
-                <div class="public-footer">Michel Bot · données actualisées toutes les 5 minutes<br><a href="/terms" target="_blank" rel="noopener" hreflang="en">Conditions d'utilisation</a> · <a href="/privacy" target="_blank" rel="noopener" hreflang="en">Confidentialité</a></div>
+                <div class="public-footer">Michel·le · données actualisées toutes les 5 minutes<br><a href="/terms" target="_blank" rel="noopener" hreflang="en">Conditions d'utilisation</a> · <a href="/privacy" target="_blank" rel="noopener" hreflang="en">Confidentialité</a></div>
             </div>
         `);
 }

@@ -52,7 +52,7 @@ class MyDataExtension(Extension):
     MODULE_KEYS = ()
     HELP_LABEL = "🔐 Mes données"
     HELP = ModuleHelp(
-        "Ce que Michel garde sur toi : en recevoir une copie, ou tout effacer.",
+        "Ce que Michel·le garde sur toi : en recevoir une copie, ou tout effacer.",
         ("/mes-donnees exporter", "/mes-donnees supprimer"),
         "Quand tu quittes un serveur, ce qui te concerne y est effacé 30 jours plus tard. "
         "Les deux se font aussi depuis ton espace sur le dashboard (« Mon espace »).",

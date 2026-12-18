@@ -39,7 +39,7 @@ class FeurConfig(SchemaBase):
     __help__ = ModuleHelp(
         "Quoi ? Feur.",
         ("/feur-stats",),
-        "Michel répond « feur » aux messages qui finissent par « quoi », et compte les points.",
+        "Michel·le répond « feur » aux messages qui finissent par « quoi », et compte les points.",
     )
 
     enabled: bool = enabled_field()

@@ -30,7 +30,7 @@ MAX_PARTICIPANTS_FIELD_CHARS = 900
 # A draw Discord doesn't answer for (5xx, timeout) is retried at the next runs
 # (every 30 s), then the giveaway closes without winners.
 MAX_DRAW_FAILURES = 10
-# The announcement's footer names its host after Michel's: "Michel · Giveaways · Lancé par alice".
+# The announcement's footer names its host after Michel's: "Michel·le · Giveaways · Lancé par alice".
 HOST_MARK = "Lancé par "
 
 DrawOutcome = Literal["drawn", "taken", "retry"]

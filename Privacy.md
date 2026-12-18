@@ -1,20 +1,20 @@
 # Privacy Policy
 
-**Effective date: 2026-11-22**
+**Effective date: 2026-12-18**
 
-This policy explains what personal data **Michel** (the "Bot"), a Discord bot, processes, why, with whom it is shared, and how long it is kept. It also covers the Bot's web dashboard.
+This policy explains what personal data **Michel·le** (the "Bot"), a Discord bot, processes, why, with whom it is shared, and how long it is kept. It also covers the Bot's web dashboard.
 
 ## 1. Who is responsible
 
-The instance of Michel described here is run by **LightD31** (the "Operator"). Contact: **michel.f40ls@wholeakedmyemail.fr**.
+The instance of Michel·le described here is run by **LightD31** (the "Operator"). Contact: **michel.f40ls@wholeakedmyemail.fr**.
 
-Michel is open-source software. Anyone can run their own copy, and a copy run by someone else is that person's responsibility, not the Operator's.
+Michel·le is open-source software. Anyone can run their own copy, and a copy run by someone else is that person's responsibility, not the Operator's.
 
-Michel is made of modules. A Discord server's administrators choose which modules are enabled in their server and how they are configured. Most of what follows only applies in servers where the module concerned is enabled.
+Michel·le is made of modules. A Discord server's administrators choose which modules are enabled in their server and how they are configured. Most of what follows only applies in servers where the module concerned is enabled.
 
 ## 2. Data the Bot receives from Discord
 
-Like any Discord bot, Michel receives, for the servers it is in:
+Like any Discord bot, Michel·le receives, for the servers it is in:
 
 - the server's members: their Discord ID, username, display name, avatar and roles;
 - messages in the channels it can see, including their text, in order to run its features. Examples are counting activity for XP, moderation filters, keyword replies, and the context for AI answers;
@@ -88,6 +88,17 @@ The Operator does not sell personal data. Data is sent to third parties only whe
 - **A link-shortening service** chosen by the Operator: links in the Bot's posts are replaced by short links.
 - **ZUnivers / ZUnivers Ninja:** the ZUnivers username you provide, to fetch your public game data.
 - **The server's own account directory**, for `/inscription` (see section 3).
+
+### Google user data (YouTube)
+
+A server's administrators can connect a YouTube account so that the Bot keeps a copy of the server's Spotify playlist there. The Bot asks Google for permission to manage that YouTube account.
+
+- **Use:** only to read the channel's name and ID, to create the playlist, and to read, add and remove its tracks.
+- **Storage:** the sign-in tokens Google issues are stored on the Operator's server, readable only by the Bot's account there, and may be included in the encrypted off-site backup.
+- **Sharing:** this data is not sold, used for advertising or used to train AI models, and is sent to no one but Google.
+- **Deletion:** the tokens are deleted 30 days after the Bot leaves the server, or on request. Access can be withdrawn at any time in the Google account's settings.
+
+The Bot's use of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including its Limited Use requirements.
 
 The Bot also fetches public information (RSS feeds, YouTube, Twitch, game servers, esports and event APIs) without sending any personal data to those services.
 

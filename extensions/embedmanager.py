@@ -49,7 +49,7 @@ class EmbedManagerConfig(SchemaBase):
     __icon__ = "📝"
     __category__ = "Outils"
     __help__ = ModuleHelp(
-        "Des messages mis en forme par les admins (règles, liens utiles), publiés par Michel.",
+        "Des messages mis en forme par les admins (règles, liens utiles), publiés par Michel·le.",
         (),
         "Une modification dans le tableau de bord met le message à jour.",
     )
@@ -70,7 +70,7 @@ class EmbedManagerConfig(SchemaBase):
     embeds: list[EmbedEntry] = ui(
         "Embeds",
         "embedlist",
-        description="Des embeds avec un titre, une couleur et des liens, publiés par Michel.",
+        description="Des embeds avec un titre, une couleur et des liens, publiés par Michel·le.",
         default=[],
     )
 

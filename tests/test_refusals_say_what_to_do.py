@@ -45,7 +45,7 @@ async def test_a_refusal_carries_its_own_icon():
 def test_a_module_switched_off_says_who_can_switch_it_on():
     assert module_off("suggestions") == (
         "Le module suggestions n'est pas activé sur ce serveur : un administrateur peut "
-        "l'activer dans le tableau de bord de Michel."
+        "l'activer dans le tableau de bord de Michel·le."
     )
 
 

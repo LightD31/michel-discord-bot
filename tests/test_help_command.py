@@ -255,7 +255,7 @@ async def test_michel_says_hello_once_invited(store_config):
     await hello(guild, store_config, webui={"enabled": True, "baseUrl": "https://michel.example"})
     (message,) = system.sent
     (embed,) = message.embeds
-    assert embed.title == "👋 Salut, moi c'est Michel"
+    assert embed.title == "👋 Salut, moi c'est Michel·le"
     assert "/aide" in embed.description
     assert "[tableau de bord](https://michel.example)" in embed.description
 
