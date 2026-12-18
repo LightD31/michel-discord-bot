@@ -53,6 +53,7 @@ from ._common import (
     autocomplete_track_choices,
     embed_message_vote,
     embed_song,
+    recap_buttons,
     recap_card,
 )
 
@@ -307,7 +308,7 @@ class PlaylistMixin(SpotifyBase):
                 if recap_message is not None:
                     await edit_message_if_changed(
                         recap_message,
-                        components=[recap],
+                        components=[recap, *recap_buttons(listen, dashboard)],
                         flags=MessageFlags.IS_COMPONENTS_V2,
                         logger=logger,
                     )

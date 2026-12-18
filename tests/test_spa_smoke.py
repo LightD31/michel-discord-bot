@@ -888,11 +888,15 @@ def test_the_public_spotify_page_links_each_platform(browser, dashboard):
             lambda r: r.fulfill(status=503, json={"detail": "Base indisponible"}),
         )
         page.goto(f"{base}/public/tok/spotify")
-        rows = page.locator(".listen-link")
+        rows = page.locator(".listen-row")
         rows.first.wait_for()
         assert rows.count() == 2
-        assert rows.nth(0).get_attribute("href") == "https://open.spotify.com/playlist/s"
+        play = rows.nth(0).locator(".listen-play")
+        assert play.inner_text() == "▶ Écouter"
+        assert play.get_attribute("href") == "https://open.spotify.com/playlist/s"
+        assert play.get_attribute("aria-label") == "Écouter sur Spotify"
         assert rows.nth(0).locator(".listen-meta").inner_text() == "12 titres"
+        assert rows.nth(0).locator("svg.listen-logo").count() == 1
         assert rows.nth(1).locator(".listen-name").inner_text() == "<i>YouTube Music</i>"  # escaped
         assert rows.nth(1).locator(".listen-meta").inner_text() == "11 sur 12 titres"
         other = page.locator(".listen-other")

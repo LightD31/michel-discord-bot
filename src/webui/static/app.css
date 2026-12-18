@@ -3620,15 +3620,17 @@ body.has-save-bar .toast-container { bottom: 88px; }
 .mirror-unmatched { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .mirror-unmatched li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
-/* The public "Écouter" page: one wide link per platform. */
+/* Where to listen, atop the public playlist page: one row per platform, its logo and a button. */
 .listen-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .listen-item { display: flex; flex-direction: column; gap: 4px; }
-.listen-link {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius);
-    background: var(--bg-tertiary); color: var(--text-primary); text-decoration: none;
+.listen-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--bg-tertiary);
 }
-.listen-link:hover, .listen-link:focus-visible { border-color: var(--accent); }
-.listen-name { font-size: 16px; font-weight: 600; }
-.listen-meta { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
+.listen-logo { width: 32px; height: 32px; flex: none; }
+.listen-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.listen-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.listen-meta { color: var(--text-secondary); font-size: 13px; }
+.listen-play { flex: none; text-decoration: none; }
 .listen-other { align-self: flex-end; font-size: 13px; color: var(--link); }

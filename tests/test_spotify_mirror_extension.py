@@ -293,3 +293,21 @@ def test_the_recap_is_a_card_with_every_link(load):
     assert "**1** chanson pour **3 min**" in texts
     assert "Écouter sur" not in texts and "📊" not in texts
     assert module  # loaded with the server's config
+
+
+def test_the_recap_button_opens_the_public_page_else_spotify(load):
+    load({})
+    common = sys.modules["extensions.spotify._common"]
+    spotify = [("Spotify", "https://open.spotify.com/playlist/spl")]
+
+    def url_of(rows):
+        (row,) = rows
+        (button,) = row.components
+        assert button.label == "Écouter"
+        return button.url
+
+    assert (
+        url_of(common.recap_buttons(spotify, "https://s.example/page")) == "https://s.example/page"
+    )
+    assert url_of(common.recap_buttons(spotify)) == "https://open.spotify.com/playlist/spl"
+    assert common.recap_buttons([]) == []

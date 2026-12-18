@@ -406,6 +406,19 @@ def recap_card(
     return card_v2("moduleSpotify", title=RECAP_TITLE, blocks=blocks)
 
 
+def recap_buttons(
+    listen: list[tuple[str, str]], dashboard: str = ""
+) -> list[interactions.ActionRow]:
+    """The recap's "Écouter" button: the public page, which has every platform, else Spotify."""
+    url = dashboard or (listen[0][1] if listen else "")
+    if not url:
+        return []
+    button = interactions.Button(
+        style=interactions.ButtonStyle.LINK, label="Écouter", emoji="🎧", url=url
+    )
+    return [interactions.ActionRow(button)]
+
+
 def playlist_url(playlist_id: object) -> str:
     """The listening link of a playlist, from its id; ``""`` without one."""
     return spotify_playlist_link(playlist_id)

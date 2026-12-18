@@ -7,6 +7,7 @@ import { state } from '../core/state.js';
 import { XP_STATS_RANGES } from '../features/xp.js';
 import { SPINNER } from '../ui/card.js';
 import { askConfirm } from '../ui/confirm.js';
+import { PLATFORM_LOGOS } from '../ui/platform-logos.js';
 import { showModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 
@@ -159,16 +160,26 @@ function listenCount(link) {
     return link.tracks >= link.total ? titles(link.total) : `${link.tracks} sur ${titles(link.total)}`;
 }
 
+function platformLogo(service) {
+    const logo = PLATFORM_LOGOS[service];
+    return logo && html`<svg class="listen-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="${logo.color}" d="${logo.path}"></path></svg>`;
+}
+
 export function renderListenLinks(links) {
     if (!links.length) {
         return String(html`<p class="history-empty">Aucun lien pour l'instant.</p>`);
     }
     return String(html`<ul class="listen-links">${links.map(link => html`
             <li class="listen-item">
-                <a class="listen-link" href="${link.url}" target="_blank" rel="noopener noreferrer">
-                    <span class="listen-name">${link.name}</span>
-                    <span class="listen-meta">${listenCount(link)}</span>
-                </a>
+                <div class="listen-row">
+                    ${platformLogo(link.service)}
+                    <div class="listen-text">
+                        <span class="listen-name">${link.name}</span>
+                        <span class="listen-meta">${listenCount(link)}</span>
+                    </div>
+                    <a class="btn btn-primary btn-sm listen-play" href="${link.url}" target="_blank" rel="noopener noreferrer"
+                        aria-label="Écouter sur ${link.name}">▶ Écouter</a>
+                </div>
                 ${link.other_url && html`<a class="listen-other" href="${link.other_url}" target="_blank" rel="noopener noreferrer">ou sur YouTube ↗</a>`}
             </li>`)}</ul>`);
 }
