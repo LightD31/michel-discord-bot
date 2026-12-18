@@ -3122,6 +3122,24 @@ details.viz-data .viz-table-scroll { max-height: 240px; overflow-y: auto; }
 .public-tab:hover { color: var(--text-primary); }
 .public-tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
 .public-footer { text-align: center; color: var(--text-muted); font-size: 12px; margin-top: 24px; }
+.sidebar-legal { padding: 4px 8px 0; color: var(--text-muted); font-size: 12px; }
+
+/* ── Terms and privacy policy (/terms, /privacy: src/webui/legal.py) ── */
+.legal-page { max-width: 820px; margin: 0 auto; padding: 24px 16px 56px; }
+.legal-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-bottom: 12px; margin-bottom: 28px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.legal-nav a[aria-current] { color: var(--text-primary); font-weight: 600; }
+.legal-text { color: var(--text-secondary); line-height: 1.65; overflow-wrap: break-word; }
+.legal-text h1 { color: var(--text-primary); font-size: 28px; line-height: 1.25; margin-bottom: 12px; }
+.legal-text h2 { color: var(--text-primary); font-size: 19px; line-height: 1.35; margin: 32px 0 10px; }
+.legal-text p, .legal-text ul { margin-bottom: 12px; }
+.legal-text ul { padding-left: 24px; }
+.legal-text li { margin-bottom: 6px; }
+.legal-text strong { color: var(--text-primary); }
+.legal-text code { font-size: 0.9em; background: var(--bg-tertiary); padding: 1px 5px; border-radius: 4px; }
+.legal-table { overflow-x: auto; margin-bottom: 16px; }
+.legal-text table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 14px; }
+.legal-text th, .legal-text td { padding: 10px 12px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.legal-text th { color: var(--text-primary); background: var(--bg-secondary); }
 /* Unsaved edits and an expired session (see app.js) */
 .unsaved-badge {
     display: none;
