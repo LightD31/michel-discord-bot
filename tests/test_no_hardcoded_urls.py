@@ -1,5 +1,8 @@
 """No URL in the code: links, icons and third-party endpoints come from config.
 
+The public services' own addresses are the exception: written in
+``src/core/default_urls.py`` only, each as the default of a ``url`` field.
+
 docs/conventions/config.md, *No URLs in the code*: a user-facing link or an API the bot calls is
 a ``ui(..., "url")`` field read at use time, never a literal, so changing a
 host never takes a release. What stays in the code (T02):
@@ -19,6 +22,9 @@ from urllib.parse import urlsplit
 import pytest
 from source_scan import Imports, parse, python_files, rel
 
+from src.core import default_urls
+from src.core.default_urls import url_or_default
+
 DERIVED_HOSTS = {
     "discord.com",  # message jump links, the OAuth endpoints
     "twitch.tv",
@@ -33,6 +39,7 @@ DERIVED_HOSTS = {
     "www.w3.org",  # an XML namespace, never fetched
     "cdn.jsdelivr.net",  # Chart.js, pinned with its SRI digest (security_headers.py)
 }
+DEFAULT_URLS = "src/core/default_urls.py"
 HELP_TEXT_CALLS = {"ui", "secret_field", "Field", "enabled_field"}
 URL = re.compile(r"""https?://([^\s/)\]'"`<>]*)""", re.IGNORECASE)
 
@@ -82,12 +89,44 @@ def hardcoded_urls(tree: ast.AST, imports: Imports) -> list[tuple[int, str]]:
 def test_no_url_is_written_in_the_code():
     offenders = []
     for path in python_files("main.py", "src", "features", "extensions"):
+        if rel(path) == DEFAULT_URLS:
+            continue
         tree, imports, _ = parse(path)
         offenders += [f"{rel(path)}:{line}: {url}" for line, url in hardcoded_urls(tree, imports)]
     assert not offenders, (
-        "declare the URL as a ui(..., 'url') field and read it at use time "
+        "declare the URL as a ui(..., 'url') field and read it at use time, with a public "
+        f"service's address as its default in {DEFAULT_URLS} "
         "(docs/conventions/config.md, No URLs in the code):\n" + "\n".join(offenders)
     )
+
+
+def test_every_default_url_can_be_overridden():
+    """Each address of ``default_urls.py`` is the default of a ``ui(..., "url")`` field."""
+    defaults = {name for name in default_urls.__all__ if name.isupper()}
+    overridable = set()
+    for path in python_files("extensions"):
+        tree, imports, _ = parse(path)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and len(node.args) > 1):
+                continue
+            kind = node.args[1]
+            if not (isinstance(kind, ast.Constant) and kind.value == "url"):
+                continue
+            for keyword in node.keywords:
+                if keyword.arg == "default" and isinstance(keyword.value, ast.Name):
+                    overridable.add(keyword.value.id)
+    assert defaults and defaults <= overridable, f"no url field for {defaults - overridable}"
+
+
+@pytest.mark.parametrize("saved", [None, "", "  ", 3])
+def test_an_empty_setting_means_the_default(saved):
+    assert url_or_default({"url": saved}, "url", "https://d.example") == "https://d.example"
+    assert url_or_default({}, "url", "https://d.example") == "https://d.example"
+
+
+def test_a_filled_setting_overrides_the_default():
+    settings = {"url": " https://mine.example "}
+    assert url_or_default(settings, "url", "https://d.example") == "https://mine.example"
 
 
 @pytest.mark.parametrize(

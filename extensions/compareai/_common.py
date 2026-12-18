@@ -19,6 +19,7 @@ from features.ai.settings import (
 )
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, config_store
+from src.core.default_urls import NANOGPT_API, OPENROUTER_API
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -266,8 +267,9 @@ class OpenRouterSection(SchemaBase):
     baseUrl: str | None = ui(
         "URL de l'API",
         "url",
+        default=OPENROUTER_API,
         description="Base de l'API compatible OpenAI (celle qui sert /chat/completions et "
-        "/models). Vide : OpenRouter désactivé.",
+        "/models). Vide = l'adresse officielle.",
     )
     appUrl: str | None = ui(
         "URL de l'application",
@@ -285,6 +287,7 @@ class NanoGPTSection(SchemaBase):
     baseUrl: str | None = ui(
         "URL de l'API",
         "url",
+        default=NANOGPT_API,
         description="Base de l'API compatible OpenAI de NanoGPT (celle qui sert "
-        "/chat/completions et /models). Vide : NanoGPT désactivé.",
+        "/chat/completions et /models). Vide = l'adresse officielle.",
     )

@@ -205,3 +205,23 @@ def test_secret_field_records_where_it_is_sent():
     meta = schemas.MODULE_SCHEMAS["moduleSecretBindTest"]["fields"]["password"]
     assert meta["sentTo"] == ["host"]
     assert "sentTo" not in schemas.MODULE_SCHEMAS["moduleSecretMaskTest"]["fields"]["password"]
+
+
+def test_emptying_a_url_that_was_its_default_keeps_the_secret():
+    """Empty and the default are the same place: only a real move asks for the secret."""
+    schema = {
+        "fields": {
+            "url": {"type": "url", "default": "https://api.example"},
+            "key": {"label": "Clé", "secret": True, "sentTo": ["url"]},
+        }
+    }
+    at_default = {"url": "https://api.example", "key": FAKE_SECRET}
+    blank = {"url": "", "key": SECRET_PLACEHOLDER}
+    assert restore_section(blank, at_default, schema)["key"] == FAKE_SECRET
+
+    elsewhere = {"url": "https://mine.example", "key": FAKE_SECRET}
+    with pytest.raises(SecretRebindError):
+        restore_section(blank, elsewhere, schema)
+    moved = {"url": "https://attacker.example", "key": SECRET_PLACEHOLDER}
+    with pytest.raises(SecretRebindError):
+        restore_section(moved, {"key": FAKE_SECRET}, schema)

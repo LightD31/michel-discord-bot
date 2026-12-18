@@ -37,7 +37,7 @@ def _has(module: str, *fields: str):
 # A module that runs on the server's own account (P36, P37): (service, whether it is ready).
 ACCOUNTS = {
     "moduleSpotify": ("Spotify", spotify_connected),
-    "moduleYoutube": ("YouTube", _has("moduleYoutube", "youtubeApiKey", "youtubeApiUrl")),
+    "moduleYoutube": ("YouTube", _has("moduleYoutube", "youtubeApiKey")),
     "moduleConfrerie": ("Notion", _has("moduleConfrerie", "notionSecret")),
     "moduleUptime": ("Uptime Kuma", _has("moduleUptime", "uptimeKumaUrl", "uptimeKumaApiKey")),
     "moduleIA": (

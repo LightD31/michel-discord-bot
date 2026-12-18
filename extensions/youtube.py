@@ -28,6 +28,7 @@ from features.youtube import (
 from src.core import log_context
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
+from src.core.default_urls import YOUTUBE_API
 from src.core.logging import log_failure
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.live_alerts import (
@@ -84,11 +85,8 @@ class YoutubeConfig(SchemaBase):
     youtubeApiUrl: str = ui(
         "URL de l'API",
         "url",
-        required=True,
-        description=(
-            "Base de l'API YouTube Data v3 (https://www.googleapis.com/youtube/v3). "
-            "Vide : aucune vérification des chaînes."
-        ),
+        default=YOUTUBE_API,
+        description="Base de l'API YouTube Data v3. Vide = l'adresse officielle.",
     )
     youtubeApiKey: str = secret_field(
         "Clé API",

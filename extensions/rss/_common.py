@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from features.rss.render import DEFAULT_TEMPLATE  # shared with the dashboard
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
+from src.core.default_urls import LOOTSCRAPER_FEEDS
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -125,10 +126,10 @@ class RssSection(SchemaBase):
     lootScraperBaseUrl: str = ui(
         "Flux LootScraper",
         "url",
+        default=LOOTSCRAPER_FEEDS,
         description=(
-            "Adresse de base des flux LootScraper (https://feed.eikowagenknecht.com/), "
-            "utilisée par les préréglages « jeux gratuits » du module Flux RSS. "
-            "Vide : préréglages indisponibles."
+            "Adresse de base des flux LootScraper, utilisée par les préréglages « jeux "
+            "gratuits » du module Flux RSS. Vide = l'adresse officielle."
         ),
     )
 

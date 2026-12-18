@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.core import logging as logutil
+from src.core.default_urls import YOUTUBE_API, url_or_default
 from src.core.http import fetch
 
 logger = logutil.init_logger(__name__)
@@ -26,11 +27,11 @@ def api_key(settings: Settings) -> str:
 
 def api_url(settings: Settings) -> str:
     """The YouTube Data API base URL, without a trailing slash."""
-    return str(settings.get("youtubeApiUrl") or "").strip().rstrip("/")
+    return url_or_default(settings, "youtubeApiUrl", YOUTUBE_API).rstrip("/")
 
 
 def configured(settings: Settings) -> bool:
-    return bool(api_key(settings) and api_url(settings))
+    return bool(api_key(settings))
 
 
 async def youtube_api(settings: Settings, endpoint: str, **params: str | int) -> dict[str, Any]:

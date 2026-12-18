@@ -16,6 +16,7 @@ from features.zevent.stats import (
 from features.zevent.streams import StreamerInfo
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, global_config
+from src.core.default_urls import ZEVENT_API, url_or_default
 from src.core.text import clamp_float, clamp_int
 from src.webui.schemas import (
     ModuleHelp,
@@ -83,10 +84,10 @@ class ZeventSection(SchemaBase):
     zeventApiUrl: str = ui(
         "URL de l'API Zevent",
         "url",
-        required=True,
+        default=ZEVENT_API,
         description=(
-            "API officielle du Zevent (https://zevent.fr/api/) : streamers en direct et "
-            "cagnotte. Vide = données indisponibles dans le suivi."
+            "API officielle du Zevent : streamers en direct et cagnotte. "
+            "Vide = l'adresse officielle."
         ),
     )
     zeventStreamlabsApiUrl: str = ui(
@@ -326,7 +327,7 @@ def _parse_event_dt(iso_str: str) -> datetime | None:
 
 
 # The official API: who is live, and the total (global « Zevent » section).
-API_URL = _cfg.get("zeventApiUrl") or ""
+API_URL = url_or_default(_cfg, "zeventApiUrl", ZEVENT_API)
 # Planning and the LAN/remote split still come from the same community project
 # (zevent.gdoc.fr) the tracker has always used; only its API moved hosts, from
 # zevent-api.gdoc.fr (now 404) to an EvenMoreStats-hosted backend. That base URL

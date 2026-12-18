@@ -23,6 +23,7 @@ from features.spotify.votes import tally_add_votes
 from src.core import clock
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, config_store, global_config, load_discord2name
+from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API
 from src.core.errors import ConfigError, is_expected_failure
 from src.core.http import http_client
 from src.discord_ext.look import Kind, card, sign
@@ -179,17 +180,20 @@ class SpotifyConfig(SchemaBase):
     googleAuthUrl: str | None = ui(
         "Page d'autorisation Google",
         "url",
-        description="Ex. https://accounts.google.com/o/oauth2/v2/auth",
+        default=GOOGLE_AUTH,
+        description="Vide = l'adresse officielle.",
     )
     googleTokenUrl: str | None = ui(
         "Point d'accès des jetons Google",
         "url",
-        description="Ex. https://oauth2.googleapis.com/token",
+        default=GOOGLE_TOKEN,
+        description="Vide = l'adresse officielle.",
     )
     youtubeApiUrl: str | None = ui(
         "URL de l'API YouTube",
         "url",
-        description="Base de l'API YouTube Data v3 (https://www.googleapis.com/youtube/v3).",
+        default=YOUTUBE_API,
+        description="Base de l'API YouTube Data v3. Vide = l'adresse officielle.",
     )
     youtubePrivacy: Literal["public", "unlisted", "private"] = ui(
         "Visibilité de la copie YouTube",
@@ -224,12 +228,14 @@ class SpotifyConfig(SchemaBase):
     deezerGatewayUrl: str | None = ui(
         "Passerelle Deezer",
         "url",
-        description="Ex. https://www.deezer.com/ajax/gw-light.php",
+        default=DEEZER_GATEWAY,
+        description="Vide = l'adresse officielle.",
     )
     deezerApiUrl: str | None = ui(
         "API publique Deezer",
         "url",
-        description="Pour trouver les titres, sans compte. Ex. https://api.deezer.com",
+        default=DEEZER_API,
+        description="Pour trouver les titres, sans compte. Vide = l'adresse officielle.",
     )
     deezerPublic: bool = ui(
         "Copie Deezer publique",

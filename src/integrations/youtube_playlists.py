@@ -34,6 +34,7 @@ from aiohttp import ClientError
 from src.core import logging as logutil
 from src.core.backup_format import make_private_dir, open_private
 from src.core.config import ModuleConfig
+from src.core.default_urls import GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API, url_or_default
 from src.core.errors import IntegrationError, NotConnected, register_expected_failure
 from src.core.http import http_client
 
@@ -96,16 +97,7 @@ def _setting(settings: Settings, name: str) -> str:
 
 
 def app_configured(settings: Settings) -> bool:
-    return all(
-        _setting(settings, name)
-        for name in (
-            "youtubeClientId",
-            "youtubeClientSecret",
-            "googleAuthUrl",
-            "googleTokenUrl",
-            "youtubeApiUrl",
-        )
-    )
+    return all(_setting(settings, name) for name in ("youtubeClientId", "youtubeClientSecret"))
 
 
 def token_path(guild_id: object) -> Path:
@@ -159,7 +151,7 @@ def authorize_url(settings: Settings, redirect_uri: str, state: str) -> str:
         "include_granted_scopes": "true",
         "state": state,
     }
-    return f"{_setting(settings, 'googleAuthUrl')}?{urlencode(params)}"
+    return f"{url_or_default(settings, 'googleAuthUrl', GOOGLE_AUTH)}?{urlencode(params)}"
 
 
 async def _token_request(settings: Settings, form: dict[str, str]) -> dict[str, Any]:
@@ -170,8 +162,9 @@ async def _token_request(settings: Settings, form: dict[str, str]) -> dict[str, 
         "client_id": _setting(settings, "youtubeClientId"),
         "client_secret": _setting(settings, "youtubeClientSecret"),
     }
+    token_url = url_or_default(settings, "googleTokenUrl", GOOGLE_TOKEN)
     try:
-        async with session.post(_setting(settings, "googleTokenUrl"), data=form) as response:
+        async with session.post(token_url, data=form) as response:
             data = await response.json(content_type=None)
             status = response.status
     except (TimeoutError, ClientError, ValueError) as e:
@@ -239,7 +232,8 @@ class YoutubeAccount:
         params: dict[str, str | int],
         body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        url = f"{_setting(self.settings, 'youtubeApiUrl').rstrip('/')}/{endpoint}"
+        base = url_or_default(self.settings, "youtubeApiUrl", YOUTUBE_API).rstrip("/")
+        url = f"{base}/{endpoint}"
         session = await http_client.session()
         for attempt in range(2):
             headers = {"Authorization": f"Bearer {await self._access_token(force=attempt > 0)}"}

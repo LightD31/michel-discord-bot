@@ -19,7 +19,7 @@ from src.discord_ext.errors import failure_reply
 from src.discord_ext.messages import guild_id_of, send_error
 
 from ._base import ZuniversBase
-from ._common import GuildState, logger, zunivers_api_url, zunivers_cmd
+from ._common import GuildState, logger, zunivers_cmd
 from .embeds import create_event_embed, create_season_embed, set_event_embed_image
 
 
@@ -37,9 +37,6 @@ class EventsMixin(ZuniversBase):
     )
     async def zunivers_check(self, ctx: SlashContext):
         """Manually trigger the event check for this guild."""
-        if not zunivers_api_url():
-            await send_error(ctx, "L'API ZUnivers n'est pas configurée (section globale ZUnivers).")
-            return
         await ctx.defer()
         try:
             await self._check_zunivers_events(only=guild_id_of(ctx))
@@ -58,9 +55,6 @@ class EventsMixin(ZuniversBase):
         if only is not None:
             guilds = [(state, settings) for state, settings in guilds if state.guild_id == only]
         if not guilds:
-            return
-        if not zunivers_api_url():
-            logger.warning("No ZUnivers API URL (zunivers.apiUrl): skipping the events check")
             return
 
         current_events: dict[ReminderType, list[dict]] = {}

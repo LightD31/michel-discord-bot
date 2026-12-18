@@ -22,7 +22,7 @@ from src.core.logging import log_failure
 from src.discord_ext.messages import guild_id_of, send_error
 
 from ._base import ZuniversBase
-from ._common import logger, zunivers_api_url, zunivers_cmd, zunivers_web_url
+from ._common import logger, zunivers_cmd, zunivers_web_url
 from .embeds import create_corporation_embed, create_corporation_logs_embed
 
 
@@ -48,9 +48,6 @@ class CorporationMixin(ZuniversBase):
             if channel:
                 channels.append(channel)
         if not channels:
-            return
-        if not zunivers_api_url():
-            logger.warning("No ZUnivers API URL (zunivers.apiUrl): skipping the corporation recap")
             return
 
         try:
@@ -99,9 +96,6 @@ class CorporationMixin(ZuniversBase):
     )
     async def corpo_command(self, ctx: SlashContext, date: str | None = None):
         """Manual corporation recap command, posted in this guild's channel."""
-        if not zunivers_api_url():
-            await send_error(ctx, "L'API ZUnivers n'est pas configurée (section globale ZUnivers).")
-            return
         await self._send_corporation_recap(date, only=guild_id_of(ctx))
         await ctx.send("Corporation recap envoyé !", ephemeral=True)
 

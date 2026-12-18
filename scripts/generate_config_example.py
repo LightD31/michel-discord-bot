@@ -86,7 +86,9 @@ def _import_extensions() -> list[str]:
 
 
 def _field_value(meta: dict[str, Any]) -> Any:
-    if "default" in meta:
+    # A URL's default stays in the code: written here, it would be copied into a
+    # config and no longer follow the default when the service moves.
+    if "default" in meta and meta.get("type") != "url":
         return meta["default"]
     return _TYPE_PLACEHOLDERS.get(meta.get("type", "string"), "")
 
