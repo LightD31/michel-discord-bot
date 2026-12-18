@@ -6,6 +6,13 @@ account from its module page (``src/webui/routes/spotify.py``). The account's
 token is kept in ``data/spotify/<guild>.json``, readable by the bot only. No
 server ever reads or writes another's playlists through someone else's account.
 
+Since 2026 Spotify ends a login :data:`LOGIN_LIFETIME` after the account was
+connected, however often it is used, and a member can revoke it at any time. The
+token file also keeps when the account was connected, whether Spotify has since
+refused the login (the server then counts as not connected, and Spotify isn't
+asked again) and which notices were sent about it
+(``extensions/spotify/account.py``). Connecting again starts afresh.
+
 spotipy is synchronous: every call is a blocking ``requests`` round trip, with
 retries and — on a 429 — a ``time.sleep`` for as long as Spotify asks. Called
 from a coroutine, that freezes the whole bot: no gateway heartbeat, no
@@ -17,15 +24,19 @@ underlying synchronous client, is for code that already runs on that thread.
 
 import asyncio
 import json
+import os
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import requests
 import spotipy
+from spotipy.exceptions import SpotifyOauthError
 
 from src.core import logging as logutil
 from src.core.backup_format import make_private_dir, open_private
@@ -40,6 +51,15 @@ SPOTIFY_SCOPE = (
 )
 TOKEN_DIR = Path("data/spotify")
 CALLBACK_PATH = "/spotify/auth/callback"
+
+# https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration
+LOGIN_LIFETIME = timedelta(days=180)
+# How long before the end the server is told.
+LOGIN_NOTICE = timedelta(days=14)
+NOTICE_EXPIRING = "expiring"
+NOTICE_REJECTED = "rejected"
+# What the bot adds to spotipy's token, kept when spotipy refreshes it.
+_LOGIN_FIELDS = ("authorized_at", "rejected_at", "notices")
 
 
 class SpotifyNotConnected(NotConnected):
@@ -66,12 +86,15 @@ def app_credentials(guild_id: object) -> tuple[str, str]:
 class _AccountFile(spotipy.CacheHandler):
     """The server's token file, written ``0600``.
 
-    Missing, it raises :class:`SpotifyNotConnected`: spotipy would otherwise
-    ask for an authorization code on stdin and hang the Spotify worker.
+    Missing, or refused by Spotify, it raises :class:`SpotifyNotConnected`:
+    spotipy would otherwise ask for an authorization code on stdin and hang the
+    Spotify worker. With *new_login*, what is saved is an account just
+    connected, not the known one's refreshed token.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, new_login: bool = False) -> None:
         self.path = path
+        self.new_login = new_login
 
     def stored(self) -> dict[str, Any] | None:
         try:
@@ -85,14 +108,31 @@ class _AccountFile(spotipy.CacheHandler):
 
     def get_cached_token(self) -> dict[str, Any]:
         token = self.stored()
-        if token is None:
+        if token is None or token.get("rejected_at"):
             raise SpotifyNotConnected()
         return token
 
     def save_token_to_cache(self, token_info: dict[str, Any]) -> None:
+        if self.new_login:
+            login: dict[str, Any] = {"authorized_at": int(time.time())}
+        else:
+            known = self.stored() or {}
+            login = {name: known[name] for name in _LOGIN_FIELDS if name in known}
+        self._write({**token_info, **login})
+
+    def update(self, **fields: Any) -> None:
+        """Change *fields* of the stored login; nothing while there is none."""
+        token = self.stored()
+        if token is not None:
+            self._write({**token, **fields})
+
+    def _write(self, token: dict[str, Any]) -> None:
+        # Replaced in one go: the bot and the dashboard read it at any time.
         make_private_dir(self.path.parent)
-        with open_private(self.path, "w") as f:
-            json.dump(token_info, f)
+        tmp = self.path.with_suffix(".tmp")
+        with open_private(tmp, "w") as f:
+            json.dump(token, f)
+        os.replace(tmp, self.path)
 
 
 def callback_uri() -> str:
@@ -101,11 +141,12 @@ def callback_uri() -> str:
     return base.rstrip("/") + CALLBACK_PATH
 
 
-def build_oauth(guild_id: object) -> spotipy.SpotifyOAuth:
+def build_oauth(guild_id: object, *, new_login: bool = False) -> spotipy.SpotifyOAuth:
     """The server's :class:`spotipy.SpotifyOAuth`, from its live settings.
 
     spotipy wants the redirect URI even to refresh a token, which doesn't send
-    it: without a ``webui.baseUrl`` the bare path stands in.
+    it: without a ``webui.baseUrl`` the bare path stands in. *new_login* is for
+    exchanging the code of an account being connected.
     """
     client_id, client_secret = app_credentials(guild_id)
     return spotipy.SpotifyOAuth(
@@ -114,13 +155,57 @@ def build_oauth(guild_id: object) -> spotipy.SpotifyOAuth:
         redirect_uri=callback_uri(),
         scope=SPOTIFY_SCOPE,
         open_browser=False,
-        cache_handler=_AccountFile(token_path(guild_id)),
+        cache_handler=_AccountFile(token_path(guild_id), new_login=new_login),
     )
 
 
 def is_connected(guild_id: object) -> bool:
-    """Whether the server has its app and a connected account (one ``stat``, no API call)."""
-    return all(app_credentials(guild_id)) and token_path(guild_id).is_file()
+    """Whether the server has its app and an account Spotify still accepts (no API call)."""
+    if not all(app_credentials(guild_id)):
+        return False
+    token = _AccountFile(token_path(guild_id)).stored()
+    return token is not None and not token.get("rejected_at")
+
+
+def _login_end(token: dict[str, Any]) -> int | None:
+    """When Spotify ends the login (epoch seconds); ``None`` if it predates the record."""
+    authorized_at = token.get("authorized_at")
+    if not isinstance(authorized_at, int | float):
+        return None
+    return int(authorized_at + LOGIN_LIFETIME.total_seconds())
+
+
+@dataclass(frozen=True)
+class LoginNotice:
+    """Something to tell the server about its login."""
+
+    kind: str  # NOTICE_EXPIRING or NOTICE_REJECTED
+    expires_at: int = 0  # epoch seconds, for NOTICE_EXPIRING
+
+
+def due_login_notice(guild_id: object) -> LoginNotice | None:
+    """The notice the server should get now and hasn't had yet."""
+    if not all(app_credentials(guild_id)):
+        return None
+    token = _AccountFile(token_path(guild_id)).stored()
+    if token is None:
+        return None
+    sent = token.get("notices") or ()
+    if token.get("rejected_at"):
+        return None if NOTICE_REJECTED in sent else LoginNotice(NOTICE_REJECTED)
+    end = _login_end(token)
+    if end is None or NOTICE_EXPIRING in sent:
+        return None
+    if time.time() < end - LOGIN_NOTICE.total_seconds():
+        return None
+    return LoginNotice(NOTICE_EXPIRING, end)
+
+
+def remember_login_notice(guild_id: object, kind: str, *, sent: bool = True) -> None:
+    """Record that *kind* was sent (or wasn't after all). On the Spotify worker."""
+    account = _AccountFile(token_path(guild_id))
+    notices = set((account.stored() or {}).get("notices") or ())
+    account.update(notices=sorted(notices | {kind} if sent else notices - {kind}))
 
 
 # One client per server and app, built on first use. Keyed by the app too, so
@@ -166,11 +251,29 @@ async def run_spotify[T](func: Callable[..., T], *args: Any, **kwargs: Any) -> T
     return await loop.run_in_executor(_SPOTIFY_EXECUTOR, lambda: func(*args, **kwargs))
 
 
+def _call(guild_id: str, method: str, *args: Any, **kwargs: Any) -> Any:
+    """One call of the server's client, on the Spotify worker.
+
+    Spotify answering that the login is over (``invalid_grant``: six months
+    passed, or it was revoked) is recorded, and raised as the server not being
+    connected: no retry can bring it back.
+    """
+    try:
+        return getattr(blocking_client(guild_id), method)(*args, **kwargs)
+    except SpotifyOauthError as e:
+        if e.error != "invalid_grant":
+            raise
+        _AccountFile(token_path(guild_id)).update(rejected_at=int(time.time()))
+        logger.warning("Spotify ended the login of %s: %s", guild_id, e.error_description)
+        raise SpotifyNotConnected() from e
+
+
 class SpotifyClient:
     """``await spotify_for(guild_id).<method>(...)`` for every :class:`spotipy.Spotify` method.
 
     The client is looked up inside the worker: building it reads the token
-    file. A server with no app or no account raises :class:`SpotifyNotConnected`.
+    file. A server with no app, no account, or one whose login Spotify ended
+    raises :class:`SpotifyNotConnected`.
     """
 
     def __init__(self, guild_id: object) -> None:
@@ -178,9 +281,7 @@ class SpotifyClient:
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
         async def call(*args: Any, **kwargs: Any) -> Any:
-            return await run_spotify(
-                lambda: getattr(blocking_client(self.guild_id), name)(*args, **kwargs)
-            )
+            return await run_spotify(_call, self.guild_id, name, *args, **kwargs)
 
         call.__name__ = name
         return call
@@ -219,12 +320,15 @@ def get_token_status(guild_id: object) -> dict[str, Any]:
     token = _AccountFile(token_path(guild_id)).stored()
     if not token:
         return {"configured": True, "authorized": False}
+    if token.get("rejected_at"):
+        return {"configured": True, "authorized": False, "rejected_at": token["rejected_at"]}
     return {
         "configured": True,
         "authorized": True,
         "expires_at": token.get("expires_at"),
         "scope": token.get("scope"),
         "is_expired": oauth.is_token_expired(token),
+        "login_expires_at": _login_end(token),
     }
 
 

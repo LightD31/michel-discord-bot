@@ -56,8 +56,8 @@ _EXPIRY_MARGIN = 120
 class YoutubeNotConnected(NotConnected):
     """No Google app, no connected account, or Google revoked it."""
 
-    def __init__(self) -> None:
-        super().__init__("YouTube")
+    def __init__(self, *, ended: bool = False) -> None:
+        super().__init__("YouTube", ended=ended)
 
 
 class YoutubeError(IntegrationError):
@@ -174,7 +174,8 @@ async def _token_request(settings: Settings, form: dict[str, str]) -> dict[str, 
     if status != 200 or not data.get("access_token"):
         error = str(data.get("error") or "")
         if error in {"invalid_grant", "invalid_client", "unauthorized_client"}:
-            raise YoutubeNotConnected()
+            # The two others are about the app's credentials, not the account.
+            raise YoutubeNotConnected(ended=error == "invalid_grant")
         raise YoutubeError(f"jeton Google refusé ({error or status})", status=status)
     return data
 

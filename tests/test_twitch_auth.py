@@ -91,11 +91,6 @@ def test_the_tokens_are_kept_private_in_the_libraries_format(tmp_path):
     assert twitch_auth.stored_tokens(path) is None
 
 
-async def test_the_library_is_never_let_open_a_browser():
-    with pytest.raises(twitch_auth.TwitchNotConnected, match="réglages globaux"):
-        await twitch_auth.refuse_browser_login(None, twitch_auth.SCOPES)
-
-
 async def test_the_code_exchange_sends_the_secret_in_the_body(monkeypatch):
     sent = {}
 

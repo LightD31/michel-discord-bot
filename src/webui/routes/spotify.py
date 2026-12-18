@@ -87,9 +87,11 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         """The server's Spotify app and account, from its token file."""
         await ctx.require_guild_admin(request, server_id)
         status = get_token_status(server_id)
-        status["callback_url"] = _callback_url()
         if status.get("authorized"):
-            status["account"] = await fetch_account_summary(server_id)
+            account = await fetch_account_summary(server_id)
+            # That call may be the one that learns Spotify ended the login.
+            status = {**get_token_status(server_id), "account": account}
+        status["callback_url"] = _callback_url()
         return JSONResponse(status)
 
     @router.get("/api/servers/{server_id}/spotify/stats")
@@ -148,7 +150,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
             return _result_page(guild, ok=False, message="Code d'autorisation manquant.")
 
         try:
-            oauth = build_oauth(guild)
+            oauth = build_oauth(guild, new_login=True)
             # Blocking HTTP + token file write: on the Spotify worker, never the loop.
             await run_spotify(oauth.get_access_token, code=code, as_dict=False, check_cache=False)
         except Exception as e:

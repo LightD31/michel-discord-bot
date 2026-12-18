@@ -96,3 +96,16 @@ async def test_a_changed_match_makes_the_copy_stale(mongo):
     await repo.mark_mirror_stale("youtube")
     state = await repo.mirror_state("youtube")
     assert "synced" not in state and state["playlist_id"] == "pl1"
+
+
+async def test_an_ended_login_is_kept_until_it_works_again(mongo):
+    repo = SpotifyRepository(mongo.guild_id)
+    await repo.clear_mirror_login_ended("deezer")  # nothing known: no document made
+    assert await repo.mirror_state("deezer") is None
+    await repo.set_mirror_playlist("deezer", "u", "U", "pl")
+    await repo.set_mirror_login_ended("deezer", AT, told=False)
+    await repo.set_mirror_login_ended("deezer", AT, told=True)
+    assert (await repo.mirror_state("deezer"))["login_ended"] == {"at": AT, "told": True}
+    await repo.clear_mirror_login_ended("deezer")
+    state = await repo.mirror_state("deezer")
+    assert "login_ended" not in state and state["playlist_id"] == "pl"

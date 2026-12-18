@@ -5,7 +5,7 @@ Spotify partagées par serveur.
 
 The class is assembled as a mixin composition so that each concern lives in
 its own module (``playlist``, ``daily``, ``proposals``, ``reminders``,
-``member``, ``mirror``). Shared data classes, constants, and
+``member``, ``mirror``, ``account``). Shared data classes, constants, and
 embed builders are in :mod:`._common`. OAuth re-authorization moved to the
 Web UI dashboard (``src/webui/routes/spotify.py``).
 """
@@ -23,6 +23,7 @@ from src.core import logging as logutil
 from src.core.logging import log_failure
 
 from ._common import SERVERS, ServerData
+from .account import AccountMixin
 from .daily import DailyVoteMixin
 from .member import MemberMixin
 from .mirror import MirrorMixin
@@ -41,6 +42,7 @@ class SpotifyExtension(
     VoteRemindersMixin,
     MemberMixin,
     MirrorMixin,
+    AccountMixin,
 ):
     """Discord extension combining playlist and vote behaviours."""
 
@@ -87,6 +89,7 @@ class SpotifyExtension(
             self.check_for_end,
             self.new_titles_playlist,
             self.mirror_playlists,
+            self.check_login,
         ):
             if not task.running:
                 task.start()

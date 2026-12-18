@@ -189,6 +189,7 @@ TASK_LABELS: dict[str, str] = {
     "DailyVoteMixin.randomvote": "Vote du jour",
     "VoteRemindersMixin.reminder_check": "Rappels de vote",
     "ProposalsMixin.check_for_end": "Clôture des votes Spotify",
+    "AccountMixin.check_login": "Fin de la connexion Spotify",
     "MirrorMixin.mirror_playlists": "Copies YouTube et Deezer de la playlist",
     "StreamlabsCharityExtension.streamlabscharity": "Suivi de la cagnotte",
     "RecurringMixin.recurring_tick": "Dépenses récurrentes",

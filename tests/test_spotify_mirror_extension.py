@@ -5,8 +5,11 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
+from discord_fakes import FakeBot, FakeChannel, FakeGuild
 
 from features.spotify.mirror import MirrorReport, QuotaExceeded
+from src.integrations.deezer import DeezerNotConnected
+from src.integrations.spotify import SpotifyNotConnected
 from src.integrations.youtube_playlists import YoutubeNotConnected
 
 UNTIL = datetime(2026, 12, 18, 8, 0, tzinfo=UTC)
@@ -61,6 +64,12 @@ class Repo:
 
     async def mirror_state(self, service):
         return self.states.get(service)
+
+    async def set_mirror_login_ended(self, service, at, *, told):
+        self.states[service]["login_ended"] = {"at": at, "told": told}
+
+    async def clear_mirror_login_ended(self, service):
+        self.states.get(service, {}).pop("login_ended", None)
 
     async def set_playlist_isrc(self, track_id, isrc):
         self.isrcs[track_id] = isrc
@@ -311,3 +320,112 @@ def test_the_recap_button_opens_the_public_page_else_spotify(load):
     )
     assert url_of(common.recap_buttons(spotify)) == "https://open.spotify.com/playlist/spl"
     assert common.recap_buttons([]) == []
+
+
+# --- A login the service ended ----------------------------------------------------------
+
+
+@pytest.fixture
+def copy(load, monkeypatch):
+    """Server 1's copies, each run ending as ``copy.run(service, outcome)`` says."""
+    module = load(
+        {"mirrorYoutube": True, "mirrorDeezer": True, "spotifyChannelId": "10"},
+        config={"webui": {"enabled": True, "baseUrl": "https://michel.example"}},
+    )
+
+    class Copy:
+        repo = Repo(states={"youtube": {"account_id": "a"}, "deezer": {"account_id": "b"}})
+        channel = FakeChannel(10, "musique")
+
+        async def run(self, service, outcome):
+            async def mirror_once(ext, server, settings, service):
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+            monkeypatch.setattr(module.MirrorMixin, "mirror_once", mirror_once)
+            await self.ext._mirror_service(self.server, {}, service)
+
+        @property
+        def titles(self):
+            return [m.sent_with["embeds"][0].title for m in self.channel.sent]
+
+    it = Copy()
+    guild = FakeGuild(1)
+    guild.add_channel(it.channel)
+    it.channel.guild = guild
+    it.server = server_of(monkeypatch, module, it.repo)
+    it.ext = extension(module)
+    it.ext.bot = FakeBot(guild)
+    return it
+
+
+@pytest.mark.parametrize(
+    ("service", "error", "name"),
+    [
+        ("youtube", YoutubeNotConnected(ended=True), "YouTube"),
+        ("deezer", DeezerNotConnected(ended=True), "Deezer"),
+    ],
+)
+async def test_the_server_is_told_once_from_the_second_refused_run(copy, service, error, name):
+    await copy.run(service, error)
+    assert copy.titles == []
+    for _ in range(3):
+        await copy.run(service, error)
+    assert copy.titles == [f"🔌 {name} est déconnecté"]
+    sent = copy.channel.sent[0].sent_with
+    assert sent["components"][0].url == "https://michel.example/#/module/1/moduleSpotify"
+    assert sent["components"][0].label == f"Reconnecter {name}"
+
+    # Connected again, then ended again: another notice.
+    await copy.run(service, MirrorReport(service))
+    for _ in range(2):
+        await copy.run(service, error)
+    assert len(copy.titles) == 2
+
+
+async def test_one_odd_answer_says_nothing(copy):
+    for _ in range(3):
+        await copy.run("deezer", DeezerNotConnected(ended=True))
+        await copy.run("deezer", MirrorReport("deezer", skipped="à jour"))
+    assert copy.titles == []
+
+
+async def test_a_skipped_youtube_run_proves_nothing(copy):
+    for _ in range(2):
+        await copy.run("youtube", YoutubeNotConnected(ended=True))
+    await copy.run("youtube", MirrorReport("youtube", skipped="à jour"))
+    for _ in range(2):
+        await copy.run("youtube", YoutubeNotConnected(ended=True))
+    assert len(copy.titles) == 1
+
+
+@pytest.mark.parametrize(
+    "error", [YoutubeNotConnected(), SpotifyNotConnected(), RuntimeError("boom")]
+)
+async def test_other_failures_are_not_an_ended_login(copy, error):
+    for _ in range(3):
+        await copy.run("youtube", error)
+    assert copy.titles == []
+
+
+async def test_a_copy_that_never_worked_says_nothing(copy):
+    copy.repo.states = {}
+    for _ in range(3):
+        await copy.run("deezer", DeezerNotConnected(ended=True))
+    assert copy.titles == []
+
+
+async def test_a_notice_discord_refused_is_sent_at_the_next_run(copy, monkeypatch):
+    error = YoutubeNotConnected(ended=True)
+    send = copy.channel.send
+
+    async def failing(*args, **kwargs):
+        raise TimeoutError
+
+    await copy.run("youtube", error)
+    monkeypatch.setattr(copy.channel, "send", failing)
+    await copy.run("youtube", error)
+    monkeypatch.setattr(copy.channel, "send", send)
+    await copy.run("youtube", error)
+    assert len(copy.titles) == 1

@@ -51,12 +51,15 @@ class NotConnected(IntegrationError):
     """A server's account for *service* isn't connected (P36): its admins connect it.
 
     Members get a refusal that says so (``src/discord_ext/errors.py``), and a
-    task skips the server rather than fail on it each run.
+    task skips the server rather than fail on it each run. *ended*: an account
+    was connected, and the service itself says its login is over (expired,
+    revoked), as opposed to one never connected or an app's wrong secret.
     """
 
-    def __init__(self, service: str) -> None:
+    def __init__(self, service: str, *, ended: bool = False) -> None:
         super().__init__(f"{service} n'est pas connecté sur ce serveur")
         self.service = service
+        self.ended = ended
 
 
 class HttpError(IntegrationError):

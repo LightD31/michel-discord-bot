@@ -47,8 +47,8 @@ PUBLIC, PRIVATE = 0, 1
 class DeezerNotConnected(NotConnected):
     """No ``arl``, or Deezer doesn't recognise it any more (logged out, expired)."""
 
-    def __init__(self) -> None:
-        super().__init__("Deezer")
+    def __init__(self, *, ended: bool = False) -> None:
+        super().__init__("Deezer", ended=ended)
 
 
 class DeezerError(IntegrationError):
@@ -155,9 +155,12 @@ class DeezerSession:
         self._api_token = ""
         data = await self._post("deezer.getUserData", {})
         results = data.get("results") or {}
-        user = results.get("USER") or {}
+        user = results.get("USER")
+        if data.get("error") or not isinstance(user, dict):
+            # An outage, not an answer about the arl: that one is a USER_ID of 0.
+            raise DeezerError(f"deezer.getUserData : {data.get('error') or 'réponse inattendue'}")
         if not user.get("USER_ID"):
-            raise DeezerNotConnected()
+            raise DeezerNotConnected(ended=True)
         self._api_token = str(results.get("checkForm") or "")
         self.user_id = str(user["USER_ID"])
         self.user_name = str(user.get("BLOG_NAME") or self.user_id)

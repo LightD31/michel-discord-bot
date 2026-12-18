@@ -14,6 +14,7 @@ TASKS = (
     "check_for_end",
     "new_titles_playlist",
     "mirror_playlists",
+    "check_login",
 )
 
 

@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+import pytest
 from discord_fakes import FakeBot, FakeChannel, FakeGuild
 from twitchAPI.type import EventSubSubscriptionConflict
 
@@ -93,14 +94,6 @@ class FakeEventSub:
         if name.startswith("listen_"):
             return self._listener(name)
         raise AttributeError(name)
-
-
-class _FakeAuthHelper:
-    def __init__(self, **kwargs) -> None:
-        pass
-
-    async def bind(self) -> None:
-        return None
 
 
 def _fake_twitch_factory():
@@ -263,7 +256,7 @@ async def test_start_eventsub_subscribes_a_shared_streamer_once(monkeypatch):
     socket.purge_stale_subscriptions = purge
     monkeypatch.setattr(eventsub_module, "BoundedEventSubWebsocket", lambda *a, **kw: socket)
     monkeypatch.setattr(eventsub_module, "Twitch", _fake_twitch_factory())
-    monkeypatch.setattr(eventsub_module, "UserAuthenticationStorageHelper", _FakeAuthHelper)
+    monkeypatch.setattr(eventsub_module, "bind_account", _noop)
     ext.update = _noop
     ext.client_id = "test-client-id"
     ext.client_secret = "test-client-secret"  # pragma: allowlist secret
@@ -455,7 +448,7 @@ async def test_without_a_connected_account_run_stops_instead_of_retrying(monkeyp
 
     async def start():
         starts.append(True)
-        raise TwitchNotConnected("pas connecté")
+        raise TwitchNotConnected()
 
     async def shutdown():
         shut.append(True)
@@ -466,26 +459,20 @@ async def test_without_a_connected_account_run_stops_instead_of_retrying(monkeyp
     assert starts == [True] and shut == [True]
 
 
-def test_the_token_is_bound_without_ever_opening_a_browser(monkeypatch):
-    """The helper gets the dashboard's token file and a generator that refuses."""
-    from src.integrations import twitch_auth
+@pytest.mark.parametrize(("ended", "told"), [(True, 1), (False, 0)])
+async def test_the_owner_is_told_of_an_ended_login_only(monkeypatch, ended, told):
+    from src.integrations.twitch_auth import TwitchNotConnected
 
-    seen = {}
+    ext = make_extension()
+    notices = []
 
-    class Helper:
-        def __init__(self, **kwargs):
-            seen.update(kwargs)
+    async def start():
+        raise TwitchNotConnected(ended=ended)
 
-        async def bind(self):
-            return None
+    async def tell(bot):
+        notices.append(bot)
 
-    monkeypatch.setattr(eventsub_module, "UserAuthenticationStorageHelper", Helper)
-    monkeypatch.setattr(eventsub_module, "Twitch", _fake_twitch_factory())
-    socket = SimpleNamespace(start_async=_noop, purge_stale_subscriptions=_noop)
-    monkeypatch.setattr(eventsub_module, "BoundedEventSubWebsocket", lambda *a, **kw: socket)
-    ext = make_extension(streamers=[])
-    ext.update = _noop
-    ext.client_id, ext.client_secret = "id", "x"  # pragma: allowlist secret
-    asyncio.run(ext._start_eventsub())
-    assert seen["storage_path"] == twitch_auth.TOKEN_PATH
-    assert seen["auth_generator_func"] is twitch_auth.refuse_browser_login
+    ext._start_eventsub = start
+    monkeypatch.setattr(eventsub_module, "tell_twitch_login_ended", tell)
+    await asyncio.wait_for(ext.run(), timeout=1)
+    assert len(notices) == told

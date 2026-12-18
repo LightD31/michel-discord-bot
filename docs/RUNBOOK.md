@@ -32,6 +32,20 @@ again after a restore on a new host: Spotify and YouTube from each server's
 Spotify module page (*Connecter Spotify*, *Connecter YouTube*), Twitch from the
 global config (*Connecter Twitch*).
 
+**Spotify logins end after six months**, whatever the bot does
+([announcement](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)):
+an admin connects the account again from the module page, which shows the date.
+The bot says so in the server's Spotify channel two weeks before, and again if
+Spotify ends the login. An account connected before the bot recorded the date
+gets only the second notice.
+
+**The other logins have no known end**, but their service can end them (access
+revoked, password changed, Deezer's cookie expired). The bot says so once: in
+the server's Spotify channel for YouTube and Deezer (from the second refused
+run on, ten minutes later), and in a private message to `discord.ownerId` (or
+else to the dashboard's developers) for Twitch. A Google app still in *Testing*
+gives logins that end after seven days: publish it, then connect again.
+
 **Format.** Each collection is `<database>/<collection>.jsonl.gz`: gzip-compressed
 JSON Lines in MongoDB Canonical Extended JSON, one document per line, with every
 BSON type kept (ObjectId, dates, 64-bit integers…). `manifest.json` records the
