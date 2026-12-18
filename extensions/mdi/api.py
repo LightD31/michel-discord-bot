@@ -57,8 +57,6 @@ class ApiMixin:
         a separate registration lookup.
         """
         api_url = raiderio_api_url()
-        if not api_url:
-            return None, [], []
         brackets: list[BracketInfo] = []
         try:
             brackets = await list_brackets(api_url, gc.event_slug)

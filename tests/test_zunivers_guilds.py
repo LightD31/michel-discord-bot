@@ -194,21 +194,6 @@ async def test_the_247_cycle_is_fetched_once_per_site(ext, monkeypatch):
     assert announced == ["1", "2"]  # each guild announces a cycle once
 
 
-async def test_without_an_api_url_the_events_check_is_skipped(ext, store_config):
-    store_config({"servers": {g: {"moduleZunivers": cfg} for g, cfg in GUILDS.items()}})
-
-    async def unexpected(*args):
-        raise AssertionError("the API was called")
-
-    ext.api_client = SimpleNamespace(
-        get_current_events=unexpected, get_current_hardcore_season=unexpected
-    )
-
-    await ext._check_zunivers_events()
-
-    assert FakeStorage.saved == []
-
-
 async def test_the_247_reminders_are_edited_once_the_requests_window_closes(
     ext, store_config, monkeypatch
 ):

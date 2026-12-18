@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 import src.webui.routes.config as config_routes
+from src.core.default_urls import LOOTSCRAPER_FEEDS
 
 
 class _Ctx:
@@ -26,9 +27,9 @@ def _client(ctx) -> TestClient:
     ("section", "expected"),
     [
         ({"rss": {"lootScraperBaseUrl": "https://feeds.example/"}}, "https://feeds.example/"),
-        ({"rss": {}}, ""),
-        ({}, ""),
-        ({"rss": {"lootScraperBaseUrl": 3}}, ""),
+        ({"rss": {}}, LOOTSCRAPER_FEEDS),
+        ({}, LOOTSCRAPER_FEEDS),
+        ({"rss": {"lootScraperBaseUrl": 3}}, LOOTSCRAPER_FEEDS),
     ],
 )
 def test_the_presets_base_url_comes_from_the_rss_section(store_config, section, expected):

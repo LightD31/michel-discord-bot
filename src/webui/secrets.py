@@ -53,6 +53,13 @@ def _setting(section: dict[str, Any], name: str) -> str:
     return "" if value is None else str(value).strip()
 
 
+def _destination(section: dict[str, Any], name: str, fields: dict[str, Any]) -> str:
+    """Where *name* points: its setting, or a URL's default while it is empty."""
+    meta = fields.get(name) or {}
+    default = meta.get("default") if meta.get("type") == "url" else None
+    return _setting(section, name) or str(default or "")
+
+
 def restore_section(
     incoming: dict[str, Any], current: Any, schema: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -76,7 +83,7 @@ def restore_section(
         moved = [
             target
             for target in meta.get("sentTo") or ()
-            if _setting(restored, target) != _setting(current_dict, target)
+            if _destination(restored, target, fields) != _destination(current_dict, target, fields)
         ]
         if moved:
             label = meta.get("label") or name

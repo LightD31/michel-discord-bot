@@ -1,8 +1,10 @@
-"""Third-party endpoints come from the config, and an unset one pauses its feature.
+"""Third-party endpoints come from the config; an unset one is the default, or a pause.
 
-ZUnivers (global ``zunivers``), Raider.IO (``raiderio``), olympics.com
-(``olympics``), the official Zevent API (``zevent.zeventApiUrl``), and
-Streamlabs Charity, whose API is found on the site of the team URL a guild set.
+ZUnivers (global ``zunivers``), Raider.IO (``raiderio``) and the official Zevent
+API (``zevent.zeventApiUrl``) have a public address to default to
+(``src/core/default_urls.py``). olympics.com (``olympics``), whose address
+changes with each edition, pauses while unset, and Streamlabs Charity's API is
+found on the site of the team URL a guild set.
 """
 
 from types import SimpleNamespace
@@ -16,6 +18,7 @@ from features.coloc.constants import (
     format_calendar_link,
     zunivers_link,
 )
+from src.core.default_urls import RAIDERIO_API, ZUNIVERS_API
 from src.core.errors import IntegrationError
 
 # ── ZUnivers ─────────────────────────────────────────────────────────────
@@ -82,19 +85,31 @@ async def test_mdi_brackets_are_read_from_the_configured_api(monkeypatch):
     client.invalidate_cache()
 
 
-async def test_mdi_stays_idle_without_an_api_url(store_config, monkeypatch):
+async def test_mdi_uses_raiderios_own_api_unless_told_otherwise(store_config, monkeypatch):
     import extensions.mdi.api as api
     from extensions.mdi._common import GuildConfig
 
-    store_config({"config": {}, "servers": {}})
+    asked: list[str] = []
 
-    async def must_not_fetch(*args):
-        raise AssertionError("Raider.IO was called")
+    async def list_brackets(api_url, event_slug):
+        asked.append(api_url)
+        return []
 
-    monkeypatch.setattr(api, "list_brackets", must_not_fetch)
+    monkeypatch.setattr(api, "list_brackets", list_brackets)
 
-    team, matches, brackets = await api.ApiMixin()._collect_team_matches(GuildConfig.from_dict({}))
-    assert (team, matches, brackets) == (None, [], [])
+    for config in ({}, {"raiderio": {"apiUrl": "https://rio.test/api/"}}):
+        store_config({"config": config, "servers": {}})
+        await api.ApiMixin()._collect_team_matches(GuildConfig.from_dict({}))
+    assert asked == [RAIDERIO_API, "https://rio.test/api"]
+
+
+def test_zunivers_own_api_is_used_unless_told_otherwise(store_config):
+    from extensions.zunivers._common import zunivers_api_url
+
+    store_config({"config": {"zunivers": {"apiUrl": ""}}})
+    assert zunivers_api_url() == ZUNIVERS_API
+    store_config({"config": {"zunivers": {"apiUrl": "https://zu.test/"}}})
+    assert zunivers_api_url() == "https://zu.test"
 
 
 async def test_the_mdi_event_link_follows_the_configured_site(store_config, monkeypatch):
@@ -153,19 +168,22 @@ async def test_olympics_polling_waits_for_an_api_url(store_config):
 # ── Zevent ───────────────────────────────────────────────────────────────
 
 
-async def test_zevent_renders_without_data_when_its_api_is_unset(monkeypatch):
+async def test_zevent_renders_without_streamlabs_when_its_url_is_unset(monkeypatch):
     import extensions.zevent.tasks as tasks
     from extensions.zevent import Zevent
 
-    monkeypatch.setattr(tasks, "API_URL", "")
+    monkeypatch.setattr(tasks, "API_URL", "https://zevent.test/api/")
     monkeypatch.setattr(tasks, "STREAMLABS_API_URL", "")
+    fetched: list[str] = []
 
-    async def must_not_fetch(*args, **kwargs):
-        raise AssertionError("an API was called")
+    async def fake_fetch(url, **kwargs):
+        fetched.append(url)
+        return None
 
-    monkeypatch.setattr(tasks, "fetch", must_not_fetch)
+    monkeypatch.setattr(tasks, "fetch", fake_fetch)
 
     assert await object.__new__(Zevent)._fetch_payloads() == (None, None)
+    assert fetched == ["https://zevent.test/api/"]
 
 
 # ── Streamlabs Charity ───────────────────────────────────────────────────

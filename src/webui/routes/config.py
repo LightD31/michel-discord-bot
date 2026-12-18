@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from src.core import logging as logutil
 from src.core.config import global_config
+from src.core.default_urls import LOOTSCRAPER_FEEDS, url_or_default
 from src.core.logging import log_failure
 from src.discord_ext.messages import fetch_user_safe
 from src.webui import audit, schemas
@@ -90,11 +91,12 @@ def create_router(ctx: WebUIContext) -> APIRouter:
 
     @router.get("/api/presets/rss")
     async def api_rss_presets(request: Request):
-        """Where the RSS presets' feeds live (global section ``rss``), "" when unset."""
+        """Where the RSS presets' feeds live (global section ``rss``)."""
         ctx.require_admin(request)
         section = global_config().get("rss") or {}
-        base = section.get("lootScraperBaseUrl") if isinstance(section, dict) else None
-        return JSONResponse({"lootScraperBaseUrl": base if isinstance(base, str) else ""})
+        saved = section if isinstance(section, dict) else {}
+        base = url_or_default(saved, "lootScraperBaseUrl", LOOTSCRAPER_FEEDS)
+        return JSONResponse({"lootScraperBaseUrl": base})
 
     @router.get("/api/schemas/global")
     async def api_global_schemas(request: Request):

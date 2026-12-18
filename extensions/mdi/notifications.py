@@ -24,7 +24,6 @@ from ._common import (
     SCHEDULE_SLOT,
     GuildState,
     logger,
-    raiderio_api_url,
     raiderio_web_url,
 )
 
@@ -103,10 +102,6 @@ class NotificationsMixin:
     @Task.create(IntervalTrigger(minutes=SCHEDULE_INTERVAL_MINUTES))
     async def schedule(self) -> None:
         """Slow ticker — refreshes the pinned schedule embed periodically."""
-        if not raiderio_api_url():
-            if self._servers:
-                logger.warning("No Raider.IO API URL (raiderio.apiUrl): MDI tracking is paused")
-            return
         for server_id, state in list(self._servers.items()):
             with log_context.scope(guild_id=server_id):
                 try:
@@ -117,8 +112,6 @@ class NotificationsMixin:
     @Task.create(IntervalTrigger(minutes=LIVE_INTERVAL_MINUTES))
     async def live_update(self) -> None:
         """Fast ticker — runs frequently when a bracket is in its window."""
-        if not raiderio_api_url():
-            return  # the slow ticker says why
         for server_id, state in list(self._servers.items()):
             with log_context.scope(guild_id=server_id):
                 try:

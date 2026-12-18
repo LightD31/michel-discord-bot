@@ -106,7 +106,7 @@ Async and I/O (`async-io.md`)
 - Never block the loop: blocking SDKs and CPU work go through a thread, with a timeout — `tests/test_spotify_async.py`, `async-io.md`
 - URLs someone else chose go through `fetch_untrusted()`; credentials never in a URL — `async-io.md`
 - Background work goes through `spawn()`, never a bare `create_task` — `async-io.md`
-- No URL literals; config fields instead — `tests/test_no_hardcoded_urls.py`
+- No URL literals; config fields instead, a public API's default in `src/core/default_urls.py` — `tests/test_no_hardcoded_urls.py`
 
 Discord messages (`discord-messages.md`)
 - Edit through `edit_message_if_changed()`; copy an embed with `copy_embed()` — `tests/test_message_edit.py`

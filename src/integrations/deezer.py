@@ -26,6 +26,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, CookieJar
 from yarl import URL
 
 from src.core import logging as logutil
+from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, url_or_default
 from src.core.errors import IntegrationError, NotConnected, register_expected_failure
 from src.core.http import fetch
 
@@ -70,16 +71,16 @@ def arl(settings: Settings) -> str:
 
 
 def gateway_url(settings: Settings) -> str:
-    return str(settings.get("deezerGatewayUrl") or "").strip()
+    return url_or_default(settings, "deezerGatewayUrl", DEEZER_GATEWAY)
 
 
 def api_url(settings: Settings) -> str:
     """Deezer's public API, without a trailing slash."""
-    return str(settings.get("deezerApiUrl") or "").strip().rstrip("/")
+    return url_or_default(settings, "deezerApiUrl", DEEZER_API).rstrip("/")
 
 
 def configured(settings: Settings) -> bool:
-    return bool(arl(settings) and gateway_url(settings) and api_url(settings))
+    return bool(arl(settings))
 
 
 class DeezerSession:

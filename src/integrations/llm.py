@@ -25,6 +25,7 @@ from openai import AsyncOpenAI
 
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, config_store
+from src.core.default_urls import NANOGPT_API, OPENROUTER_API, url_or_default
 from src.core.errors import IntegrationError
 from src.core.http import fetch
 
@@ -280,7 +281,7 @@ def get_api_settings(name: str, guild_id: object = None) -> ApiSettings:
         return ApiSettings(
             name=name,
             api_key=server_key(name, guild_id),
-            base_url=str(section.get("baseUrl") or "").strip().rstrip("/"),
+            base_url=url_or_default(section, "baseUrl", OPENROUTER_API).rstrip("/"),
             headers=tuple(headers),
             timeout=timeout,
         )
@@ -289,7 +290,7 @@ def get_api_settings(name: str, guild_id: object = None) -> ApiSettings:
         return ApiSettings(
             name=name,
             api_key=server_key(name, guild_id),
-            base_url=str(section.get("baseUrl") or "").strip().rstrip("/"),
+            base_url=url_or_default(section, "baseUrl", NANOGPT_API).rstrip("/"),
             timeout=timeout,
         )
     return ApiSettings(name=name)

@@ -126,7 +126,7 @@ export const FIELDS = {
         collect: (el) => el.value || undefined,
     },
     url: {
-        render: ({ key, value }) => html`<input type="text" class="form-input" data-field="${key}" data-type="url" value="${text(value)}" placeholder="URL">`,
+        render: ({ key, field, value }) => html`<input type="text" class="form-input" data-field="${key}" data-type="url" value="${text(value)}" placeholder="${defaultHint(field) || 'URL'}">`,
         collect: (el) => el.value || undefined,
     },
     account: {

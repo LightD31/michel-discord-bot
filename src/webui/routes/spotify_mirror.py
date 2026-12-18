@@ -159,11 +159,6 @@ async def search_candidates(
         found = await youtube_candidates(query)
     else:
         api = deezer.api_url(settings)
-        if not api:
-            raise HTTPException(
-                status_code=400,
-                detail="Renseigne d'abord l'API publique Deezer dans les réglages du module.",
-            )
         found = await deezer_candidates(api, query, None if typed else track.isrc)
     return [
         {
@@ -313,8 +308,8 @@ def create_router(ctx: WebUIContext) -> APIRouter:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    "Renseigne d'abord le Client ID et le code secret Google, et les trois "
-                    "URL de Google dans les réglages du module, puis enregistre."
+                    "Renseigne d'abord le Client ID et le code secret Google dans les réglages "
+                    "du module, puis enregistre."
                 ),
             )
         return redirect_with_state(

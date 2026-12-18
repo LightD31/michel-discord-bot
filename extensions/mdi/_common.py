@@ -9,6 +9,7 @@ from typing import Any
 from features.mdi import TeamRef
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, global_config
+from src.core.default_urls import RAIDERIO_API, url_or_default
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -90,8 +91,8 @@ class RaiderIoSection(SchemaBase):
     apiUrl: str = ui(
         "URL de l'API",
         "url",
-        required=True,
-        description="API de Raider.IO (https://raider.io/api). Vide = suivi MDI à l'arrêt.",
+        default=RAIDERIO_API,
+        description="API de Raider.IO. Vide = l'adresse officielle.",
     )
     webUrl: str | None = ui(
         "URL du site",
@@ -107,20 +108,19 @@ logger = logutil.init_logger(__name__)
 MDI = ModuleConfig(MODULE_KEY)
 
 
-def _raiderio(key: str) -> str:
+def _raiderio() -> dict[str, Any]:
     section = global_config().get("raiderio")
-    value = section.get(key) if isinstance(section, dict) else None
-    return str(value or "").rstrip("/")
+    return section if isinstance(section, dict) else {}
 
 
 def raiderio_api_url() -> str:
-    """The Raider.IO API base (global ``raiderio.apiUrl``), read at use; empty when unset."""
-    return _raiderio("apiUrl")
+    """The Raider.IO API base (global ``raiderio.apiUrl``), read at use."""
+    return url_or_default(_raiderio(), "apiUrl", RAIDERIO_API).rstrip("/")
 
 
 def raiderio_web_url() -> str:
     """The Raider.IO site (global ``raiderio.webUrl``), for links; empty when unset."""
-    return _raiderio("webUrl")
+    return str(_raiderio().get("webUrl") or "").rstrip("/")
 
 
 # ── Constants ────────────────────────────────────────────────────────────────

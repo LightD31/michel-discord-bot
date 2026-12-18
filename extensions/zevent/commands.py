@@ -60,10 +60,6 @@ class CommandsMixin(ZeventBase):
         settings = ZEVENT.get(guild_id)
         if not settings:
             return module_off("Zevent")
-        if not API_URL:
-            return (
-                "L'API Zevent n'est pas configurée : renseigne-la dans la section globale Zevent."
-            )
         guild = self.guilds.setdefault(guild_id, ZeventGuild(guild_id))
         try:
             data = await fetch(API_URL, return_type="json")

@@ -6,6 +6,7 @@ import pytest
 
 from features.ai import AiClient, ModelConfig
 from src.core.config import config_store
+from src.core.default_urls import NANOGPT_API
 from src.integrations import llm
 from src.integrations.llm import (
     Completion,
@@ -100,7 +101,7 @@ def keys(**fields):
     return config_store._data["servers"]["1"]["moduleIA"]
 
 
-def test_settings_need_the_servers_key_and_the_bots_url(ai_config):
+def test_settings_need_the_servers_key(ai_config):
     assert not llm.get_api_settings("openrouter", "1").configured
     assert llm.configured_apis("1") == []
 
@@ -109,13 +110,14 @@ def test_settings_need_the_servers_key_and_the_bots_url(ai_config):
         "appUrl": "https://bot.example",
     }
     ai_config["AI"] = {"requestTimeoutSeconds": 1, "appTitle": "Michel"}
-    keys(openrouterApiKey="k", nanogptApiKey="n")  # NanoGPT has no baseUrl: stays off
+    keys(openrouterApiKey="k", nanogptApiKey="n")  # NanoGPT has no baseUrl: its default
     settings = llm.get_api_settings("openrouter", "1")
     assert settings.configured and settings.api_key == "k"
     assert settings.base_url == "https://router.example/api/v1"
     assert dict(settings.headers) == {"HTTP-Referer": "https://bot.example", "X-Title": "Michel"}
     assert settings.timeout == 5.0  # clamped
-    assert llm.configured_apis("1") == ["openrouter"]
+    assert llm.configured_apis("1") == ["openrouter", "nanogpt"]
+    assert llm.get_api_settings("nanogpt", "1").base_url == NANOGPT_API
     # Another server, or no server (the catalog), spends nobody's key.
     assert llm.configured_apis("2") == []
     assert llm.get_api_settings("openrouter").api_key == ""
@@ -130,7 +132,7 @@ async def test_get_api_rebuilds_on_change_and_closes(ai_config):
     server["nanogptApiKey"] = "rotated"  # pragma: allowlist secret
     second = await llm.get_api("nanogpt", "1")
     assert second is not first and first.client.is_closed()
-    ai_config["NanoGPT"]["baseUrl"] = ""
+    server["nanogptApiKey"] = ""
     assert await llm.get_api("nanogpt", "1") is None
     assert second.client.is_closed()
     await llm.close_all()
@@ -139,9 +141,7 @@ async def test_get_api_rebuilds_on_change_and_closes(ai_config):
 # ── Catalog fetching ────────────────────────────────────────────────────
 
 
-async def test_fetch_catalog_requires_configuration(ai_config):
-    with pytest.raises(llm.LlmError):
-        await llm.fetch_catalog("nanogpt")
+async def test_fetch_catalog_refuses_an_unknown_api(ai_config):
     with pytest.raises(llm.LlmError):
         await llm.fetch_catalog("ollama")
 

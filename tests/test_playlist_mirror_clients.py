@@ -13,6 +13,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from src.core import default_urls
 from src.core.http import http_client
 from src.integrations import deezer, youtube_playlists
 from src.integrations.youtube_playlists import (
@@ -144,6 +145,19 @@ def test_the_settings_say_whether_deezer_is_configured():
     assert deezer.configured(settings) and deezer.api_url(settings) == "https://api"
     assert deezer.arl(settings) == GOOD_ARL
     assert not deezer.configured({**settings, "deezerArl": ""})
+
+
+def test_the_public_addresses_are_used_while_the_settings_are_empty():
+    blank = {"deezerArl": GOOD_ARL, "deezerGatewayUrl": "", "deezerApiUrl": None}
+    assert deezer.configured(blank)
+    assert deezer.gateway_url(blank) == default_urls.DEEZER_GATEWAY
+    assert deezer.api_url(blank) == default_urls.DEEZER_API
+
+    app = {"youtubeClientId": "id", "youtubeClientSecret": "s"}  # pragma: allowlist secret
+    assert youtube_playlists.app_configured(app)
+    assert not youtube_playlists.app_configured({"youtubeClientId": "id"})
+    url = youtube_playlists.authorize_url(app, "https://bot/cb", "st")
+    assert url.startswith(f"{default_urls.GOOGLE_AUTH}?client_id=id&")
 
 
 # --- Deezer's public API --------------------------------------------------------------

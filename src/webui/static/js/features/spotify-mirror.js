@@ -28,8 +28,8 @@ function badge(s) {
 function missingHelp(s) {
     if (s.configured) return '';
     return s.service === 'youtube'
-        ? html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le Client ID et le code secret Google et les trois URL de Google dans les réglages, enregistre, puis connecte le compte.</div>`
-        : html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le cookie arl et les deux URL de Deezer dans les réglages, puis enregistre.</div>`;
+        ? html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le Client ID et le code secret Google dans les réglages, enregistre, puis connecte le compte.</div>`
+        : html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le cookie arl de Deezer dans les réglages, puis enregistre.</div>`;
 }
 
 function serviceHtml(serverId, s, callbackUrl) {

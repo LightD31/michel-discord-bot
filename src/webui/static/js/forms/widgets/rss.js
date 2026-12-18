@@ -2,7 +2,6 @@
 import { EL, EVENT, actionArgs, registerActions } from '../../core/actions.js';
 import { api } from '../../core/api.js';
 import { html } from '../../core/html.js';
-import { toast } from '../../ui/toast.js';
 import { channelPickerHtml, channelPickerValue, populateChannelPickers } from '../pickers/channels.js';
 
 const RSS_VARIABLES = ['{title}', '{link}', '{summary}', '{label}', '{author}', '{image}', '{published_date}'];
@@ -257,10 +256,6 @@ export async function applyRssPreset(select) {
         base = await lootScraperBase();
     } catch (e) {
         return;  // api() already showed the error
-    }
-    if (!base) {
-        toast("Préréglages indisponibles : renseigne l'URL des flux LootScraper dans la section globale « Flux RSS ».", 'error');
-        return;
     }
     if (!base.endsWith('/')) base += '/';
     let list = select.previousElementSibling;

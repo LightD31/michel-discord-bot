@@ -68,12 +68,9 @@ def test_catalog_is_developer_only(setup):
     assert client.get("/api/ai/apis").status_code == 403
 
 
-def test_catalog_rejects_unknown_or_unconfigured_api(setup):
+def test_catalog_rejects_an_unknown_api(setup):
     client, _, _ = setup
     assert client.get("/api/ai/catalog", params={"api": "ollama"}).status_code == 400
-    res = client.get("/api/ai/catalog", params={"api": "nanogpt"})
-    assert res.status_code == 400
-    assert "non configurée" in res.json()["detail"]
 
 
 def test_catalog_lists_sorted_models(setup, monkeypatch):
@@ -109,7 +106,7 @@ def test_apis_report_configuration(setup):
     client, _, _ = setup
     assert client.get("/api/ai/apis").json()["apis"] == [
         {"id": "openrouter", "label": "OpenRouter", "configured": True},
-        {"id": "nanogpt", "label": "NanoGPT", "configured": False},
+        {"id": "nanogpt", "label": "NanoGPT", "configured": True},  # its default URL
     ]
 
 

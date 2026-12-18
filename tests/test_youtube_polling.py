@@ -207,10 +207,13 @@ def test_api_key_never_appears_in_a_url(youtube, monkeypatch):
 def test_a_server_without_its_own_key_is_not_checked(youtube, monkeypatch, store_config):
     calls: list = []
     install_fakes(monkeypatch, youtube, latest={"alpha": "a1"}, calls=calls)
-    no_url = {"enabled": True, **GUILD_CONFIG["A"], "youtubeApiUrl": ""}
+    blank_key = {"enabled": True, **GUILD_CONFIG["A"], "youtubeApiKey": " "}
     no_key = {"enabled": True, **GUILD_CONFIG["B"], "youtubeApiKey": ""}
     store_config(
-        {"config": {}, "servers": {"A": {"moduleYoutube": no_url}, "B": {"moduleYoutube": no_key}}}
+        {
+            "config": {},
+            "servers": {"A": {"moduleYoutube": blank_key}, "B": {"moduleYoutube": no_key}},
+        }
     )
     ext = make_extension(youtube, Bot({"100": Channel("A"), "200": Channel("B")}))
 

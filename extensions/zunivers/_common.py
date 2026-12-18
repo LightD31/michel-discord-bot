@@ -13,6 +13,7 @@ from features.coloc import EventState, ReminderCollection, StorageManager
 from features.zerator247 import RequestSubscription
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, global_config
+from src.core.default_urls import ZUNIVERS_API, url_or_default
 from src.discord_ext.scopes import guild_scopes
 from src.webui.schemas import (
     ModuleHelp,
@@ -34,11 +35,8 @@ class ZuniversSection(SchemaBase):
     apiUrl: str = ui(
         "URL de l'API",
         "url",
-        required=True,
-        description=(
-            "API publique de ZUnivers (https://zunivers-api.zerator.com/public). Vide = "
-            "ni rappels de loot, ni annonces d'événements, ni récap corporation."
-        ),
+        default=ZUNIVERS_API,
+        description="API publique de ZUnivers. Vide = l'adresse officielle.",
     )
     webUrl: str | None = ui(
         "URL du site",
@@ -124,8 +122,8 @@ def zunivers_config() -> dict:
 
 
 def zunivers_api_url() -> str:
-    """The ZUnivers public API base URL; empty when unset."""
-    return str(zunivers_config().get("apiUrl") or "").rstrip("/")
+    """The ZUnivers public API base URL (global ``zunivers.apiUrl``)."""
+    return url_or_default(zunivers_config(), "apiUrl", ZUNIVERS_API).rstrip("/")
 
 
 def zunivers_web_url() -> str | None:

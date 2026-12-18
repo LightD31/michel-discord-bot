@@ -15,6 +15,7 @@ from starlette.requests import Request
 
 import src.webui.routes.spotify_mirror as mirror_routes
 from features.spotify.mirror import Candidate
+from src.core.default_urls import DEEZER_API
 from src.integrations import youtube_playlists
 from src.webui.ratelimit import TrustedProxies
 
@@ -187,7 +188,7 @@ class Repo:
 async def test_the_card_shows_each_copy(site, token_dir, monkeypatch):
     monkeypatch.setattr(mirror_routes, "SpotifyRepository", Repo)
     youtube_playlists.save_token("123", {"refresh_token": "r"})
-    settings = {**APP, "mirrorYoutube": True, "deezerArl": "x"}
+    settings = {**APP, "mirrorYoutube": True}  # no Deezer cookie
     response = await endpoint("/api/servers/{server_id}/spotify/mirror", Ctx(settings=settings))(
         request(), server_id="123"
     )
@@ -308,7 +309,7 @@ async def test_a_failed_search_is_a_502_without_the_services_text(site, playlist
     assert failed.value.status_code == 502 and "secret" not in failed.value.detail
 
 
-async def test_deezers_candidates_need_its_api(site, playlist, monkeypatch):
+async def test_deezers_candidates_come_from_the_configured_api(site, playlist, monkeypatch):
     seen = []
 
     async def deezer_candidates(api, query, isrc=None):
@@ -322,11 +323,10 @@ async def test_deezers_candidates_need_its_api(site, playlist, monkeypatch):
     )
     await candidates(request(), server_id="123", service="deezer", spotify_id="b")
     assert seen == [("https://api", "X B", None)]
-    with pytest.raises(HTTPException) as missing:
-        await endpoint("/api/servers/{server_id}/spotify/mirror/{service}/candidates")(
-            request(), server_id="123", service="deezer", spotify_id="b"
-        )
-    assert missing.value.status_code == 400
+    await endpoint("/api/servers/{server_id}/spotify/mirror/{service}/candidates")(
+        request(), server_id="123", service="deezer", spotify_id="b"
+    )
+    assert seen[1] == (DEEZER_API, "X B", None)
 
 
 async def test_an_admins_choice_is_kept_and_audited(site, playlist, monkeypatch):
