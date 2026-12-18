@@ -372,7 +372,7 @@ def hello_card(dashboard_url: str | None) -> Embed:
         text += f"**Admins** : tout se règle dans le [tableau de bord]({dashboard_url})."
     else:
         text += "**Admins** : tout se règle dans le tableau de bord du bot."
-    return card("michel", title="👋 Salut, moi c'est Michel", description=text)
+    return card("michel", title="👋 Salut, moi c'est Michel·le", description=text)
 
 
 def just_joined(guild: Any, now: Any) -> bool:
@@ -398,9 +398,9 @@ class HelpExtension(Extension):
     MODULE_KEYS = ()
     HELP_LABEL = "❓ Aide"
     HELP = ModuleHelp(
-        "Ce que Michel fait sur ce serveur, module par module.",
+        "Ce que Michel·le fait sur ce serveur, module par module.",
         ("/aide",),
-        "Quand Michel arrive sur un serveur, il se présente dans le salon système.",
+        "Quand Michel·le arrive sur un serveur, il se présente dans le salon système.",
     )
 
     def __init__(self, bot: Client):
@@ -413,7 +413,7 @@ class HelpExtension(Extension):
 
     @slash_command(
         name="aide",
-        description="Ce que Michel fait sur ce serveur, module par module",
+        description="Ce que Michel·le fait sur ce serveur, module par module",
         contexts=[ContextType.GUILD],
         integration_types=[IntegrationType.GUILD_INSTALL],
     )

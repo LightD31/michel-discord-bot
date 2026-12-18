@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "michel-discord-bot"
 version = "0.1.0"
-description = "Michel — modular multi-guild Discord bot (interactions.py + MongoDB + optional FastAPI dashboard)."
+description = "Michel·le — modular multi-guild Discord bot (interactions.py + MongoDB + optional FastAPI dashboard)."
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
 readme = "README.md"

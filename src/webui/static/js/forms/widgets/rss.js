@@ -34,7 +34,7 @@ export function renderRssFeedEntry(feedId, cfg) {
                         <option value="embed" ${mode === 'embed' ? 'selected' : ''}>Embed</option>
                     </select>
                     <button type="button" class="btn-rss-advanced" data-click="toggleRssAdvanced" data-click-args="${actionArgs(EL)}" title="Afficher / masquer l'éditeur complet">${isPreset ? '⚙️ Édition avancée' : '▾ Réduire'}</button>
-                    <button type="button" class="btn-rss-advanced" data-click="testRssFeed" data-click-args="${actionArgs(EL)}" title="Lire le flux maintenant et voir ses derniers articles comme Michel les posterait">🧪 Tester</button>
+                    <button type="button" class="btn-rss-advanced" data-click="testRssFeed" data-click-args="${actionArgs(EL)}" title="Lire le flux maintenant et voir ses derniers articles comme Michel·le les posterait">🧪 Tester</button>
                     <button class="btn-remove-entry" data-click="remove-closest" data-click-args="${actionArgs('.rssfeed-entry', EL)}" title="Supprimer" aria-label="Supprimer">✕</button>
                 </div>
                 <div class="rssfeed-advanced">

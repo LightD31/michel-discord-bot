@@ -37,7 +37,8 @@ SUPPORTED_APIS: tuple[str, ...] = (API_OPENROUTER, API_NANOGPT)
 API_LABELS: dict[str, str] = {API_OPENROUTER: "OpenRouter", API_NANOGPT: "NanoGPT"}
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
-DEFAULT_APP_TITLE = "Michel Discord Bot"
+# A header value: ASCII, so a dot for the "·" of the name.
+DEFAULT_APP_TITLE = "Michel.le"
 
 # Catalog lookups are cheap but not free: memoize per API.
 _CATALOG_TTL_SECONDS = 600

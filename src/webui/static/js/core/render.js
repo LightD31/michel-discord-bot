@@ -62,7 +62,7 @@ export function render() {
             <div class="mobile-header">
                 <button class="hamburger" data-click="toggleSidebar" aria-label="Menu">☰</button>
                 <div class="status-dot ${state.botInfo?.status === 'online' ? 'is-online' : 'is-away'}"></div>
-                <h1>Michel Bot</h1>
+                <h1>Michel·le</h1>
             </div>
             <div class="sidebar-overlay" data-click="closeSidebar"></div>
             <div class="app">
@@ -124,11 +124,11 @@ export function renderLogin() {
     return `
             <div class="login-page">
                 <div class="login-card">
-                    <h1>🤖 Michel Bot</h1>
+                    <h1>🤖 Michel·le</h1>
                     <p class="login-lead">Le bot de tes serveurs Discord : niveaux et classement, anniversaires,
                         modération, sondages, rappels, Père Noël Secret, flux RSS, Spotify et bien d'autres modules.</p>
                     <ul class="login-points">
-                        <li>⚙️ Les administrateurs d'un serveur (droit « Gérer le serveur ») y règlent les modules de Michel.</li>
+                        <li>⚙️ Les administrateurs d'un serveur (droit « Gérer le serveur ») y règlent les modules de Michel·le.</li>
                         <li>📊 Ils y suivent aussi l'activité, les sanctions et la santé du bot sur leur serveur.</li>
                         <li>🙂 Chaque membre y a son espace : ses rappels, son anniversaire, ses comptes Tricount, sa liste pour le Père Noël secret et ses données.</li>
                         <li>🔒 La connexion passe par Discord : le dashboard ne lit que ton profil et la liste de tes serveurs.</li>
@@ -171,7 +171,7 @@ export function renderSidebar() {
             <div class="sidebar ${raw(state.sidebarOpen ? 'open' : '')}">
                 <div class="sidebar-header">
                     <div class="status-dot ${state.botInfo?.status === 'online' ? 'is-online' : 'is-away'}"></div>
-                    <h1>Michel Bot</h1>
+                    <h1>Michel·le</h1>
                 </div>
                 <div class="sidebar-nav">
                     <div class="nav-section">

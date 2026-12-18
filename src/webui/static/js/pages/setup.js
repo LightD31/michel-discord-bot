@@ -99,7 +99,7 @@ export function setupAsksHtml(sid) {
     return html`
             <p>Le pack <strong>${pack.label}</strong> active : ${moduleNames(willEnable).join(', ') || 'rien de plus'}.</p>
             ${kept.length > 0 && html`<p class="setup-note">Déjà réglés sur ce serveur, laissés tels quels : ${moduleNames(kept).join(', ')}.</p>`}
-            ${Object.keys(fields).length > 0 && html`<p class="setup-note">Choisis où Michel poste. Un module dont le salon requis reste vide est laissé de côté : tu pourras l'activer plus tard.</p>
+            ${Object.keys(fields).length > 0 && html`<p class="setup-note">Choisis où Michel·le poste. Un module dont le salon requis reste vide est laissé de côté : tu pourras l'activer plus tard.</p>
                    ${raw(renderSchemaForm('setup-asks', { fields }, {}, { serverId: sid }))}`}
             <div class="setup-actions">
                 <button type="button" class="btn btn-ghost" data-click="setupGo" data-click-args="${actionArgs(1)}">← Retour</button>
@@ -156,7 +156,7 @@ export function setupWelcomeHtml(sid) {
     const on = welcome?.enabled && welcome?.welcomeChannelId;
     return html`${setupResultHtml(sid)}
             ${on
-            ? html`<p>Michel accueille chaque nouveau membre. Reçois le message en MP pour voir ce qu'il dira, avec toi à la place du nouveau.</p>
+            ? html`<p>Michel·le accueille chaque nouveau membre. Reçois le message en MP pour voir ce qu'il dira, avec toi à la place du nouveau.</p>
                    <button type="button" class="btn btn-ghost" data-click="testWelcome" data-click-args="${actionArgs(sid, EL)}">✉️ Me l'envoyer</button>
                    <p class="setup-note">Pour changer le texte : module <a href="${routeHash('module', sid, 'moduleWelcome')}" data-click="navigate" data-click-args="${actionArgs('module', sid, 'moduleWelcome')}" data-prevent>Bienvenue</a>.</p>`
             : html`<p>Le module Bienvenue n'est pas activé ici : rien à tester. Tu peux passer.</p>`}
@@ -167,15 +167,15 @@ export function setupWelcomeHtml(sid) {
 
 export function setupAnnounceHtml(sid, data) {
     const field = { label: 'Salon de l\'annonce', type: 'channel', required: true,
-        description: 'Là où Michel se présente. Il te faut le droit d\'y écrire.' };
+        description: 'Là où Michel·le se présente. Il te faut le droit d\'y écrire.' };
     // mdInline() escapes the text before it adds its own markup.
     const lines = String(data.announcement || '').split('\n')
         .map((line, i) => html`${i ? raw('<br>') : ''}${raw(mdInline(line) || '&nbsp;')}`);
     return html`
-            <p>Michel se présente aux membres et liste ce qu'il fait ici. Facultatif : tu peux terminer sans annoncer.</p>
+            <p>Michel·le se présente aux membres et liste ce qu'il fait ici. Facultatif : tu peux terminer sans annoncer.</p>
             ${raw(renderSchemaForm('setup-announce', { fields: { channelId: field } }, {}, { serverId: sid }))}
             <div class="announce-preview" aria-label="Aperçu de l'annonce">
-                <div class="announce-title">👋 Michel arrive sur le serveur</div>
+                <div class="announce-title">👋 Michel·le arrive sur le serveur</div>
                 <div class="announce-text">${lines}</div>
             </div>
             <div class="setup-actions">
@@ -190,8 +190,8 @@ export async function announceMichel(sid, btn) {
         toast('Choisis d\'abord le salon de l\'annonce.', 'info');
         return;
     }
-    if (!(await askConfirm('Michel va poster son annonce dans ce salon, visible de tous les membres qui y ont accès.',
-        { title: 'Annoncer Michel', confirm: 'Publier' }))) return;
+    if (!(await askConfirm('Michel·le va poster son annonce dans ce salon, visible de tous les membres qui y ont accès.',
+        { title: 'Annoncer Michel·le', confirm: 'Publier' }))) return;
     if (btn) btn.disabled = true;
     try {
         await api(`/api/servers/${encodeURIComponent(sid)}/onboarding/announce`, {
@@ -223,10 +223,10 @@ export function renderSetupPage() {
         4: () => setupAnnounceHtml(sid, data),
     };
     const intros = {
-        1: 'Quel genre de communauté es-tu ? Michel active les bons modules pour toi, modifiables ensuite.',
-        2: 'Où Michel poste-t-il ? Choisis les salons et les rôles des modules du pack.',
+        1: 'Quel genre de communauté es-tu ? Michel·le active les bons modules pour toi, modifiables ensuite.',
+        2: 'Où Michel·le poste-t-il ? Choisis les salons et les rôles des modules du pack.',
         3: 'Vérifie le message que reçoit chaque nouveau membre.',
-        4: 'Dernière étape : présente Michel aux membres.',
+        4: 'Dernière étape : présente Michel·le aux membres.',
     };
     return html`
             <div class="page-header">

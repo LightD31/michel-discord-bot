@@ -49,7 +49,7 @@ export async function testRssFeed(btn) {
     document.getElementById('modal-save-btn').hidden = true;
     document.getElementById('modal-overlay').querySelector('.modal-body').innerHTML = html`
         <p class="history-intro">${data.count} article(s) dans le flux. Les ${items.length} plus récents,
-            comme Michel les posterait (${mode === 'embed' ? 'en embed' : 'en texte'}) :</p>
+            comme Michel·le les posterait (${mode === 'embed' ? 'en embed' : 'en texte'}) :</p>
         <div class="discord-preview">${items}</div>`;
     showModal();
 }

@@ -164,7 +164,7 @@ class StatusMixin:
             + (
                 [
                     {
-                        "name": "État de Michel et du serveur",
+                        "name": "État de Michel·le et du serveur",
                         "value": settings.status_url,
                     }
                 ]
@@ -185,7 +185,7 @@ class StatusMixin:
             description=f"Adresse : `{settings.address}`",
             fields=[
                 {
-                    "name": "État de Michel et du serveur",
+                    "name": "État de Michel·le et du serveur",
                     "value": settings.status_url,
                 }
             ]
@@ -216,7 +216,7 @@ class StatusMixin:
             + (
                 [
                     {
-                        "name": "État de Michel et du serveur",
+                        "name": "État de Michel·le et du serveur",
                         "value": settings.status_url,
                     }
                 ]

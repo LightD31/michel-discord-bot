@@ -18,7 +18,7 @@ class ShlinkConfig(SchemaBase):
     __icon__ = "🔗"
     __category__ = "Outils"
     __help__ = ModuleHelp(
-        "Les liens que Michel publie ici passent par le raccourcisseur Shlink du serveur.",
+        "Les liens que Michel·le publie ici passent par le raccourcisseur Shlink du serveur.",
         (),
         "Les liens des flux RSS, vidéos, récapitulatifs… sont raccourcis avant d'être publiés.",
     )

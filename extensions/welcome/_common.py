@@ -29,7 +29,7 @@ class WelcomeConfig(SchemaBase):
     __help__ = ModuleHelp(
         "Un message pour chaque arrivée et chaque départ.",
         (),
-        "Quand un membre arrive, Michel l'accueille (avec une carte si c'est activé), "
+        "Quand un membre arrive, Michel·le l'accueille (avec une carte si c'est activé), "
         "et chacun peut lui souhaiter la bienvenue d'un clic ; quand il part, il le dit.",
     )
 

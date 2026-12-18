@@ -25,7 +25,7 @@ export function incidentsListHtml(sid) {
     if (!all) return noteHtml(UNAVAILABLE);
     const wanted = (state.incidentSearch?.[sid] || '').trim().toLowerCase();
     const shown = wanted ? all.filter(i => i.reference.toLowerCase().includes(wanted)) : all;
-    if (!all.length) return noteHtml('Aucun incident depuis le dernier démarrage de Michel. 🎉');
+    if (!all.length) return noteHtml('Aucun incident depuis le dernier démarrage de Michel·le. 🎉');
     if (!shown.length) return noteHtml(`Aucun incident avec la référence « ${wanted} » : elle date peut-être d'avant le dernier redémarrage.`);
     return html`<ul class="incidents">${shown.map(i => html`
         <li class="incident">

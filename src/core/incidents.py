@@ -27,7 +27,7 @@ MAX_GUILDS = 1000
 # The first class name of an exception's MRO that says what happened → why, in French.
 REASONS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"DatabaseError"}), "La base de données ne répondait pas."),
-    (frozenset({"Forbidden"}), "Discord a refusé : il manque une permission à Michel."),
+    (frozenset({"Forbidden"}), "Discord a refusé : il manque une permission à Michel·le."),
     (
         frozenset({"NotFound"}),
         "Introuvable sur Discord : un salon, un message ou un rôle supprimé.",
@@ -37,7 +37,7 @@ REASONS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"IntegrationError", "HttpError"}), "Un service externe a échoué."),
     (frozenset({"ConfigError", "ValidationError"}), "Un réglage du module est invalide."),
 )
-UNEXPECTED = "Erreur inattendue dans le code de Michel : les développeurs ont les détails."
+UNEXPECTED = "Erreur inattendue dans le code de Michel·le : les développeurs ont les détails."
 UNKNOWN = "Échec signalé, sans plus de détail."
 
 

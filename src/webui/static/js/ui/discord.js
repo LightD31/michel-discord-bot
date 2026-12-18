@@ -87,7 +87,7 @@ export function discordMessage(content, { warnings = [], error = null } = {}) {
         <div class="dc-message">
             <div class="dc-avatar" aria-hidden="true">M</div>
             <div class="dc-body">
-                <div class="dc-author"><span class="dc-name">${state.botInfo?.name || 'Michel'}</span>
+                <div class="dc-author"><span class="dc-name">${state.botInfo?.name || 'Michel·le'}</span>
                     <span class="dc-bot">APP</span><span class="dc-stamp">Aujourd'hui à ${time}</span></div>
                 ${error
                     ? html`<div class="dc-error">❌ ${error}</div>`

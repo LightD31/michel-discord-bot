@@ -84,7 +84,7 @@ export function zuniversBodyHtml(sid, data) {
     const reminders = data.reminders.length
         ? html`<ul class="me-list">${data.reminders.map(r => timeRow(`${r.time} · ${KINDS[r.type]}`, 'meZuniversRemove',
             actionArgs(sid, r.at, r.type, EL), `Retirer le rappel ${KINDS[r.type]} de ${r.time}`))}</ul>`
-        : html`<p class="me-empty">Aucun rappel : Michel t'écrit en MP si ton /journa n'est pas fait.</p>`;
+        : html`<p class="me-empty">Aucun rappel : Michel·le t'écrit en MP si ton /journa n'est pas fait.</p>`;
     const ninjaForm = ninja.available && html`
         <div class="me-form">
             <label class="me-check"><input type="checkbox" id="me-zu-ninja" ${ninja.enabled ? 'checked' : ''}>
@@ -199,7 +199,7 @@ export function spotifyBodyHtml(sid, data) {
         return html`<p class="me-empty">Pas de vote quotidien sur ce serveur pour l'instant.</p>`;
     }
     return html`
-        <p class="me-row-sub">Michel t'écrit en MP, à l'heure dite, si tu n'as pas encore voté pour la chanson du jour.</p>
+        <p class="me-row-sub">Michel·le t'écrit en MP, à l'heure dite, si tu n'as pas encore voté pour la chanson du jour.</p>
         ${data.reminders.length
             ? html`<ul class="me-list">${data.reminders.map(r => timeRow(r.time, 'meSpotifyRemove', actionArgs(sid, r.at, EL), `Retirer le rappel de ${r.time}`))}</ul>`
             : html`<p class="me-empty">Aucun rappel de vote.</p>`}

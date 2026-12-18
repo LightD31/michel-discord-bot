@@ -32,7 +32,7 @@ class XpConfig(SchemaBase):
     __help__ = ModuleHelp(
         "Gagne de l'XP en discutant : des niveaux, un classement et des rôles à débloquer.",
         ("/niveau", "/classement", "/profil"),
-        "Michel donne de l'XP à chaque message, une fois par minute (et en vocal si c'est activé), et annonce les niveaux.",
+        "Michel·le donne de l'XP à chaque message, une fois par minute (et en vocal si c'est activé), et annonce les niveaux.",
     )
 
     enabled: bool = enabled_field()

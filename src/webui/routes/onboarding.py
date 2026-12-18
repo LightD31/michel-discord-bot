@@ -80,7 +80,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         missing = None
         if ctx.bot is not None and ctx.bot_loop_alive():
             missing = await ctx.call_bot(
-                _missing_rights, ctx.bot, server_id, what=f"read Michel's rights on {server_id}"
+                _missing_rights, ctx.bot, server_id, what=f"read Michel·le's rights on {server_id}"
             )
         tested, announced = await _audit_facts(server_id)
         module_schemas = schemas.MODULE_SCHEMAS
@@ -177,10 +177,10 @@ def create_router(ctx: WebUIContext) -> APIRouter:
             str(session.user_id),
             text,
             is_developer=ctx.oauth.is_developer(session),
-            what=f"announce Michel in guild {server_id}",
+            what=f"announce Michel·le in guild {server_id}",
         )
         logger.info(
-            "Michel announced in %s/%s (by %s/%s)",
+            "Michel·le announced in %s/%s (by %s/%s)",
             server_id,
             body.channelId,
             session.username,

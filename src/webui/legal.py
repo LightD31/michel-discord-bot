@@ -38,12 +38,12 @@ _PAGE = """<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{title} — Michel Bot</title>
+    <title>{title} — Michel·le</title>
     <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
     <div class="legal-page">
-        <nav class="legal-nav" aria-label="Michel Bot">{nav}</nav>
+        <nav class="legal-nav" aria-label="Michel·le">{nav}</nav>
         <main class="legal-text">
 {body}        </main>
     </div>
@@ -62,7 +62,7 @@ def render_page(document: LegalDocument, text: str) -> str:
         .replace("<table>", '<div class="legal-table"><table>')
         .replace("</table>", "</table></div>")
     )
-    links = ['<a href="/">Michel Bot</a>']
+    links = ['<a href="/">Michel·le</a>']
     for other in DOCUMENTS:
         current = ' aria-current="page"' if other is document else ""
         links.append(f'<a href="{other.path}"{current}>{other.title}</a>')

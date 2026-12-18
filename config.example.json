@@ -10,7 +10,7 @@
             "modelsToCompare": 3,
             "defaultModel": "",
             "requestTimeoutSeconds": 30,
-            "appTitle": "Michel Discord Bot",
+            "appTitle": "Michel.le",
             "paused": false,
             "dailyCallLimit": 1000,
             "userDailyCallLimit": 60

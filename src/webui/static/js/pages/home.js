@@ -23,7 +23,7 @@ export function renderHomePage() {
                 <div class="home-hero-bot">
                     <div class="bot-avatar">🤖</div>
                     <div>
-                        <div class="bot-name">${bi.user || 'Michel Bot'}</div>
+                        <div class="bot-name">${bi.user || 'Michel·le'}</div>
                         ${raw(state.user ? String(html`<div class="bot-tag">Connecté en tant que ${state.user.username}</div>`) : '')}
                     </div>
                 </div>

@@ -137,7 +137,7 @@ async def test_a_poll_names_its_author_but_never_prints_their_id(setup):
     ext, ctx, _, _, _ = setup
     message = await create(ext, ctx)
     footer = message.embeds[0].footer.text
-    assert footer == "Michel · Utilitaires · Sondage de alice"
+    assert footer == "Michel·le · Utilitaires · Sondage de alice"
     assert "3" not in footer
 
 

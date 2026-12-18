@@ -57,7 +57,7 @@ export const AUDIT_ACTIONS = {
     'twitch.connect': 'a connecté le compte Twitch',
     'onboarding.pack': 'a appliqué le pack',
     'onboarding.dismiss': 'a changé la liste « Pour bien démarrer »',
-    'onboarding.announce': 'a annoncé Michel aux membres',
+    'onboarding.announce': 'a annoncé Michel·le aux membres',
 };
 
 export function renderAuditCard() {

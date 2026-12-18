@@ -2,7 +2,7 @@
 
 Every embed the bot builds comes from :func:`card`: the module's accent
 colour (or a status colour for a success, a warning, an error), the module's
-icon and name as the author line, and a ``Michel · <module>`` footer, which
+icon and name as the author line, and a ``Michel·le · <module>`` footer, which
 :func:`sign` rewrites when a card adds its own words to it ("Page 2/3"). An
 embed whose look a server's admins chose (the Embed manager, role menus) is
 built by :func:`custom` instead and carries no branding.
@@ -81,7 +81,7 @@ MICHEL = "michel"
 # Each module's look, keyed by its config module. Icon and label are the
 # dashboard's (``tests/test_look.py`` keeps them in step with the schemas).
 LOOKS: dict[str, Look] = {
-    MICHEL: Look("🤖", "Michel", Palette.BLURPLE),
+    MICHEL: Look("🤖", "Michel·le", Palette.BLURPLE),
     "discord2name": Look("👤", "Discord → Prénoms", Palette.GREY),
     "moduleAchievements": Look("🏆", "Succès", Palette.AMBER),
     "moduleAgenda": Look("🗓️", "Agenda", Palette.TEAL),
@@ -132,9 +132,9 @@ def colour(module: str, kind: Kind = "info") -> int:
 
 
 def footer_text(module: str, extra: str | None = None) -> str:
-    """``Michel · Système d'XP``, then *extra* (``… · Page 2/3``)."""
+    """``Michel·le · Système d'XP``, then *extra* (``… · Page 2/3``)."""
     label = look_of(module).label
-    base = "Michel" if label == "Michel" else f"Michel · {label}"
+    base = "Michel·le" if label == "Michel·le" else f"Michel·le · {label}"
     return f"{base} · {extra}" if extra else base
 
 
@@ -151,7 +151,7 @@ def card(
     """An embed in Michel's look for *module* (a ``module…`` config key, or ``"michel"``).
 
     *fields* are the ``Embed`` ones (``title``, ``description``, ``url``,
-    ``timestamp``, ``fields``…). *footer* adds words after ``Michel · <module>``.
+    ``timestamp``, ``fields``…). *footer* adds words after ``Michel·le · <module>``.
     The author line is the module's icon and name; pass ``author=False`` where
     the embed names someone instead (it may also call ``set_author`` after).
     *accent* is a colour a server's admins chose for this card (an RSS feed's),
@@ -168,7 +168,7 @@ def card(
 def sign(
     embed: Embed, module: str, extra: str | None = None, *, icon_url: str | None = None
 ) -> Embed:
-    """Set *embed*'s footer to ``Michel · <module>``, then *extra*; returns the embed."""
+    """Set *embed*'s footer to ``Michel·le · <module>``, then *extra*; returns the embed."""
     embed.set_footer(text=footer_text(module, extra), icon_url=icon_url)
     return embed
 
@@ -206,7 +206,7 @@ def card_v2(
 ) -> ContainerComponent:
     """A Components V2 card in Michel's look: the module's accent stripe, its name,
     the *title*, the *blocks* (packed into as few texts as Discord allows), and
-    ``Michel · <module>`` at the bottom. Sent with ``MessageFlags.IS_COMPONENTS_V2``,
+    ``Michel·le · <module>`` at the bottom. Sent with ``MessageFlags.IS_COMPONENTS_V2``,
     without ``content`` nor ``embeds``.
     """
     found = look_of(module)

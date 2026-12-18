@@ -37,7 +37,7 @@ class SuggestionsConfig(SchemaBase):
             "Rôle autorisé à trancher les suggestions, avec les boutons ✅ / ❌ / 🛠️ de leur "
             "carte (sinon admin uniquement). "
             "`/suggestion` n'apparaît qu'aux membres qui peuvent « Gérer les messages » : si ce "
-            "rôle ne le peut pas, autorise-le dans Paramètres du serveur → Intégrations → Michel."
+            "rôle ne le peut pas, autorise-le dans Paramètres du serveur → Intégrations → Michel·le."
         ),
         role_use="staff",
     )
@@ -46,7 +46,7 @@ class SuggestionsConfig(SchemaBase):
         "boolean",
         default=True,
         description=(
-            "Ouvrir un fil « Discussion #12 » sous chaque suggestion. Michel doit pouvoir "
+            "Ouvrir un fil « Discussion #12 » sous chaque suggestion. Michel·le doit pouvoir "
             "« Créer des fils publics » dans le salon."
         ),
     )

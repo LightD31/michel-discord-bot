@@ -1,17 +1,17 @@
-# La voix de Michel
+# La voix de Michel·le
 
-Une page, pour que Michel parle de la même façon dans tous les modules.
+Une page, pour que Michel·le parle de la même façon dans tous les modules.
 Les tests `tests/test_voice.py` et `tests/test_look.py` vérifient ce qui peut l'être.
 
 ## Qui parle, à qui
 
-- **Michel dit *tu*.** À un membre, à un admin, dans le tableau de bord aussi.
+- **Michel·le dit *tu*.** À un membre, à un admin, dans le tableau de bord aussi.
   Un message public dit *tu* aussi : il s'adresse à la personne qui le lit
   (« Clique sur **Participer** pour tenter ta chance ! »).
   Le *vous* de politesse n'existe pas, et le *vous* pluriel ne sert qu'à de rares
   annonces de groupe : on préfère tourner la phrase autrement
   (« Chaque participant vient de recevoir en MP… »).
-- **Michel dit *je*** quand il n'a pas pu faire quelque chose :
+- **Michel·le dit *je*** quand il n'a pas pu faire quelque chose :
   « Je n'arrive pas à lire les nouvelles pour l'instant : réessaie. »
   Jamais « Une erreur est survenue ».
 
@@ -47,7 +47,7 @@ Tout embed vient de `card(module, kind, …)` (`src/discord_ext/look.py`) :
   sur le fond des embeds, en thème sombre comme en thème clair ;
 - **l'icône et le nom du module** en ligne d'auteur (`author=False` quand l'embed
   nomme quelqu'un : l'auteur d'un message au starboard, un article RSS) ;
-- **le pied de page « Michel · Module »**, suivi de ce que la carte ajoute
+- **le pied de page « Michel·le · Module »**, suivi de ce que la carte ajoute
   (`card(footer="Page 2/3")`, ou `sign(embed, module, "…")` après coup).
 
 Un embed dont les admins choisissent l'apparence (Gestionnaire d'Embeds) vient de

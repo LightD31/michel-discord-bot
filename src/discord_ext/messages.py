@@ -111,7 +111,7 @@ def module_off(label: str) -> str:
     """The module *label* is switched off here: who can switch it on, and where."""
     return (
         f"Le module {label} n'est pas activé sur ce serveur : un administrateur peut l'activer "
-        "dans le tableau de bord de Michel."
+        "dans le tableau de bord de Michel·le."
     )
 
 

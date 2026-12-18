@@ -38,7 +38,7 @@ def test_reasons_are_short_french_and_never_the_error_text():
     assert reason_of(DatabaseError("mongo:27017 refused")) == "La base de données ne répondait pas."
     assert (
         reason_of(Forbidden("Missing Access"))
-        == "Discord a refusé : il manque une permission à Michel."
+        == "Discord a refusé : il manque une permission à Michel·le."
     )
     assert reason_of(TimeoutError()) == "Un service a mis trop de temps à répondre."
     assert "KeyError" not in reason_of(KeyError("secret"))

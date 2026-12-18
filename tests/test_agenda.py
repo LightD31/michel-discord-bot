@@ -189,7 +189,7 @@ async def test_the_message_is_kept_up_to_date_and_pinned(world, monkeypatch):
     assert texts[1].startswith(
         "**Aujourd'hui**\n📅 18:00 · [En cours](https://discord.com/events/1/5)"
     )
-    assert texts[-1] == "-# Michel · Agenda · mis à jour toutes les 30 minutes"
+    assert texts[-1] == "-# Michel·le · Agenda · mis à jour toutes les 30 minutes"
     settings = world.servers["1"]["moduleAgenda"]
     assert await ext.refresh("1", settings) is False  # nothing changed, no edit
 

@@ -80,11 +80,11 @@ def user_message(error: BaseException, reference: str, *, french: bool = True) -
             return (
                 f"🔌 {error.service} n'est pas connecté sur ce serveur : un administrateur "
                 f"peut le connecter depuis la page du module {error.service} dans le "
-                "tableau de bord de Michel."
+                "tableau de bord de Michel·le."
             )
         return (
             f"🔌 {error.service} isn't connected on this server: an admin can connect it "
-            f"from the {error.service} module page in Michel's dashboard."
+            f"from the {error.service} module page in Michel·le's dashboard."
         )
     if french:
         return (

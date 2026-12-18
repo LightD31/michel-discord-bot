@@ -238,12 +238,12 @@ def checklist(
         rights_hint = (
             "Il lui manque : "
             + ", ".join(missing_rights)
-            + ". Paramètres du serveur → Rôles → Michel."
+            + ". Paramètres du serveur → Rôles → Michel·le."
         )
     else:
         rights_hint = ""
     return [
-        {"key": "rights", "label": "Michel a les droits nécessaires",
+        {"key": "rights", "label": "Michel·le a les droits nécessaires",
          "done": missing_rights == [], "hint": rights_hint},
         {"key": "pack", "label": "Choisir un type de communauté",
          "done": any(_enabled(server, k) for k in server), "hint": ""},
@@ -253,7 +253,7 @@ def checklist(
          "done": bool(moderation.get(MODERATORS_FIELD)), "hint": ""},
         {"key": "welcome_test", "label": "Tester le message de bienvenue",
          "done": welcome_tested, "hint": ""},
-        {"key": "announce", "label": "Annoncer Michel aux membres",
+        {"key": "announce", "label": "Annoncer Michel·le aux membres",
          "done": announced, "hint": ""},
     ]  # fmt: skip
 
@@ -273,7 +273,7 @@ def missing_server_rights(bot: Any, guild_id: str) -> list[str] | None:
     return [label for flag, label in SERVER_RIGHTS if flag not in held]
 
 
-ANNOUNCE_TITLE = "👋 Michel arrive sur le serveur"
+ANNOUNCE_TITLE = "👋 Michel·le arrive sur le serveur"
 # What the announcement needs from the bot in its channel.
 BOT_CAN_ANNOUNCE = CAN_SEND | Permissions.EMBED_LINKS
 
@@ -287,7 +287,7 @@ def announcement_text(server: dict[str, Any], module_schemas: dict[str, dict[str
         what = (schema.get("help") or {}).get("what") or schema.get("description") or ""
         label = f"{schema.get('icon', '')} **{schema.get('label', module)}**".strip()
         lines.append(f"{label} — {what}" if what else label)
-    intro = "Salut tout le monde ! Je suis Michel, le bot du serveur."
+    intro = "Salut tout le monde ! Je suis Michel·le, le bot du serveur."
     if lines:
         intro += " Voici ce que je fais ici :\n\n" + "\n".join(lines)
     outro = "\n\nTape `/aide` pour voir mes commandes, module par module."
@@ -312,13 +312,13 @@ async def post_announcement(
         if not member_can(member, channel, CAN_SEND):
             raise HTTPException(
                 status_code=403,
-                detail=f"Il te faut « Envoyer des messages » dans #{channel.name} pour y annoncer Michel.",
+                detail=f"Il te faut « Envoyer des messages » dans #{channel.name} pour y annoncer Michel·le.",
             )
     if not member_can(getattr(guild, "me", None), channel, BOT_CAN_ANNOUNCE):
         raise HTTPException(
             status_code=409,
             detail=(
-                f"Michel ne peut pas écrire dans #{channel.name} : il lui faut « Envoyer des "
+                f"Michel·le ne peut pas écrire dans #{channel.name} : il lui faut « Envoyer des "
                 "messages » et « Intégrer des liens »."
             ),
         )
