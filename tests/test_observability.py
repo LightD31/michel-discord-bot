@@ -375,8 +375,8 @@ def test_init_sends_no_personal_data_and_no_automatic_integration(monkeypatch):
     (kwargs,) = calls
     assert kwargs["dsn"] == "https://key@glitchtip.example/1"
     assert kwargs["environment"] == "production"
-    assert kwargs["send_default_pii"] is False
-    assert kwargs["include_local_variables"] is False  # frames can hold tokens, message text
+    # sentry-sdk 3 collects both unless told not to; frames can hold tokens, message text
+    assert kwargs["data_collection"] == {"user_info": False, "stack_frame_variables": False}
     assert kwargs["default_integrations"] is False
     assert kwargs["auto_enabling_integrations"] is False
 
@@ -400,3 +400,18 @@ def test_a_captured_exception_is_tagged_with_the_current_context():
     with log_context.scope(task="Poller.poll"):
         event = error_reporting._before_send({"tags": {"x": "1"}}, {})
     assert event["tags"] == {"x": "1", "task": "Poller.poll"}
+
+
+def test_init_options_are_ones_the_installed_sdk_takes(monkeypatch):
+    """The test above replaces ``sentry_sdk.init``: this one checks its options against the SDK."""
+    import inspect
+
+    import sentry_sdk
+    from sentry_sdk.consts import ClientConstructor
+
+    calls = []
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: calls.append(kw))
+    monkeypatch.setattr(error_reporting, "_enabled", False)
+    error_reporting.init({"dsn": "https://key@glitchtip.example/1"})
+    (kwargs,) = calls
+    assert set(kwargs) <= set(inspect.signature(ClientConstructor.__init__).parameters)
