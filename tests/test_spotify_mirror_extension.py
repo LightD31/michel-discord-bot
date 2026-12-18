@@ -21,17 +21,18 @@ YOUTUBE_APP = {
 
 @pytest.fixture
 def load(store_config):
-    def loader(settings):
+    def loader(settings, *, config=None, server=None):
         store_config(
             {
-                "config": {},
+                "config": config or {},
                 "servers": {
                     "1": {
+                        **(server or {}),
                         "moduleSpotify": {
                             "enabled": True,
                             "spotifyPlaylistId": "spl",
                             **settings,
-                        }
+                        },
                     }
                 },
             }
@@ -258,8 +259,55 @@ async def test_the_recap_links_the_listed_copies(load, monkeypatch):
         return "https://s.example/yt"
 
     monkeypatch.setattr(module, "shorten_keyed", shorten_keyed)
-    assert await extension(module).mirror_links(server) == ["YouTube Music : https://s.example/yt"]
+    assert await extension(module).mirror_links(server) == [
+        ("YouTube Music", "https://s.example/yt")
+    ]
     assert shortened == [("spotify-youtube-1", "https://music.youtube.com/playlist?list=PL1")]
 
     server.repo.states = {}
     assert await extension(module).mirror_links(server) == []
+
+
+def test_the_recap_is_a_card_with_every_link(load):
+    """The recap is a V2 card: size, one line of platforms, the public page, how to add."""
+    module = load({})
+    common = sys.modules["extensions.spotify._common"]
+    card = common.recap_card(
+        12,
+        "47 min",
+        [("Spotify", "https://open.spotify.com/playlist/spl"), ("Deezer", "https://s.example/dz")],
+        "https://s.example/page",
+    )
+    texts = "\n".join(c.content for c in card.components if hasattr(c, "content"))
+    assert common.RECAP_TITLE in texts
+    assert "**12** chansons pour **47 min**" in texts
+    assert (
+        "🎧 Écouter sur [Spotify](https://open.spotify.com/playlist/spl) · "
+        "[Deezer](https://s.example/dz)"
+    ) in texts
+    assert "📊 [Liens d'écoute et votes](https://s.example/page)" in texts
+    assert "`/musique ajouter" in texts
+
+    bare = common.recap_card(1, "3 min", [])
+    texts = "\n".join(c.content for c in bare.components if hasattr(c, "content"))
+    assert "**1** chanson pour **3 min**" in texts
+    assert "Écouter sur" not in texts and "📊" not in texts
+    assert module  # loaded with the server's config
+
+
+def test_the_recap_button_opens_the_public_page_else_spotify(load):
+    load({})
+    common = sys.modules["extensions.spotify._common"]
+    spotify = [("Spotify", "https://open.spotify.com/playlist/spl")]
+
+    def url_of(rows):
+        (row,) = rows
+        (button,) = row.components
+        assert button.label == "Écouter"
+        return button.url
+
+    assert (
+        url_of(common.recap_buttons(spotify, "https://s.example/page")) == "https://s.example/page"
+    )
+    assert url_of(common.recap_buttons(spotify)) == "https://open.spotify.com/playlist/spl"
+    assert common.recap_buttons([]) == []

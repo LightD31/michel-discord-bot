@@ -19,6 +19,7 @@ import interactions
 
 from features.spotify import SpotifyRepository, VoteCooldown
 from features.spotify import search as track_search
+from features.spotify.listen import spotify_playlist_link
 from features.spotify.votes import tally_add_votes
 from src.core import clock
 from src.core import logging as logutil
@@ -26,7 +27,7 @@ from src.core.config import ModuleConfig, config_store, global_config, load_disc
 from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API
 from src.core.errors import ConfigError, is_expected_failure
 from src.core.http import http_client
-from src.discord_ext.look import Kind, card, sign
+from src.discord_ext.look import Kind, card, card_v2, sign
 from src.integrations.spotify import (
     SPOTIFY_ERRORS,
     SpotifyClient,
@@ -143,8 +144,10 @@ class SpotifyConfig(SchemaBase):
         "boolean",
         default=False,
         description=(
-            "Publier les statistiques de la playlist et des votes sur une page "
-            "accessible sans connexion, via un lien secret (bouton « Page publique »)."
+            "Publier une page accessible sans connexion, via un lien secret (bouton "
+            "« Page publique »), avec les liens de la playlist sur Spotify et sur ses "
+            "copies YouTube Music et Deezer qui ne sont pas privées, puis les "
+            "statistiques de la playlist et des votes."
         ),
     )
     spotifyIconUrl: str | None = ui(
@@ -365,7 +368,8 @@ class SpotifyLinks:
     """Per-guild links shown in the Spotify embeds; an empty one isn't shown.
 
     The playlists' links are derived from their ids (P34); the dashboard link
-    is the server's public page, when it publishes one.
+    is the server's public page, when it publishes one: where to listen to the
+    playlist, on Spotify and on its copies, and its votes.
     """
 
     dashboard: str = ""
@@ -383,10 +387,47 @@ class SpotifyLinks:
         )
 
 
+# How the embeds and the recap name the public page: the playlist's links on
+# every platform, and its votes.
+DASHBOARD_LABEL = "Liens d'écoute et votes"
+
+
+RECAP_TITLE = "La playlist du serveur"
+
+
+def recap_card(
+    length: int, duration: str, listen: list[tuple[str, str]], dashboard: str = ""
+) -> interactions.ContainerComponent:
+    """The recap: the playlist's size, where to listen to it, and how to add a song.
+
+    *listen* is ``(platform, link)`` pairs, Spotify first; *dashboard* the
+    public page's (short) link, when the server publishes it.
+    """
+    blocks = [f"**{length}** chanson{'s' if length > 1 else ''} pour **{duration}**"]
+    if listen:
+        blocks.append("🎧 Écouter sur " + " · ".join(f"[{name}]({url})" for name, url in listen))
+    if dashboard:
+        blocks.append(f"📊 [{DASHBOARD_LABEL}]({dashboard})")
+    blocks.append("Pour ajouter une chanson : `/musique ajouter Titre et artiste de la chanson`")
+    return card_v2("moduleSpotify", title=RECAP_TITLE, blocks=blocks)
+
+
+def recap_buttons(
+    listen: list[tuple[str, str]], dashboard: str = ""
+) -> list[interactions.ActionRow]:
+    """The recap's "Écouter" button: the public page, which has every platform, else Spotify."""
+    url = dashboard or (listen[0][1] if listen else "")
+    if not url:
+        return []
+    button = interactions.Button(
+        style=interactions.ButtonStyle.LINK, label="Écouter", emoji="🎧", url=url
+    )
+    return [interactions.ActionRow(button)]
+
+
 def playlist_url(playlist_id: object) -> str:
     """The listening link of a playlist, from its id; ``""`` without one."""
-    text = str(playlist_id or "").strip()
-    return f"https://open.spotify.com/playlist/{text}" if text else ""
+    return spotify_playlist_link(playlist_id)
 
 
 def guild_links(guild_id: str | int | None) -> SpotifyLinks:
@@ -719,7 +760,7 @@ async def embed_song(
         if links.dashboard:
             embed.add_field(
                 name="\u200b",
-                value=f"Tableau de bord des votes : {links.dashboard}",
+                value=f"{DASHBOARD_LABEL} : {links.dashboard}",
                 inline=False,
             )
 
@@ -772,7 +813,7 @@ async def embed_message_vote(
     links = guild_links(guild_id)
     embed.add_field(name="\u200b", value=f"Votes de {', '.join(users)}")
     if links.dashboard:
-        embed.add_field(name="\u200b", value=f"Tableau de bord des votes : {links.dashboard}")
+        embed.add_field(name="\u200b", value=f"{DASHBOARD_LABEL} : {links.dashboard}")
     sign(embed, "moduleSpotify", "Nettoyeur de playlist", icon_url=links.icon or None)
     embed.timestamp = interactions.utils.timestamp_converter(clock.now())
     return embed

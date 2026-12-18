@@ -466,7 +466,7 @@ async def fetch_or_create_persistent_message(
     dashboard.
 
     *v2*: the slot holds a Components V2 card (P22), as every persistent card
-    does since P40; ``v2=False`` only for a plain text (the Spotify recap) or
+    does since P40 (the Spotify recap too); ``v2=False`` only for
     an admin-designed embed (the Embed manager). Its placeholder is one, and
     a stored message that isn't (posted before the module moved to V2) is
     deleted and posted anew: Discord can't turn a message into V2 by an edit.

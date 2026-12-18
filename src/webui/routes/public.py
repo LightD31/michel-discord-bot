@@ -2,7 +2,7 @@
 
 Each guild can publish its XP and Spotify statistics at
 ``/public/{token}/xp`` and ``/public/{token}/spotify`` (pages served by the
-SPA). ``token`` is the guild's random ``publicDashboardToken``, never its id.
+SPA); the Spotify page starts with where to listen to the playlist. ``token`` is the guild's random ``publicDashboardToken``, never its id.
 Opt-in per module through the ``publicDashboard`` flag; see
 :mod:`src.webui.public_links`. An unknown token and an unpublished page answer
 the same 404, so the endpoints reveal nothing about which guilds exist.
@@ -33,6 +33,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from features.achievements import badge_labels
+from features.spotify.listen import as_payload, listen_links
 from features.userinfo.labels import member_label_resolver
 from features.userinfo.repository import UserInfoRepository
 from features.xp import XpRepository
@@ -262,5 +263,17 @@ def create_router(ctx: WebUIContext) -> APIRouter:
 
         stats = await cache.get_or_compute(f"spotify:{server_id}", compute)
         return JSONResponse(stats)
+
+    @router.get("/api/public/{token}/spotify/links")
+    async def api_public_listen(token: str):
+        """Spotify and the playlist's copies that aren't private, each with its share of the tracks."""
+        server_id, server = _require_public(token, "spotify")
+
+        async def compute() -> dict[str, Any]:
+            links = await listen_links(server_id, server.get("moduleSpotify") or {})
+            return {"links": as_payload(links)}
+
+        found = await cache.get_or_compute(f"spotify-links:{server_id}", compute)
+        return JSONResponse(found)
 
     return router

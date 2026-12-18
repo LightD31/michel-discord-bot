@@ -73,6 +73,7 @@ import './ui/confirm.js';
 import './ui/discord.js';
 import './ui/modal.js';
 import './ui/page-index.js';
+import './ui/platform-logos.js';
 import './ui/sidebar.js';
 import './ui/toast.js';
 import { isAdmin, isDeveloper, loadBotInfo, loadConfig, loadExtensions, loadSchemas, loadServers, loadUserInfo } from './core/data.js';
