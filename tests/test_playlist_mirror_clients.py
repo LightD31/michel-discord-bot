@@ -108,8 +108,24 @@ async def test_the_arl_logs_the_session_in_and_its_cookies_stay_its_own(serve):
 
 async def test_an_expired_arl_is_not_connected(serve):
     base = await serve(deezer_gateway([]))
-    with pytest.raises(deezer.DeezerNotConnected):
+    with pytest.raises(deezer.DeezerNotConnected) as caught:
         async with deezer.DeezerSession(f"{base}/gw", "old-arl"):
+            pass
+    assert caught.value.ended
+
+
+@pytest.mark.parametrize(
+    "answer", [{"error": {"GATEWAY_ERROR": "busy"}, "results": {}}, {"error": [], "results": {}}]
+)
+async def test_an_outage_of_deezer_says_nothing_of_the_arl(serve, answer):
+    async def handler(request: web.Request) -> web.Response:
+        return web.json_response(answer)
+
+    app = web.Application()
+    app.router.add_post("/gw", handler)
+    base = await serve(app)
+    with pytest.raises(deezer.DeezerError):
+        async with deezer.DeezerSession(f"{base}/gw", GOOD_ARL):
             pass
 
 
@@ -356,14 +372,18 @@ async def test_a_refused_access_token_is_renewed_once(serve, token_dir):
     assert [entry[0] for entry in log] == ["GET", "token", "GET"]
 
 
-async def test_a_revoked_account_is_not_connected(serve, token_dir):
-    base = await serve(google([], refresh_error="invalid_grant"))
+@pytest.mark.parametrize(("error", "ended"), [("invalid_grant", True), ("invalid_client", False)])
+async def test_a_revoked_account_is_not_connected(serve, token_dir, error, ended):
+    """Only ``invalid_grant`` is about the account: the other is the app's wrong secret."""
+    base = await serve(google([], refresh_error=error))
     youtube_playlists.save_token("123", {"refresh_token": "r", "expires_at": 0})
-    with pytest.raises(YoutubeNotConnected):
+    with pytest.raises(YoutubeNotConnected) as caught:
         await YoutubeAccount("123", app_settings(base)).channel()
+    assert caught.value.ended is ended
     token_dir.joinpath("123.json").unlink()
-    with pytest.raises(YoutubeNotConnected):
+    with pytest.raises(YoutubeNotConnected) as caught:
         await YoutubeAccount("123", app_settings(base)).channel()
+    assert not caught.value.ended
 
 
 async def test_the_playlist_calls(serve, token_dir):

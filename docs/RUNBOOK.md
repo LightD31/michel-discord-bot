@@ -39,6 +39,13 @@ The bot says so in the server's Spotify channel two weeks before, and again if
 Spotify ends the login. An account connected before the bot recorded the date
 gets only the second notice.
 
+**The other logins have no known end**, but their service can end them (access
+revoked, password changed, Deezer's cookie expired). The bot says so once: in
+the server's Spotify channel for YouTube and Deezer (from the second refused
+run on, ten minutes later), and in a private message to `discord.ownerId` (or
+else to the dashboard's developers) for Twitch. A Google app still in *Testing*
+gives logins that end after seven days: publish it, then connect again.
+
 **Format.** Each collection is `<database>/<collection>.jsonl.gz`: gzip-compressed
 JSON Lines in MongoDB Canonical Extended JSON, one document per line, with every
 BSON type kept (ObjectId, dates, 64-bit integers…). `manifest.json` records the

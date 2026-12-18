@@ -306,6 +306,20 @@ class SpotifyRepository(GuildRepository):
         )
 
     @translates_db_errors
+    async def set_mirror_login_ended(self, service: str, at: datetime, *, told: bool) -> None:
+        """*service* refuses the account's login since *at*; whether the server was told."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service}, {"$set": {"login_ended": {"at": at, "told": told}}}
+        )
+
+    @translates_db_errors
+    async def clear_mirror_login_ended(self, service: str) -> None:
+        """*service* accepts the account's login (again)."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service, "login_ended": {"$exists": True}}, {"$unset": {"login_ended": ""}}
+        )
+
+    @translates_db_errors
     async def mirror_matches(self, service: str) -> dict[str, dict[str, Any]]:
         """Each Spotify track searched on *service*, by Spotify id."""
         return {

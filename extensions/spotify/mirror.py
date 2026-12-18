@@ -32,6 +32,7 @@ from src.integrations.youtube_playlists import YoutubeAccount
 
 from ._base import SpotifyBase
 from ._common import SERVERS, SPOTIFY, SPOTIFY_ERRORS, ServerData, playlist_url
+from .account import send_copy_login_ended
 
 logger = logutil.init_logger(__name__)
 
@@ -70,11 +71,16 @@ class MirrorMixin(SpotifyBase):
         except NotConnected as e:
             logger.warning("Copie %s du serveur %s : %s", name, server.guild_id, e)
             await self._record_error(server, service, str(e))
+            if e.ended:
+                await self._tell_login_ended(server, service)
             return
         except Exception as e:
             log_failure(logger, "Copie %s du serveur %s : %s", name, server.guild_id, e)
             await self._record_error(server, service, str(e) or type(e).__name__)
             return
+        # A skipped YouTube run didn't ask Google anything; Deezer logs in at each run.
+        if report is not None and (service == DEEZER or not report.skipped):
+            await self._login_works(server, service)
         if report is not None and (report.created or report.added or report.removed):
             logger.info(
                 "Copie %s : %s ajouté(s), %s retiré(s), %s trouvé(s), %s introuvable(s)%s",
@@ -85,6 +91,18 @@ class MirrorMixin(SpotifyBase):
                 report.unmatched,
                 " (playlist créée)" if report.created else "",
             )
+
+    async def _tell_login_ended(self, server: ServerData, service: str) -> None:
+        try:
+            await send_copy_login_ended(self.bot, server, service)
+        except Exception as e:
+            log_failure(logger, "Fin de connexion %s non annoncée : %s", service, e)
+
+    async def _login_works(self, server: ServerData, service: str) -> None:
+        try:
+            await server.repo.clear_mirror_login_ended(service)
+        except Exception as e:
+            log_failure(logger, "État de connexion %s non enregistré : %s", service, e)
 
     async def _record_error(self, server: ServerData, service: str, message: str) -> None:
         try:
