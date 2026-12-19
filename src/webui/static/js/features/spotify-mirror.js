@@ -1,4 +1,4 @@
-// The copies of a server's Spotify playlist on YouTube and Deezer: the YouTube
+// The copies of a server's playlist on Spotify, YouTube and Deezer: the YouTube
 // account is connected here, like the Spotify one (spotify-auth.js); Deezer's
 // arl cookie is a module setting.
 import { html } from '../core/html.js';
@@ -13,6 +13,8 @@ function when(iso) {
     return iso ? new Date(iso).toLocaleString('fr-FR') : '';
 }
 
+const SERVICE_NAMES = { spotify: 'Spotify', youtube: 'YouTube', deezer: 'Deezer' };
+
 function badge(s) {
     if (!s.enabled) return html`<span class="u-c-text-muted">○ Désactivée</span>`;
     if (!s.configured) return html`<span class="u-c-warning">○ Réglages manquants</span>`;
@@ -26,7 +28,7 @@ function badge(s) {
 }
 
 function missingHelp(s) {
-    if (s.configured) return '';
+    if (s.configured || s.service === 'spotify') return '';  // Spotify's has its own card
     return s.service === 'youtube'
         ? html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le Client ID et le code secret Google dans les réglages, enregistre, puis connecte le compte.</div>`
         : html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le cookie arl de Deezer dans les réglages, puis enregistre.</div>`;
@@ -121,8 +123,8 @@ function tracksHtml(sid, service, name, tracks) {
                 </div>
                 <div class="mirror-row-actions">
                     ${t.target_url && html`<a href="${t.target_url}" target="_blank" rel="noopener noreferrer">Écouter ↗</a>`}
-                    <button class="btn btn-ghost btn-sm" data-click="pickMirrorMatch"
-                        data-click-args="${actionArgs(sid, service, t.spotify_id, trackLabel(t))}">${t.status === 'found' ? 'Changer…' : 'Choisir…'}</button>
+                    ${!t.native && html`<button class="btn btn-ghost btn-sm" data-click="pickMirrorMatch"
+                        data-click-args="${actionArgs(sid, service, t.spotify_id, trackLabel(t))}">${t.status === 'found' ? 'Changer…' : 'Choisir…'}</button>`}
                 </div>
             </li>`)}</ul>`;
 }
@@ -151,7 +153,7 @@ function candidateKind(c) {
 }
 
 function candidatesHtml(sid, service, spotifyId, label, data) {
-    const name = service === 'youtube' ? 'YouTube' : 'Deezer';
+    const name = SERVICE_NAMES[service];
     const list = data.candidates || [];
     return html`
         <p class="history-intro">Pour <strong>${label}</strong>. En vert, ce que le bot aurait pu choisir ; écoute avant d'utiliser.</p>
@@ -193,7 +195,7 @@ async function loadCandidates(sid, service, spotifyId, label, query) {
 }
 
 export async function pickMirrorMatch(sid, service, spotifyId, label) {
-    openDialog(`🔎 Choisir sur ${service === 'youtube' ? 'YouTube' : 'Deezer'}`, SPINNER);
+    openDialog(`🔎 Choisir sur ${SERVICE_NAMES[service]}`, SPINNER);
     await loadCandidates(sid, service, spotifyId, label, '');
 }
 
@@ -264,7 +266,7 @@ registerModuleCard('moduleSpotify', {
         className: 'u-mt-16',
         bodyId: 'spotify-mirror',
         title: '🔁 Copies de la playlist',
-        subtitle: 'La playlist principale, tenue à jour sur YouTube (et YouTube Music) et sur Deezer.',
+        subtitle: 'La playlist du serveur, tenue à jour sur Spotify, YouTube (et YouTube Music) et Deezer, et les titres qui manquent à chacun.',
     }),
     load: loadSpotifyMirror,
 });

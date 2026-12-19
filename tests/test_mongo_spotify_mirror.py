@@ -30,7 +30,7 @@ async def test_a_search_result_is_one_document_per_service_and_track(mongo):
 async def test_a_new_playlist_is_copied_from_scratch(mongo):
     repo = SpotifyRepository(mongo.guild_id)
     await repo.set_mirror_playlist("youtube", "acc", "Compte", "pl1")
-    await repo.mark_mirror_synced("youtube", "digest", AT)
+    await repo.mark_mirror_synced("youtube", "digest", AT, version="v", placed=[])
     await repo.set_mirror_playlist("youtube", "acc2", "Autre", "pl2")
     state = await repo.mirror_state("youtube")
     assert state["playlist_id"] == "pl2" and state["account_name"] == "Autre"
@@ -53,7 +53,7 @@ async def test_a_successful_run_clears_the_last_error(mongo):
     assert len(error["message"]) == 300 and error["at"] == AT
     await repo.pause_mirror("youtube", AT + timedelta(hours=8))
     await repo.set_mirror_account_name("youtube", "Chaîne")
-    await repo.mark_mirror_synced("youtube", "d", AT)
+    await repo.mark_mirror_synced("youtube", "d", AT, version=None, placed=["a"])
     state = await repo.mirror_state("youtube")
     assert "last_error" not in state
     assert state["paused_until"] == AT + timedelta(hours=8)
@@ -92,7 +92,7 @@ async def test_an_admins_choice_retires_the_match_it_replaces(mongo):
 async def test_a_changed_match_makes_the_copy_stale(mongo):
     repo = SpotifyRepository(mongo.guild_id)
     await repo.set_mirror_playlist("youtube", "acc", "Compte", "pl1")
-    await repo.mark_mirror_synced("youtube", "digest", AT)
+    await repo.mark_mirror_synced("youtube", "digest", AT, version="v", placed=[])
     await repo.mark_mirror_stale("youtube")
     state = await repo.mirror_state("youtube")
     assert "synced" not in state and state["playlist_id"] == "pl1"
@@ -109,3 +109,58 @@ async def test_an_ended_login_is_kept_until_it_works_again(mongo):
     await repo.clear_mirror_login_ended("deezer")
     state = await repo.mirror_state("deezer")
     assert "login_ended" not in state and state["playlist_id"] == "pl"
+
+
+async def test_a_song_leaves_once_and_its_date_is_kept(mongo):
+    repo = SpotifyRepository(mongo.guild_id)
+    await repo.add_playlist_item({"_id": "a", "name": "A", "duration_ms": 1000})
+    await repo.add_playlist_item({"_id": "yt-b_-", "name": "B", "duration_ms": 2500})
+    assert await repo.playlist_totals() == (2, 3500)
+    gone = await asyncio.gather(*(repo.remove_playlist_item("a", AT) for _ in range(3)))
+    assert [doc["name"] for doc in gone if doc] == ["A"]
+    assert await repo.removed_songs() == {"a": AT} and await repo.playlist_totals() == (1, 2500)
+    # A date already known isn't replaced by "before the dates were kept".
+    later = AT + timedelta(hours=1)
+    await repo.record_past_removals({"a", "old"}, later)
+    assert await repo.removed_songs() == {"a": AT, "old": later}
+    # What the bot put on a copy meanwhile moves it forward only, and adds none.
+    await repo.postpone_removals(["a", "old", "never"], AT + timedelta(minutes=5))
+    assert await repo.removed_songs() == {"a": AT + timedelta(minutes=5), "old": later}
+
+
+async def test_an_empty_playlist_has_no_length(mongo):
+    assert await SpotifyRepository(mongo.guild_id).playlist_totals() == (0, 0)
+
+
+async def test_the_puts_are_counted_until_the_song_shows(mongo):
+    repo = SpotifyRepository(mongo.guild_id)
+    await repo.set_mirror_playlist("spotify", "", "", "p1")
+    await repo.record_mirror_puts("spotify", {"a": 1, "yt-b_-": 2}, [], AT)
+    await repo.record_mirror_puts("spotify", {"a": 2}, ["a", "yt-b_-"], AT)
+    assert (await repo.mirror_state("spotify"))["puts"] == {"a": {"n": 2, "at": AT}}
+    await repo.record_mirror_puts("spotify", {}, [], AT)  # nothing to say
+    await repo.suspect_mirror_loss("spotify", 3)
+    await repo.ignore_mirror_items("spotify", ["x"])
+    await repo.ignore_mirror_items("spotify", ["x", "y"])
+    state = await repo.mirror_state("spotify")
+    assert state["suspect"] == 3 and state["ignored"] == ["x", "y"]
+    await repo.mark_mirror_synced("spotify", "d", AT, version="v", placed=["a"])
+    state = await repo.mirror_state("spotify")
+    assert "suspect" not in state and (state["version"], state["placed"]) == ("v", ["a"])
+    # Another playlist starts from nothing.
+    await repo.set_mirror_playlist("spotify", "", "", "p2")
+    assert set(await repo.mirror_state("spotify")) == {
+        "_id",
+        "account_id",
+        "account_name",
+        "playlist_id",
+    }
+
+
+async def test_a_cover_is_kept_once(mongo):
+    repo = SpotifyRepository(mongo.guild_id)
+    await repo.add_playlist_item({"_id": "a"})
+    await repo.add_playlist_item({"_id": "b", "image": "mine"})
+    await repo.set_playlist_images({"a": "new", "b": "new", "gone": "new"})
+    images = {k: v["image"] for k, v in (await repo.find_playlist_items({})).items()}
+    assert images == {"a": "new", "b": "mine"}

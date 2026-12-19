@@ -1,9 +1,11 @@
-"""Autocomplete choices for the Spotify song pickers (``/musique ajouter``, ``/musique proposer``).
+"""Autocomplete choices for the song pickers (``/musique ajouter``, ``/musique proposer``).
 
 Pure formatting: the extension runs the search and hands the raw items here.
 """
 
 from typing import Any
+
+from features.spotify.songs import DEEZER, song_id_from
 
 # Discord caps a choice's name at 100 characters.
 MAX_CHOICE_NAME = 100
@@ -13,7 +15,7 @@ NO_TRACK = "error"
 PROMPT = "Tape le nom d'une chanson"
 NO_RESULT = "Aucun résultat"
 UNAVAILABLE = "Spotify ne répond pas : réessaie dans un instant"
-NOT_CONNECTED = "Spotify n'est pas connecté ici : un admin le connecte depuis le dashboard"
+DEEZER_UNAVAILABLE = "La recherche ne répond pas : réessaie dans un instant"
 
 
 def placeholder(message: str) -> list[dict[str, str | int | float]]:
@@ -36,12 +38,24 @@ def track_choices(items: list[dict[str, Any]]) -> list[dict[str, str | int | flo
     ]
 
 
+def deezer_choices(rows: list[dict[str, Any]]) -> list[dict[str, str | int | float]]:
+    """Turn Deezer's search results into choices; the value is the song's id (``songs.py``)."""
+    choices: list[dict[str, str | int | float]] = []
+    for row in rows:
+        artist = (row.get("artist") or {}).get("name") or ""
+        album = (row.get("album") or {}).get("title") or ""
+        name = f"{artist} - {row.get('title')} (Album: {album})"[:MAX_CHOICE_NAME]
+        choices.append({"name": name, "value": song_id_from(DEEZER, str(row.get("id")))})
+    return choices or placeholder(NO_RESULT)
+
+
 __all__ = [
+    "DEEZER_UNAVAILABLE",
     "NO_RESULT",
     "NO_TRACK",
-    "NOT_CONNECTED",
     "PROMPT",
     "UNAVAILABLE",
+    "deezer_choices",
     "placeholder",
     "track_choices",
 ]

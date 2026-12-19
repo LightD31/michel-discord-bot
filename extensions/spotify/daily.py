@@ -20,6 +20,8 @@ from interactions import (
 from interactions.client.utils import timestamp_converter
 
 from features.spotify import MIN_VOTES, should_send_low_vote_reminder
+from features.spotify.songs import SPOTIFY as ON_SPOTIFY
+from features.spotify.songs import credit, native_target
 from features.spotify.votes import (
     daily_outcome,
     pick_vote_track,
@@ -52,6 +54,7 @@ from ._common import (
     embed_message_vote,
     embed_song,
     has_legacy_ids,
+    track_of,
     vote_cooldown,
 )
 
@@ -106,8 +109,6 @@ class DailyVoteMixin(SpotifyBase):
     async def randomvote(self):
         """Daily keep/remove poll — closes the previous one and opens the next."""
         for server in SERVERS.values():
-            if not server.connected:
-                continue  # no Spotify account connected here yet (P36)
             with log_context.scope(guild_id=server.guild_id):
                 await self._run_daily_vote(server)
 
@@ -206,7 +207,7 @@ class DailyVoteMixin(SpotifyBase):
             await self._forget_daily_vote(server)
             await self._start_new_vote(server)
             return
-        track = await server.spotify.track(track_id, market="FR")
+        track = await track_of(server, song)
         tally = tally_daily_votes(votes["votes"], server.discord2name)
         outcome = daily_outcome(tally)
         total_votes = tally.total
@@ -219,14 +220,18 @@ class DailyVoteMixin(SpotifyBase):
             )
             embed_original.timestamp = Timestamp.fromdatetime(new_time)
             # Posted without its extract (Spotify had none to give then): try again.
-            preview_file = await add_missing_preview(embed_original, track_id)
+            preview_file = (
+                await add_missing_preview(embed_original, track_id)
+                if native_target(ON_SPOTIFY, track_id)
+                else None
+            )
             await edit_message_if_changed(
                 message,
                 content=(
                     f"Pas assez de votes ({total_votes}/{MIN_VOTES}), "
                     f"le vote est prolongé de 24h !\n"
                     f"On **conserve** cette chanson dans la playlist ? "
-                    f"(poke <@{song['added_by']}>)"
+                    f"(poke {credit(song['added_by'])})"
                 ),
                 embeds=[embed_original],
                 files=[preview_file] if preview_file else None,
@@ -308,10 +313,7 @@ class DailyVoteMixin(SpotifyBase):
             logger=logger,
         )
         if removed:
-            await server.spotify.playlist_remove_all_occurrences_of_items(
-                server.playlist_id, [track_id]
-            )
-            await server.repo.delete_playlist_item(track_id)
+            await server.repo.remove_playlist_item(track_id, clock.now())
             await server.repo.set_vote_state(track_id, "supprimée")
         else:
             await server.repo.set_vote_state(track_id, "conservée")
@@ -344,7 +346,7 @@ class DailyVoteMixin(SpotifyBase):
                 f"faute de votes ({total_votes}/{MIN_VOTES}) ! "
                 f"Prochaine clôture "
                 f"{timestamp_converter(deadline).format(TimestampStyles.RelativeTime)}. "
-                f"(poke <@{song['added_by']}>)"
+                f"(poke {credit(song['added_by'])})"
             ),
             reply_to=message,
         )
@@ -409,7 +411,7 @@ class DailyVoteMixin(SpotifyBase):
         song = await server.repo.get_playlist_item(track_id)
         if song is None:  # removed from the playlist since the draw: the next run draws again
             return
-        track = await server.spotify.track(song["_id"], market="FR")
+        track = await track_of(server, song)
         channel = await fetch_guild_channel(self.bot, server.guild_id, server.channel_id)
         if channel is None:
             logger.warning("Spotify: le salon du serveur %s est introuvable", server.guild_id)
@@ -423,7 +425,8 @@ class DailyVoteMixin(SpotifyBase):
         )
         message = await channel.send(
             content=(
-                f"On **conserve** cette chanson dans la playlist ? (poke <@{song['added_by']}>)"
+                f"On **conserve** cette chanson dans la playlist ? "
+                f"(poke {credit(song['added_by'])})"
             ),
             embeds=[embed],
             components=daily_vote_buttons(),

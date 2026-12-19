@@ -50,6 +50,7 @@ from features.metrics import (
     xp_samples,
 )
 from features.spotify import SpotifyRepository, aggregate
+from features.spotify.attribution import ADDED_ON
 from features.userinfo import UserInfoRepository, member_label_resolver
 from features.xp import XpRepository
 from src.core import backup_format
@@ -318,7 +319,11 @@ class MetricsExtension(Extension):
         )
         names = await UserInfoRepository(guild_id).get_names(sorted(stats.user_ids()))
         label_of = member_label_resolver(server.get("discord2name"), names, UNKNOWN_MEMBER)
-        return spotify_samples(guild_id, self._guild_name(guild_id, server), stats, label_of)
+
+        def label(key: str) -> str:  # a song added on YouTube or Deezer names the service
+            return ADDED_ON.get(key) or label_of(key)
+
+        return spotify_samples(guild_id, self._guild_name(guild_id, server), stats, label)
 
 
 # ── The global « Métriques Prometheus » section (P49).

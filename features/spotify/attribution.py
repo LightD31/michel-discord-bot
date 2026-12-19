@@ -14,6 +14,8 @@ from collections.abc import Mapping
 # Discord snowflakes are 17-20 digits; Spotify user ids are usernames, 25+
 # character base62 strings, or (old Facebook-era accounts) ~10-digit numbers.
 _DISCORD_ID = re.compile(r"\d{17,20}")
+# A song added on one of these names it instead: they don't say who added it.
+ADDED_ON = {"youtube": "YouTube", "deezer": "Deezer"}
 
 
 def is_discord_id(value: str) -> bool:
@@ -30,5 +32,12 @@ def reattribution_map(spotify2discord: Mapping[str, str]) -> dict[str, str]:
 
 
 def unmapped_contributors(counts: Mapping[str, int]) -> dict[str, int]:
-    """The ``added_by`` values (with track counts) that are not Discord ids."""
-    return {added_by: n for added_by, n in counts.items() if not is_discord_id(added_by)}
+    """The ``added_by`` values (with track counts) that are not Discord ids.
+
+    A song added on YouTube or Deezer names the service: they don't say who did.
+    """
+    return {
+        added_by: n
+        for added_by, n in counts.items()
+        if not is_discord_id(added_by) and added_by not in ADDED_ON
+    }

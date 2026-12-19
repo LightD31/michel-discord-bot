@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date: 2026-12-18**
+**Effective date: 2026-12-19**
 
 This policy explains what personal data **Michel·le** (the "Bot"), a Discord bot, processes, why, with whom it is shared, and how long it is kept. It also covers the Bot's web dashboard.
 
@@ -42,7 +42,7 @@ Data is stored in the Bot's own database, separately for each server. Data from 
 | Reaction roles | The role menus (roles, labels, their style and limit, and who created them). A menu still being built with `/menu-roles creer` is kept in memory only, for 15 minutes. |
 | Tricount (shared expenses) | Groups and their members, expenses (amount, description, category, payer and who shares it) and reimbursements between members. A member who leaves a group still appears in its balance until they have settled up. |
 | Secret Santa | Participants, the draw results (who gives to whom) and the pairs that must not be drawn together. The draw results are stored unencrypted, readable by the Operator, and shown to the server's administrators who ask for them (`/secretsanta reveler`, or the dashboard, which records who looked). Your wish list if you write one, and, for a session whose gifts are posted, when you marked your gift sent and the one you were given received. Anonymous messages between a Santa and their recipient are passed on by direct message and not stored; a message you report is sent to the session's organiser, with who sent it. |
-| Spotify playlist | The tracks added through the Bot, with who added them; votes on tracks, by member. Server administrators may also link members to their Spotify account and to a first name shown instead of their Discord name. |
+| Playlist (Spotify, YouTube, Deezer) | The tracks of the server's playlist, with who added them where the service says so (YouTube and Deezer don't), and the date each removed track left it; votes on tracks, by member. Server administrators may also link members to their Spotify account and to a first name shown instead of their Discord name. |
 | AI answers (`/demander (/ask)`, mentions) | Comparisons of answers: the question, the answers, the asker's and each voter's IDs, and the votes. Daily usage counters per member, used to enforce limits. See section 5. |
 | Book club ("Confrérie") | Submitted drafts and their authors. |
 | "Feur" replies | Per member: how many times the Bot answered them. Each answer is also dated, with the member, for a week, so the Gazette can name the feur of the week. |
@@ -83,7 +83,7 @@ The Operator does not sell personal data. Data is sent to third parties only whe
 
   This means **your messages can be sent when someone else asks a question, or asks for a catch-up, in the same channel.** The AI features are off by default: server administrators must enable them, and replies to mentions are a separate option. `/demander` only exists on the servers that enabled them: not in direct messages, nor through a user install. The AI providers process this data under their own terms and policies. Do not share sensitive information in channels where the AI features are used.
 - **Spotify:** what you type in the song search, and the playlist changes the Bot makes on the Operator's Spotify account.
-- **YouTube (Google) and Deezer**, where a server's administrators turn on copies of its Spotify playlist: the title, artists and ISRC code of each track in the playlist, to find it on those services, and the copy's changes, made on the YouTube and Deezer accounts the administrators connected. Who added a track is not sent.
+- **YouTube (Google) and Deezer**, where a server's administrators turn on copies of its playlist: the title, artists and ISRC code of each track in the playlist, to find it on those services, and the copy's changes, made on the YouTube and Deezer accounts the administrators connected. Who added a track is not sent. While a server has no Spotify account connected, what you type in the song search goes to Deezer instead.
 - **Notion**, for the book club: drafts and works are kept in a Notion workspace chosen by the server's administrators.
 - **A link-shortening service** chosen by the Operator: links in the Bot's posts are replaced by short links.
 - **ZUnivers / ZUnivers Ninja:** the ZUnivers username you provide, to fetch your public game data.
@@ -91,11 +91,11 @@ The Operator does not sell personal data. Data is sent to third parties only whe
 
 ### Google user data (YouTube)
 
-A server's administrators can connect a YouTube account so that the Bot keeps a copy of the server's Spotify playlist there. The Bot asks Google for permission to manage that YouTube account.
+A server's administrators can connect a YouTube account so that the Bot keeps a copy of the server's playlist there. The Bot asks Google for permission to manage that YouTube account.
 
-- **Use:** only to read the channel's name and ID, to create the playlist, and to read, add and remove its tracks.
-- **Storage:** the sign-in tokens Google issues are stored on the Operator's server, readable only by the Bot's account there, and may be included in the encrypted off-site backup.
-- **Sharing:** this data is not sold, used for advertising or used to train AI models, and is sent to no one but Google.
+- **Use:** only to read the channel's name and ID, to create the playlist, and to read, add and remove its tracks. A video someone adds to that playlist on YouTube joins the server's playlist: the Bot then reads its title, channel name, length, thumbnail and the date it was added.
+- **Storage:** the channel's name and ID, the playlist's ID and the videos in it are kept in the Bot's database. The sign-in tokens Google issues are stored on the Operator's server, readable only by the Bot's account there, and may be included in the encrypted off-site backup.
+- **Sharing:** this data is not sold, used for advertising or used to train AI models. A video added on YouTube is shown on the server like any other track of its playlist, and its title and channel name are used to look for the same track on Spotify and Deezer. Nothing else is sent to anyone but Google.
 - **Deletion:** the tokens are deleted 30 days after the Bot leaves the server, or on request. Access can be withdrawn at any time in the Google account's settings.
 
 The Bot's use of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including its Limited Use requirements.

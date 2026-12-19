@@ -117,6 +117,9 @@ export const spotifyValueLabels = {
     },
 };
 
+// A song added on one of these names it: they don't say who added it.
+const ADDED_ON = { youtube: 'YouTube', deezer: 'Deezer' };
+
 export async function spotifyNameResolver(serverId, d) {
     const ids = [
         d.current_poll?.added_by,
@@ -130,7 +133,7 @@ export async function spotifyNameResolver(serverId, d) {
         console.warn('Could not resolve Spotify member names', e);
     }
     const prenoms = getDiscord2NameMap();
-    return id => prenoms[id] || byId.get(String(id))?.display_name || byId.get(String(id))?.username || id;
+    return id => ADDED_ON[id] || prenoms[id] || byId.get(String(id))?.display_name || byId.get(String(id))?.username || id;
 }
 
 export async function loadSpotifyStats(serverId, force = false) {

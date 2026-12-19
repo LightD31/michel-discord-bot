@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
+from features.spotify.attribution import ADDED_ON
 from src.core.clock import LOCAL_TZ
 
 VOTE_CHOICES = ("conserver", "menfou", "supprimer")
@@ -133,16 +134,20 @@ class PlaylistStats:
         The public dashboard serves names, never ids. Artist names in
         ``top_artists`` share the ``NamedCount`` shape but are left untouched.
         """
+
+        def label(key: str) -> str:
+            return ADDED_ON.get(key) or label_of(key)
+
         poll = self.current_poll
         if poll:
             poll = replace(
                 poll,
-                added_by=label_of(poll.added_by) if poll.added_by else None,
+                added_by=label(poll.added_by) if poll.added_by else None,
                 voters=[label_of(v) for v in poll.voters],
             )
         return replace(
             self,
-            top_contributors=[replace(c, key=label_of(c.key)) for c in self.top_contributors],
+            top_contributors=[replace(c, key=label(c.key)) for c in self.top_contributors],
             voters=[replace(v, user_id=label_of(v.user_id)) for v in self.voters],
             current_poll=poll,
         )

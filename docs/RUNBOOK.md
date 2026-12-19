@@ -32,6 +32,15 @@ again after a restore on a new host: Spotify and YouTube from each server's
 Spotify module page (*Connecter Spotify*, *Connecter YouTube*), Twitch from the
 global config (*Connecter Twitch*).
 
+**The playlist is the bot's own**: the `playlistItemsFull` collection of each
+guild's database. Spotify, YouTube and Deezer hold copies, so a song deleted in
+one of those apps comes back, and losing a login loses nothing: the copy catches
+up once connected again. To remove a song, use `/musique retirer`; emptying or
+changing the Spotify playlist in the settings doesn't empty the server's. A copy
+that loses more than ten songs (and a fifth) at once is read twice before they
+are put back. After restoring an old backup, songs added since are taken back
+from the copies, and those removed since come back too: remove them again.
+
 **Spotify logins end after six months**, whatever the bot does
 ([announcement](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)):
 an admin connects the account again from the module page, which shows the date.

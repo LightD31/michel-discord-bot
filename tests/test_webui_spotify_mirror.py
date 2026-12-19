@@ -17,6 +17,7 @@ import src.webui.routes.spotify_mirror as mirror_routes
 from features.spotify.mirror import Candidate
 from src.core.default_urls import DEEZER_API
 from src.integrations import youtube_playlists
+from src.integrations.spotify import SpotifyNotConnected
 from src.webui.ratelimit import TrustedProxies
 
 BASE = "https://michel.example"
@@ -193,7 +194,8 @@ async def test_the_card_shows_each_copy(site, token_dir, monkeypatch):
         request(), server_id="123"
     )
     status = json.loads(response.body)
-    youtube, deezer = status["services"]
+    spotify, youtube, deezer = status["services"]
+    assert not spotify["enabled"] and spotify["playlist_url"] is None
     assert status["callback_url"] == f"{BASE}/spotify/youtube/auth/callback"
     assert youtube["enabled"] and youtube["configured"] and youtube["connected"]
     assert youtube["playlist_url"] == "https://music.youtube.com/playlist?list=PL1"
@@ -376,3 +378,53 @@ async def test_only_admins_choose(site, playlist):
             body=mirror_routes.MatchRequest(spotify_id="b", target_id="dQw4w9WgXcQ"),
         )
     assert refused.value.status_code == 403
+
+
+# --- Spotify, one of the copies -----------------------------------------------------
+
+
+async def test_the_card_says_what_spotify_is_missing(site, token_dir, monkeypatch):
+    class FromElsewhere(Repo):
+        async def find_playlist_items(self, query):
+            return {"sp": {}, "yt-x": {"name": "Remix"}, "dz-1": {}}
+
+        async def mirror_matches(self, service):
+            return {"yt-x": {"target_id": None}} if service == "spotify" else {}
+
+    monkeypatch.setattr(mirror_routes, "SpotifyRepository", FromElsewhere)
+    response = await endpoint(
+        "/api/servers/{server_id}/spotify/mirror", Ctx(settings={"spotifyPlaylistId": "spl"})
+    )(request(), server_id="123")
+    spotify, youtube, _ = json.loads(response.body)["services"]
+    assert spotify["enabled"] and spotify["playlist_url"].endswith("/playlist/spl")
+    assert (spotify["found"], spotify["pending"], spotify["unmatched_count"]) == (1, 1, 1)
+    assert spotify["unmatched"][0]["name"] == "Remix"
+    assert youtube["found"] == 1  # the one found there
+
+
+async def test_a_song_found_on_a_service_has_no_match_to_choose_there(site, playlist):
+    tracks = endpoint("/api/servers/{server_id}/spotify/mirror/{service}/tracks")
+    response = await tracks(request(), server_id="123", service="spotify")
+    rows = json.loads(response.body)["tracks"]
+    assert all(row["native"] and row["status"] == "found" for row in rows)
+    match = endpoint("/api/servers/{server_id}/spotify/mirror/{service}/match")
+    with pytest.raises(HTTPException) as refused:
+        await match(
+            request(),
+            server_id="123",
+            service="spotify",
+            body=mirror_routes.MatchRequest(spotify_id="a", target_id="x" * 22),
+        )
+    assert refused.value.status_code == 422 and PlaylistRepo.chosen == []
+
+
+async def test_a_search_on_spotify_needs_its_account(site, playlist, monkeypatch):
+    async def spotify_candidates(client, query, isrc=None):
+        raise SpotifyNotConnected()
+
+    monkeypatch.setattr(mirror_routes, "spotify_candidates", spotify_candidates)
+    with pytest.raises(HTTPException) as refused:
+        await endpoint("/api/servers/{server_id}/spotify/mirror/{service}/candidates")(
+            request(), server_id="123", service="spotify", spotify_id="b"
+        )
+    assert refused.value.status_code == 409 and "Spotify" in refused.value.detail

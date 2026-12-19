@@ -3,16 +3,19 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import spotipy
 
 from features.spotify import mirror_targets
 from features.spotify.mirror import MirrorTrack, PlaylistGone, PresentItem, QuotaExceeded
 from features.spotify.mirror_targets import (
     DeezerTarget,
+    SpotifyTarget,
     YoutubeTarget,
     deezer_candidate,
     playlist_link,
     search_query,
     search_title,
+    video_title,
     youtube_candidate,
 )
 from src.integrations import deezer
@@ -67,6 +70,25 @@ def test_deezer_rows_become_candidates():
 # --- YouTube ------------------------------------------------------------------------
 
 
+VIDEOS = [
+    {
+        "id": "topic",
+        "snippet": {
+            "title": "Formidable",
+            "channelTitle": "Stromae - Topic",
+            "thumbnails": {"high": {"url": "https://i/hq.jpg"}},
+        },
+        "contentDetails": {"duration": "PT3M33S"},
+    },
+    {
+        "id": "clip",
+        "snippet": {"title": "Stromae - Formidable (Clip Officiel)", "channelTitle": "StromaeVEVO"},
+        "contentDetails": {"duration": "PT1H2S"},
+    },
+    {"id": "hidden", "snippet": {"title": "x"}, "status": {"privacyStatus": "private"}},
+]
+
+
 class Account:
     def __init__(self, error: YoutubeError | None = None, on: str = ""):
         self.error, self.on = error, on
@@ -88,7 +110,11 @@ class Account:
 
     async def playlist_items(self, playlist_id):
         self._maybe_fail("items")
-        return [("it1", "v1")]
+        return [("it1", "v1", NOW.isoformat())]
+
+    async def videos(self, video_ids):
+        self._maybe_fail("videos")
+        return [v for v in VIDEOS if v["id"] in video_ids]
 
     async def insert_item(self, playlist_id, video_id):
         if video_id == "gone":
@@ -112,7 +138,7 @@ async def test_youtube_calls_go_through():
     target = youtube(account)
     assert await target.account() == ("UC1", "Chaîne")
     assert await target.create_playlist("T", "D") == "PL1" and account.privacy == "unlisted"
-    assert await target.list_items("PL1") == [PresentItem("it1", "v1")]
+    assert await target.list_items("PL1") == [PresentItem("it1", "v1", NOW)]
     assert await target.add("PL1", ["v2", "gone", "v3"]) == ["gone"]
     assert account.inserted == ["v2", "v3"]
     await target.remove("PL1", [PresentItem("already-gone", "v"), PresentItem("it1", "v1")])
@@ -200,10 +226,10 @@ class Session:
         self.public = public
         return "777"
 
-    async def playlist_song_ids(self, playlist_id):
+    async def playlist_songs(self, playlist_id):
         if self.gone:
             raise deezer.DeezerPlaylistGone("x")
-        return ["1", "1", "2"]
+        return [("1", 1797000000), ("1", 0), ("2", 0)]
 
     async def add_songs(self, playlist_id, ids):
         if self.gone:
@@ -290,3 +316,113 @@ async def test_the_candidates_of_each_service(monkeypatch):
     assert [c.target_id for c in await mirror_targets.deezer_candidates("https://api", "q")] == [
         "10"
     ]
+
+
+# --- What someone added there ---------------------------------------------------------
+
+
+async def test_a_video_is_described_by_its_title_or_its_channel():
+    found = await youtube(Account()).describe(["topic", "clip", "hidden", "deleted"])
+    assert set(found) == {"topic", "clip"}
+    topic, clip = found["topic"], found["clip"]
+    assert topic.track == MirrorTrack("topic", "Formidable", ("Stromae",), 213)
+    assert topic.image == "https://i/hq.jpg" and not topic.video
+    assert clip.track == MirrorTrack("clip", "Formidable", ("Stromae",), 3602) and clip.video
+
+
+@pytest.mark.parametrize(
+    ("title", "channel", "expected"),
+    [
+        ("A - B (Kungs Remix)", "Label", ("A", "B (Kungs Remix)")),
+        ("B [Official Audio]", "A Official", ("A", "B")),
+        ("(Official Video)", "A", ("A", "(Official Video)")),
+    ],
+)
+def test_the_artist_and_song_of_a_video(title, channel, expected):
+    assert video_title(title, channel) == expected
+
+
+async def test_a_deezer_track_is_described_by_the_catalogue(monkeypatch):
+    async def track(api, track_id):
+        if track_id == "-5":
+            return None
+        return {
+            "id": 1,
+            "title": "Formidable",
+            "artist": {"name": "Stromae"},
+            "contributors": [{"name": "Stromae"}],
+            "duration": 213,
+            "isrc": "frum70902424",
+            "album": {"title": "Racine carrée", "cover_big": "https://c"},
+        }
+
+    monkeypatch.setattr(deezer, "track", track)
+    found = await DeezerTarget(Session(), "https://api", public=True).describe(["1", "-5"])
+    assert list(found) == ["1"]
+    assert found["1"].track == MirrorTrack("1", "Formidable", ("Stromae",), 213, "FRUM70902424")
+    assert (found["1"].album, found["1"].image) == ("Racine carrée", "https://c")
+
+
+# --- Spotify --------------------------------------------------------------------------
+
+
+def row(track_id, added_at="2026-12-01T10:00:00Z", **track):
+    return {"added_at": added_at, "track": {"id": track_id, "name": track_id, **track}}
+
+
+class SpotifyApi:
+    def __init__(self, *rows, unknown=(), found=()):
+        self.rows, self.unknown, self.found = list(rows), set(unknown), list(found)
+        self.calls: list[tuple] = []
+
+    async def playlist(self, playlist_id, fields):
+        return {"snapshot_id": "s1"}
+
+    async def playlist_tracks(self, playlist_id, limit, offset):
+        return {"items": self.rows[:2], "next": len(self.rows) > 2}
+
+    async def next(self, page):
+        return {"items": self.rows[2:], "next": None}
+
+    async def playlist_add_items(self, playlist_id, ids, position=None):
+        if self.unknown & set(ids):
+            raise spotipy.SpotifyException(400, -1, "invalid")
+        self.calls.append(("add", list(ids), position))
+
+    async def playlist_remove_all_occurrences_of_items(self, playlist_id, ids):
+        self.calls.append(("remove", list(ids)))
+
+    async def search(self, query, limit, type, market):  # noqa: A002
+        self.calls.append(("search", query))
+        return {"tracks": {"items": self.found}}
+
+
+async def test_spotify_lists_tracks_once_and_leaves_out_what_isnt_one():
+    api = SpotifyApi(
+        row("a"), row("b"), row("a"), row(None), row("ep", type="episode"), {"track": None}
+    )
+    target = SpotifyTarget(api)
+    assert await target.version("p") == "s1"
+    listed = await target.list_items("p")
+    assert [i.target_id for i in listed] == ["a", "b"]
+    assert listed[0].added_at == datetime(2026, 12, 1, 10, tzinfo=UTC)
+    assert listed[0].data["track"]["name"] == "a"
+    assert api.calls == [("remove", ["a"]), ("add", ["a"], 0)]
+
+
+async def test_one_track_spotify_doesnt_know_refuses_only_itself():
+    api = SpotifyApi(unknown={"bad"})
+    assert await SpotifyTarget(api).add("p", ["a", "bad", "b"]) == ["bad"]
+    assert [c[1] for c in api.calls] == [["a"], ["b"]]
+    await SpotifyTarget(api).remove("p", [PresentItem("a", "a"), PresentItem("a", "a")])
+    assert api.calls[-1] == ("remove", ["a"])
+
+
+async def test_spotify_doesnt_answer_a_remix_with_the_original():
+    original = {"id": "o", "name": "Formidable", "artists": [{"name": "Stromae"}]}
+    remix = {"id": "r", "name": "Formidable - Kungs Remix", "artists": [{"name": "Stromae"}]}
+    wanted = MirrorTrack("yt-x", "Formidable (Kungs Remix)", ("Stromae",), isrc="FRUM70902424")
+    api = SpotifyApi(found=[original])
+    assert await SpotifyTarget(api).find(wanted) is None
+    assert api.calls[0] == ("search", "isrc:FRUM70902424")
+    assert await SpotifyTarget(SpotifyApi(found=[original, remix])).find(wanted) == "r"

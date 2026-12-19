@@ -1,4 +1,4 @@
-"""Where to listen to the server's playlist: Spotify, and its copies that aren't private.
+"""Where to listen to the server's playlist: each of its copies that isn't private.
 
 Shared by the recap message (``extensions/spotify``) and the public "Écouter"
 page (``src/webui/routes/public.py``), so both give the same links.
@@ -6,11 +6,13 @@ page (``src/webui/routes/public.py``), so both give the same links.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
 from features.spotify.mirror_targets import DEEZER, SERVICES, YOUTUBE, playlist_link
 from features.spotify.repository import SpotifyRepository
+from features.spotify.songs import SPOTIFY, targets_on
 
 # Setting that turns each copy on.
 ENABLED_BY = {YOUTUBE: "mirrorYoutube", DEEZER: "mirrorDeezer"}
@@ -76,14 +78,10 @@ async def listen_links(guild_id: str, settings: dict[str, Any]) -> list[ListenLi
     links = []
     spotify = spotify_playlist_link(settings.get("spotifyPlaylistId"))
     if spotify:
-        links.append(ListenLink("spotify", "Spotify", spotify, total, total))
+        found = await _found(repo, SPOTIFY, playlist)
+        links.append(ListenLink(SPOTIFY, "Spotify", spotify, found, total))
     for service, playlist_id in (await public_copies(repo, settings)).items():
-        matches = await repo.mirror_matches(service)
-        found = sum(
-            1
-            for spotify_id, doc in matches.items()
-            if spotify_id in playlist and doc.get("target_id")
-        )
+        found = await _found(repo, service, playlist)
         links.append(
             ListenLink(
                 service,
@@ -95,6 +93,12 @@ async def listen_links(guild_id: str, settings: dict[str, Any]) -> list[ListenLi
             )
         )
     return links
+
+
+async def _found(repo: SpotifyRepository, service: str, playlist: Iterable[str]) -> int:
+    """How many songs of *playlist* are on *service*."""
+    targets = targets_on(service, playlist, await repo.mirror_matches(service))
+    return sum(1 for target in targets.values() if target)
 
 
 def as_payload(links: list[ListenLink]) -> list[dict[str, Any]]:
