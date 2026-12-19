@@ -1,7 +1,9 @@
-"""Copies of the main playlist on YouTube and Deezer (``features/spotify/mirror.py``)."""
+"""The playlist's copies on YouTube and Deezer (``features/spotify/mirror.py``).
+
+Spotify's is kept by ``playlist.py``, every minute.
+"""
 
 from dataclasses import replace
-from datetime import datetime
 from typing import Any
 
 from interactions import IntervalTrigger, Task
@@ -13,7 +15,12 @@ from features.spotify.listen import (
     mirrored_services,
     public_copies,
 )
-from features.spotify.mirror import MirrorReport, MirrorTrack, QuotaExceeded, sync_mirror
+from features.spotify.mirror import (
+    MirrorReport,
+    MirrorTrack,
+    QuotaExceeded,
+    sync_mirror,
+)
 from features.spotify.mirror_targets import (
     DEEZER,
     SERVICE_NAMES,
@@ -23,15 +30,22 @@ from features.spotify.mirror_targets import (
     YoutubeTarget,
     playlist_link,
 )
+from features.spotify.songs import in_order
 from src.core import clock, log_context
 from src.core import logging as logutil
 from src.core.errors import NotConnected
 from src.core.logging import log_failure
 from src.integrations import deezer
+from src.integrations.spotify import SPOTIFY_UNAVAILABLE
 from src.integrations.youtube_playlists import YoutubeAccount
 
 from ._base import SpotifyBase
-from ._common import SERVERS, SPOTIFY, SPOTIFY_ERRORS, ServerData, playlist_url
+from ._common import (
+    SERVERS,
+    SPOTIFY,
+    ServerData,
+    playlist_url,
+)
 from .account import send_copy_login_ended
 
 logger = logutil.init_logger(__name__)
@@ -39,20 +53,15 @@ logger = logutil.init_logger(__name__)
 FALLBACK_TITLE = "Playlist du serveur"
 
 
-def _added_order(doc: dict[str, Any]) -> str:
-    added = doc.get("added_at")
-    return added.isoformat() if isinstance(added, datetime) else str(added or "")
-
-
 class MirrorMixin(SpotifyBase):
-    """Keeps each enabled copy in line with the Spotify playlist."""
+    """Keeps each enabled copy in line with the playlist."""
 
     @Task.create(IntervalTrigger(minutes=10))
     async def mirror_playlists(self):
         for server in SERVERS.values():
             settings = SPOTIFY.get(server.guild_id)
             services = mirrored_services(settings)
-            if not services or not server.connected or not server.playlist_id:
+            if not services:
                 continue
             with log_context.scope(guild_id=server.guild_id):
                 for service in services:
@@ -113,27 +122,29 @@ class MirrorMixin(SpotifyBase):
     async def mirror_once(
         self, server: ServerData, settings: dict[str, Any], service: str
     ) -> MirrorReport | None:
-        """One run of the copy on *service*; ``None`` while the playlist isn't read yet."""
+        """One run of the copy on *service*; ``None`` while the playlist is empty."""
         items = await server.repo.find_playlist_items({})
-        tracks = [
-            MirrorTrack.from_playlist_item(doc) for doc in sorted(items.values(), key=_added_order)
-        ]
+        tracks = [MirrorTrack.from_playlist_item(song) for song in in_order(items.values())]
         if not tracks:
             # Not read from Spotify yet: an empty copy would remove everything.
             return None
 
         async def title() -> str:
+            if not server.playlist_id or not server.connected:
+                return FALLBACK_TITLE
             try:
                 data = await server.spotify.playlist(server.playlist_id, fields="name")
-            except SPOTIFY_ERRORS as e:
+            except SPOTIFY_UNAVAILABLE as e:
                 logger.warning("Nom de la playlist Spotify illisible : %s", e)
                 return FALLBACK_TITLE
             return str((data or {}).get("name") or FALLBACK_TITLE)
 
         async def fill_isrc(track: MirrorTrack) -> MirrorTrack:
+            if not server.connected:
+                return track
             try:
                 data = await server.spotify.track(track.spotify_id)
-            except SPOTIFY_ERRORS as e:
+            except SPOTIFY_UNAVAILABLE as e:
                 logger.debug("ISRC de %s illisible : %s", track.spotify_id, e)
                 return track
             isrc = ((data or {}).get("external_ids") or {}).get("isrc")
@@ -142,19 +153,19 @@ class MirrorMixin(SpotifyBase):
             await server.repo.set_playlist_isrc(track.spotify_id, str(isrc).upper())
             return replace(track, isrc=str(isrc).upper())
 
-        description = (
-            f"Copie de la playlist Spotify {playlist_url(server.playlist_id)}, "
-            "tenue à jour par le bot du serveur."
+        spotify = playlist_url(server.playlist_id)
+        description = "La playlist du serveur, tenue à jour par son bot." + (
+            f" Sur Spotify : {spotify}" if spotify else ""
         )
         if service == YOUTUBE:
-            target = YoutubeTarget(
+            youtube = YoutubeTarget(
                 YoutubeAccount(server.guild_id, settings),
                 str(settings.get("youtubePrivacy") or "unlisted"),
                 clock.now,
             )
             return await sync_mirror(
                 server.repo,
-                target,
+                youtube,
                 tracks,
                 now=clock.now(),
                 title=title,
@@ -165,13 +176,14 @@ class MirrorMixin(SpotifyBase):
         async with deezer.DeezerSession(
             deezer.gateway_url(settings), deezer.arl(settings)
         ) as session:
+            copy = DeezerTarget(
+                session,
+                deezer.api_url(settings),
+                public=settings.get("deezerPublic", True) is not False,
+            )
             return await sync_mirror(
                 server.repo,
-                DeezerTarget(
-                    session,
-                    deezer.api_url(settings),
-                    public=settings.get("deezerPublic", True) is not False,
-                ),
+                copy,
                 tracks,
                 now=clock.now(),
                 title=title,

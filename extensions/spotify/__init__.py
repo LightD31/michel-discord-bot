@@ -1,7 +1,7 @@
 """Extension Spotify — gestion collaborative de playlists avec système de votes.
 
-Permet l'ajout, la suppression et le vote de morceaux dans des playlists
-Spotify partagées par serveur.
+Chaque serveur a sa playlist, tenue par le bot : on y ajoute, retire et vote des
+morceaux ici, et Spotify, YouTube et Deezer en gardent chacun une copie.
 
 The class is assembled as a mixin composition so that each concern lives in
 its own module (``playlist``, ``daily``, ``proposals``, ``reminders``,
@@ -160,7 +160,7 @@ class SpotifyExtension(
         if doc:
             server.snapshot = {k: v for k, v in doc.items() if k != "_id"}
         else:
-            server.snapshot = {"snapshot": "", "duration": 0, "length": 0}
+            server.snapshot = {"duration": 0, "length": 0}
 
     async def save_snapshot(self, server: ServerData) -> None:
         await server.repo.save_snapshot(server.snapshot)

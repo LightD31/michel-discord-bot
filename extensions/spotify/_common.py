@@ -16,10 +16,13 @@ from enum import Enum
 from typing import Any, Literal
 
 import interactions
+import spotipy
 
 from features.spotify import SpotifyRepository, VoteCooldown
 from features.spotify import search as track_search
 from features.spotify.listen import spotify_playlist_link
+from features.spotify.mirror_targets import search_title
+from features.spotify.songs import credit
 from features.spotify.votes import tally_add_votes
 from src.core import clock
 from src.core import logging as logutil
@@ -30,10 +33,13 @@ from src.core.http import http_client
 from src.discord_ext.look import Kind, card, card_v2, sign
 from src.integrations.spotify import (
     SPOTIFY_ERRORS,
+    SPOTIFY_UNAVAILABLE,
     SpotifyClient,
     SpotifyNotConnected,
+    cover_url,
     is_connected,
     spotify_for,
+    spotifymongoformat,
 )
 from src.webui.public_links import (
     PUBLIC_FLAG,
@@ -123,7 +129,13 @@ class SpotifyConfig(SchemaBase):
         description="Salon pour les notifications d'écoute.",
     )
     spotifyPlaylistId: str | None = ui(
-        "Playlist principale", "string", description="ID de la playlist Spotify principale."
+        "Playlist Spotify",
+        "string",
+        description=(
+            "ID de la playlist Spotify où le bot tient la playlist du serveur. Ce qu'on y "
+            "ajoute rejoint la playlist ; ce qu'on y supprime est remis : une chanson part "
+            "par le vote quotidien ou `/musique retirer`."
+        ),
     )
     spotifyNewPlaylistId: str | None = ui(
         "Playlist découvertes", "string", description="ID de la playlist de découvertes."
@@ -160,10 +172,10 @@ class SpotifyConfig(SchemaBase):
         "boolean",
         default=False,
         description=(
-            "Tenir une copie de la playlist principale sur YouTube (et donc YouTube Music), "
-            "sur le compte connecté sous « Copies de la playlist ». Le quota de YouTube "
-            "permet environ 200 ajouts ou retraits par jour : une longue playlist est "
-            "copiée en quelques jours."
+            "Tenir la playlist sur YouTube (et donc YouTube Music), sur le compte connecté "
+            "sous « Copies de la playlist ». Une chanson ajoutée là-bas ne rejoint pas la playlist. "
+            "Le quota de YouTube permet environ 200 ajouts ou retraits par jour : une longue "
+            "playlist est copiée en quelques jours."
         ),
     )
     youtubeClientId: str | None = ui(
@@ -213,8 +225,9 @@ class SpotifyConfig(SchemaBase):
         "boolean",
         default=False,
         description=(
-            "Tenir une copie de la playlist principale sur le compte Deezer du cookie "
-            "ci-dessous. Deezer ne crée plus d'applications pour son API : la copie passe "
+            "Tenir la playlist sur le compte Deezer du cookie ci-dessous. Une chanson "
+            "ajoutée là-bas ne rejoint pas la playlist. "
+            "Deezer ne crée plus d'applications pour son API : la copie passe "
             "par l'API interne de son site, que Deezer peut changer à tout moment et que "
             "ses conditions d'utilisation ne prévoient pas."
         ),
@@ -315,6 +328,48 @@ async def autocomplete_track_choices(
         logger.warning("Spotify search failed for autocomplete: %s", e)
         return track_search.placeholder(track_search.UNAVAILABLE)
     return track_search.track_choices(result["tracks"]["items"])
+
+
+def song_url(song: dict[str, Any]) -> str:
+    """Where to listen to *song*."""
+    return f"https://open.spotify.com/track/{song['_id']}"
+
+
+def stored_track(song: dict[str, Any]) -> dict[str, Any]:
+    """What Spotify would say of *song*, from what the playlist keeps."""
+    song_id = str(song.get("_id") or "")
+    return {
+        "id": song_id,
+        "name": song.get("name") or song_id,
+        "artists": [{"name": name} for name in song.get("artists") or () if name],
+        "album": {
+            "name": song.get("album") or "",
+            "images": [{"url": song["image"]}] if song.get("image") else [],
+        },
+        "external_urls": {"spotify": song_url(song)},
+    }
+
+
+async def track_of(server: "ServerData", song: dict[str, Any]) -> dict[str, Any]:
+    """*song* as Spotify describes it now; from the playlist without Spotify's answer."""
+    if server.connected:
+        try:
+            track: dict[str, Any] = await server.spotify.track(song["_id"], market="FR")
+            return track
+        except SPOTIFY_UNAVAILABLE as e:
+            logger.info("Spotify ne décrit pas %s : %s", song["_id"], e)
+    return stored_track(song)
+
+
+async def find_song(
+    server: "ServerData", picked: str, added_by: str
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """``(song, track)`` for what a member picked; ``None`` when there is no such song."""
+    try:
+        track = await server.spotify.track(picked, market="FR")
+    except spotipy.SpotifyException:
+        return None
+    return spotifymongoformat(track, added_by, spotify2discord=server.spotify2discord), track
 
 
 class EmbedType(Enum):
@@ -458,6 +513,8 @@ class ServerData:
         self.reminders: dict[datetime, set[int]] = {}
 
         self.vote_manager = VoteManager(self.repo, guild_id)
+        # One reading of the Spotify playlist at a time: two would both put a song there.
+        self.sync_lock = asyncio.Lock()
 
     @property
     def _config(self) -> dict[str, Any]:
@@ -644,6 +701,13 @@ async def add_missing_preview(embed: interactions.Embed, track_id: str) -> inter
     return preview_file
 
 
+def _linked(thing: dict[str, Any]) -> str:
+    """The name of a track, an artist or an album, linked when Spotify gives its page."""
+    name = str(thing.get("name") or "")
+    url = (thing.get("external_urls") or {}).get("spotify")
+    return f"[{name}]({url})" if name and url else name
+
+
 async def embed_song(
     song: dict,
     track: dict,
@@ -653,13 +717,16 @@ async def embed_song(
     icon: str | None = None,
     guild_id: str | int | None = None,
 ) -> tuple[interactions.Embed, interactions.File | None]:
-    """Build a Discord embed describing a Spotify track, plus an optional preview file.
+    """Build a Discord embed describing a song, plus an optional preview file.
+
+    *track* is Spotify's answer, or :func:`stored_track` without one.
 
     ``guild_id`` selects the guild's configured dashboard/playlist links; the
     corresponding field is omitted when the guild left the link empty.
     """
     if not person:
         person = song.get("added_by", "")
+    by = credit(person)
     links = guild_links(guild_id)
     icon = icon or links.icon
 
@@ -717,27 +784,26 @@ async def embed_song(
         title=settings["title"],
         author=False,
     )
-    embed.set_thumbnail(url=track["album"]["images"][0]["url"])
+    cover = cover_url(track)
+    if cover:
+        embed.set_thumbnail(url=cover)
 
     preview_url, preview_file = await fetch_audio_preview(track["id"])
     preview_text = preview_link(preview_url) if preview_url else ""
 
     embed.add_field(
         name=TITLE_FIELD,
-        value=f"[{track['name']}]({track['external_urls']['spotify']}){preview_text}",
+        value=f"{_linked(track)}{preview_text}",
         inline=True,
     )
     embed.add_field(
         name="Artiste",
-        value=", ".join(
-            f"[{artist['name']}]({artist['external_urls']['spotify']})"
-            for artist in track["artists"]
-        ),
+        value=", ".join(_linked(artist) for artist in track["artists"]) or "Inconnu",
         inline=True,
     )
     embed.add_field(
         name="Album",
-        value=f"[{track['album']['name']}]({track['album']['external_urls']['spotify']})",
+        value=_linked(track["album"]) or "Inconnu",
         inline=True,
     )
 
@@ -745,7 +811,7 @@ async def embed_song(
         embed.add_field(
             name="\u200b",
             value=(
-                f"Initialement ajoutée par <@{person}>"
+                f"Initialement ajoutée par {by}"
                 f"{' (ou pas)' if person == '108967780224614400' else ''}"
             ),
             inline=False,

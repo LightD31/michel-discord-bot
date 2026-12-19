@@ -117,17 +117,19 @@ def test_which_copies_and_which_links(load):
 
 
 async def test_the_task_skips_a_server_with_nothing_to_copy(load, monkeypatch):
-    module = load({"mirrorDeezer": True})
+    module = load({})
     ran = []
 
     async def mirror_service(self, server, settings, service):
         ran.append(service)
 
     monkeypatch.setattr(module.MirrorMixin, "_mirror_service", mirror_service)
-    server_of(monkeypatch, module, Repo(), connected=False)
     await module.MirrorMixin.mirror_playlists.callback(extension(module))
     assert ran == []
-    server_of(monkeypatch, module, Repo(), connected=True)
+    # Spotify disconnected: the other copies go on.
+    module = load({"mirrorDeezer": True})
+    monkeypatch.setattr(module.MirrorMixin, "_mirror_service", mirror_service)
+    server_of(monkeypatch, module, Repo(), connected=False)
     await module.MirrorMixin.mirror_playlists.callback(extension(module))
     assert ran == ["deezer"]
 

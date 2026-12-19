@@ -308,9 +308,6 @@ async def test_a_proposal_closes_on_a_strict_majority_of_yes(spotify, monkeypatc
             "album": {"name": "Album"},
         }
 
-    async def playlist_add_items(playlist_id, ids):
-        playlist.append(("spotify", ids))
-
     async def embed_song(**kwargs):
         return card("moduleSpotify", title=str(kwargs["embedtype"])), None
 
@@ -325,15 +322,14 @@ async def test_a_proposal_closes_on_a_strict_majority_of_yes(spotify, monkeypatc
     monkeypatch.setattr(spotify.proposals, "embed_message_vote_add", vote_embed)
     server = SimpleNamespace(
         guild_id=str(guild.id),
-        playlist_id="p",
         repo=Mirror(),
         spotify2discord={},
-        spotify=SimpleNamespace(track=track, playlist_add_items=playlist_add_items),
+        spotify=SimpleNamespace(track=track),
         vote_manager=spotify.common.VoteManager(repo, str(guild.id)),
     )
     harness = SimpleNamespace(bot=None)
 
     assert await spotify.proposals.ProposalsMixin.endvote(harness, TRACK, server)
 
-    assert bool(playlist) == added
+    assert playlist == ([TRACK] if added else [])  # the copies follow on their own
     assert message.components == [] and ("pas été ajoutée" not in message.content) == added

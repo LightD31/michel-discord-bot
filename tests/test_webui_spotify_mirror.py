@@ -193,7 +193,8 @@ async def test_the_card_shows_each_copy(site, token_dir, monkeypatch):
         request(), server_id="123"
     )
     status = json.loads(response.body)
-    youtube, deezer = status["services"]
+    spotify, youtube, deezer = status["services"]
+    assert not spotify["enabled"] and spotify["playlist_url"] is None
     assert status["callback_url"] == f"{BASE}/spotify/youtube/auth/callback"
     assert youtube["enabled"] and youtube["configured"] and youtube["connected"]
     assert youtube["playlist_url"] == "https://music.youtube.com/playlist?list=PL1"
@@ -376,3 +377,24 @@ async def test_only_admins_choose(site, playlist):
             body=mirror_routes.MatchRequest(spotify_id="b", target_id="dQw4w9WgXcQ"),
         )
     assert refused.value.status_code == 403
+
+
+# --- Spotify, one of the copies -----------------------------------------------------
+
+
+async def test_spotify_has_every_song_and_no_match_to_choose(site, token_dir, monkeypatch):
+    monkeypatch.setattr(mirror_routes, "SpotifyRepository", Repo)
+    response = await endpoint(
+        "/api/servers/{server_id}/spotify/mirror", Ctx(settings={"spotifyPlaylistId": "spl"})
+    )(request(), server_id="123")
+    spotify = json.loads(response.body)["services"][0]
+    assert spotify["enabled"] and spotify["playlist_url"].endswith("/playlist/spl")
+    assert spotify["found"] == spotify["tracks"] > 0 and spotify["unmatched"] == []
+    with pytest.raises(HTTPException) as refused:
+        await endpoint("/api/servers/{server_id}/spotify/mirror/{service}/match")(
+            request(),
+            server_id="123",
+            service="spotify",
+            body=mirror_routes.MatchRequest(spotify_id="a", target_id="x"),
+        )
+    assert refused.value.status_code == 404

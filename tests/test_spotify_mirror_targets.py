@@ -3,11 +3,13 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import spotipy
 
 from features.spotify import mirror_targets
 from features.spotify.mirror import MirrorTrack, PlaylistGone, PresentItem, QuotaExceeded
 from features.spotify.mirror_targets import (
     DeezerTarget,
+    SpotifyTarget,
     YoutubeTarget,
     deezer_candidate,
     playlist_link,
@@ -290,3 +292,54 @@ async def test_the_candidates_of_each_service(monkeypatch):
     assert [c.target_id for c in await mirror_targets.deezer_candidates("https://api", "q")] == [
         "10"
     ]
+
+
+# --- Spotify --------------------------------------------------------------------------
+
+
+def row(track_id, added_at="2026-12-01T10:00:00Z", **track):
+    return {"added_at": added_at, "track": {"id": track_id, "name": track_id, **track}}
+
+
+class SpotifyApi:
+    def __init__(self, *rows, unknown=()):
+        self.rows, self.unknown = list(rows), set(unknown)
+        self.calls: list[tuple] = []
+
+    async def playlist(self, playlist_id, fields):
+        return {"snapshot_id": "s1"}
+
+    async def playlist_tracks(self, playlist_id, limit, offset):
+        return {"items": self.rows[:2], "next": len(self.rows) > 2}
+
+    async def next(self, page):
+        return {"items": self.rows[2:], "next": None}
+
+    async def playlist_add_items(self, playlist_id, ids, position=None):
+        if self.unknown & set(ids):
+            raise spotipy.SpotifyException(400, -1, "invalid")
+        self.calls.append(("add", list(ids), position))
+
+    async def playlist_remove_all_occurrences_of_items(self, playlist_id, ids):
+        self.calls.append(("remove", list(ids)))
+
+
+async def test_spotify_lists_tracks_once_and_leaves_out_what_isnt_one():
+    api = SpotifyApi(
+        row("a"), row("b"), row("a"), row(None), row("ep", type="episode"), {"track": None}
+    )
+    target = SpotifyTarget(api)
+    assert await target.version("p") == "s1"
+    listed = await target.list_items("p")
+    assert [i.target_id for i in listed] == ["a", "b"]
+    assert listed[0].added_at == datetime(2026, 12, 1, 10, tzinfo=UTC)
+    assert listed[0].data["track"]["name"] == "a"
+    assert api.calls == [("remove", ["a"]), ("add", ["a"], 0)]
+
+
+async def test_one_track_spotify_doesnt_know_refuses_only_itself():
+    api = SpotifyApi(unknown={"bad"})
+    assert await SpotifyTarget(api).add("p", ["a", "bad", "b"]) == ["bad"]
+    assert [c[1] for c in api.calls] == [["a"], ["b"]]
+    await SpotifyTarget(api).remove("p", [PresentItem("a", "a"), PresentItem("a", "a")])
+    assert api.calls[-1] == ("remove", ["a"])

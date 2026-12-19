@@ -1,4 +1,4 @@
-// The copies of a server's Spotify playlist on YouTube and Deezer: the YouTube
+// The copies of a server's playlist on Spotify, YouTube and Deezer: the YouTube
 // account is connected here, like the Spotify one (spotify-auth.js); Deezer's
 // arl cookie is a module setting.
 import { html } from '../core/html.js';
@@ -26,7 +26,7 @@ function badge(s) {
 }
 
 function missingHelp(s) {
-    if (s.configured) return '';
+    if (s.configured || s.service === 'spotify') return '';  // Spotify's has its own card
     return s.service === 'youtube'
         ? html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le Client ID et le code secret Google dans les réglages, enregistre, puis connecte le compte.</div>`
         : html`<div class="u-c-text-muted u-fs-0_85rem">Renseigne le cookie arl de Deezer dans les réglages, puis enregistre.</div>`;
@@ -46,7 +46,7 @@ function serviceHtml(serverId, s, callbackUrl) {
             <div class="u-fs-0_9rem u-lh-1_6">
                 ${s.account && html`<div><strong>Compte :</strong> ${s.account}</div>`}
                 ${s.playlist_url && html`<div><strong>Playlist :</strong> <a href="${s.playlist_url}" target="_blank" rel="noopener noreferrer">${s.playlist_url}</a></div>`}
-                ${s.enabled && html`<div><strong>Titres :</strong> ${s.found} trouvés sur ${s.tracks}${s.pending ? `, ${s.pending} à chercher` : ''}${s.unmatched_count ? `, ${s.unmatched_count} introuvables` : ''}</div>`}
+                ${s.enabled && s.service !== 'spotify' && html`<div><strong>Titres :</strong> ${s.found} trouvés sur ${s.tracks}${s.pending ? `, ${s.pending} à chercher` : ''}${s.unmatched_count ? `, ${s.unmatched_count} introuvables` : ''}</div>`}
                 ${s.synced_at && html`<div><strong>Dernière copie complète :</strong> ${when(s.synced_at)}</div>`}
                 ${s.last_error && html`<div class="u-c-danger"><strong>Dernière erreur</strong> (${when(s.last_error.at)}) : ${s.last_error.message}</div>`}
             </div>
@@ -60,7 +60,7 @@ function serviceHtml(serverId, s, callbackUrl) {
                     </li>`)}</ul>
                     ${missing > 0 && html`<div class="u-c-text-muted">… et ${missing} autres (dans « Tous les titres »).</div>`}
                 </details>`}
-            ${s.enabled && s.tracks > 0 && html`
+            ${s.enabled && s.tracks > 0 && s.service !== 'spotify' && html`
                 <div class="u-mt-8">
                     <button class="btn btn-ghost btn-sm" data-click="showMirrorTracks"
                         data-click-args="${actionArgs(serverId, s.service, s.name)}">📋 Tous les titres…</button>
@@ -264,7 +264,7 @@ registerModuleCard('moduleSpotify', {
         className: 'u-mt-16',
         bodyId: 'spotify-mirror',
         title: '🔁 Copies de la playlist',
-        subtitle: 'La playlist principale, tenue à jour sur YouTube (et YouTube Music) et sur Deezer.',
+        subtitle: 'La playlist du serveur, tenue à jour sur Spotify, YouTube (et YouTube Music) et Deezer. Les chansons s\'ajoutent sur Spotify ou ici, sur Discord.',
     }),
     load: loadSpotifyMirror,
 });

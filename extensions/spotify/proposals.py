@@ -1,8 +1,8 @@
 """/musique proposer: a song put to the vote before it joins the playlist."""
 
 import re
+from typing import Any
 
-import spotipy
 from interactions import (
     ActionRow,
     AutocompleteContext,
@@ -38,7 +38,6 @@ from src.discord_ext.messages import (
     send_error,
 )
 from src.discord_ext.scopes import guild_scopes
-from src.integrations.spotify import spotifymongoformat
 
 from ._base import SpotifyBase
 from ._common import (
@@ -50,7 +49,10 @@ from ._common import (
     autocomplete_track_choices,
     embed_message_vote_add,
     embed_song,
+    find_song,
     has_legacy_ids,
+    song_url,
+    track_of,
     vote_cooldown,
 )
 
@@ -112,25 +114,21 @@ class ProposalsMixin(SpotifyBase):
         if str(ctx.channel_id) == str(server.channel_id):
             # Spotify and MongoDB can take longer than Discord's 3 s.
             await ctx.defer()
-            last_track_ids = await server.repo.playlist_track_ids()
+            playlist = await server.repo.playlist_track_ids()
             logger.info(
                 "/musique proposer '%s' utilisé par %s(id:%s)",
                 song,
                 ctx.author.username,
                 ctx.author_id,
             )
-            try:
-                track = await server.spotify.track(song, market="FR")
-                song = spotifymongoformat(
-                    track, ctx.author_id, spotify2discord=server.spotify2discord
-                )
-            except spotipy.exceptions.SpotifyException:
+            found = await find_song(server, song, str(ctx.author_id))
+            if found is None:
                 await send_error(ctx, "Cette chanson n'existe pas.")
                 logger.info("Commande /musique proposer utilisée avec une chanson inexistante")
                 return
-            data = await server.vote_manager.load_data()
-            song_ids = list(data.keys())
-            if song["_id"] not in last_track_ids and song["_id"] not in song_ids:
+            song, track = found
+            polls = await server.vote_manager.load_data()
+            if song["_id"] not in playlist and song["_id"] not in polls:
                 logger.debug("song : %s", song)
                 components = proposal_buttons(song["_id"])
                 time_deadline = add_vote_deadline(clock.now())
@@ -147,9 +145,9 @@ class ProposalsMixin(SpotifyBase):
                     content=(
                         f"On **ajoute** cette chanson à la playlist ? "
                         f"(Demandé par <@{ctx.author_id}>)\n"
-                        f"{track['external_urls']['spotify']}"
+                        f"{song_url(song)}"
                     ),
-                    embeds=embed,
+                    embeds=[embed],
                     files=[file] if file else None,
                     components=components,
                 )
@@ -161,6 +159,8 @@ class ProposalsMixin(SpotifyBase):
                         "author_id": ctx.author.id,
                         "deadline": time_deadline.timestamp(),
                         "votes": {str(ctx.author.id): "yes"},
+                        # What joins the playlist if it wins; who proposed it is above.
+                        "song": {k: v for k, v in song.items() if k != "added_by"},
                     },
                 )
                 logger.info("%s ajouté au vote par %s", track["name"], ctx.author.display_name)
@@ -251,23 +251,20 @@ class ProposalsMixin(SpotifyBase):
             # Posting the result removes the buttons, so this poll was closed before.
             logger.info("Vote pour %s déjà clos, suppression", song_id)
             return True
-        try:
-            track = await server.spotify.track(song_id, market="FR")
-            song = spotifymongoformat(
-                track, data[song_id]["author_id"], spotify2discord=server.spotify2discord
-            )
-        except spotipy.exceptions.SpotifyException as e:
-            logger.error("Spotify API Error while using /musique proposer: %s", e)
-            return False
+        poll = data[song_id]
+        song: dict[str, Any]
+        if poll.get("song"):
+            song = {**poll["song"], "added_by": str(poll["author_id"]), "added_at": clock.now()}
+            track = await track_of(server, song)
+        else:  # opened before the poll kept its song
+            found = await find_song(server, song_id, str(poll["author_id"]))
+            if found is None:
+                logger.error("Proposition %s : Spotify ne connaît pas cette chanson", song_id)
+                return False
+            song, track = found
         if add_vote_passes(yes_votes, no_votes):
-            logger.debug("song : %s", song)
+            # The copies follow: Spotify within a minute, the others at their next run.
             if await server.repo.add_playlist_item(song):
-                try:
-                    await server.spotify.playlist_add_items(server.playlist_id, [song["_id"]])
-                except Exception:
-                    # Undo the mirror entry so the next sweep retries the whole add.
-                    await server.repo.delete_playlist_item(song["_id"])
-                    raise
                 content = "La chanson a été ajoutée à la playlist."
             else:
                 # Added through /musique ajouter or straight in Spotify while the vote was open.
@@ -321,8 +318,6 @@ class ProposalsMixin(SpotifyBase):
     async def check_for_end(self):
         """Hourly sweep: close any add-with-vote poll whose deadline has passed."""
         for server in SERVERS.values():
-            if not server.connected:
-                continue  # no Spotify account connected here yet (P36)
             with log_context.scope(guild_id=server.guild_id):
                 try:
                     data = await server.vote_manager.load_data()
