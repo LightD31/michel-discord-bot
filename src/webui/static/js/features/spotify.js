@@ -117,7 +117,7 @@ export const spotifyValueLabels = {
     },
 };
 
-// A song added on one of these names it: they don't say who added it.
+// A song added on one of these names the service, not a person.
 const ADDED_ON = { youtube: 'YouTube', deezer: 'Deezer' };
 
 export async function spotifyNameResolver(serverId, d) {
