@@ -1,7 +1,7 @@
 """Deezer, on the account of a server's ``arl`` cookie. No Discord imports.
 
 Deezer gives no new developer applications, so a server's copy of its
-Spotify playlist is written the way Deezer's own web player does: through its
+playlist is written the way Deezer's own web player does: through its
 gateway (``moduleSpotify.deezerGatewayUrl``), logged in by the ``arl`` cookie
 of the account that owns the copy (``deezerArl``, a module secret bound to that
 URL). It isn't a public API: Deezer can change it, and its terms don't provide

@@ -184,7 +184,7 @@ TASK_LABELS: dict[str, str] = {
     "Satisfactory.update_message": "Statut du serveur Satisfactory",
     "ExchangeMixin.parcel_reminders": "Rappels des colis du Père Noël Secret",
     "SpeedonsExtension.get_speedons_schedule": "Planning Speedons",
-    "PlaylistMixin.check_playlist_changes": "Suivi de la playlist",
+    "PlaylistMixin.check_playlist_changes": "Playlist et sa copie Spotify",
     "PlaylistMixin.new_titles_playlist": "Playlist des nouveautés",
     "DailyVoteMixin.randomvote": "Vote du jour",
     "VoteRemindersMixin.reminder_check": "Rappels de vote",

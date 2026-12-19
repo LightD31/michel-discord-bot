@@ -1,4 +1,4 @@
-"""The services the Spotify playlist is copied to, as :class:`~features.spotify.mirror.MirrorTarget`.
+"""The services the playlist is copied to, as :class:`~features.spotify.mirror.MirrorTarget`.
 
 Each adapter turns its client's errors into the mirror's (``PlaylistGone``,
 ``QuotaExceeded``) and its search results into ``Candidate`` objects for
@@ -12,6 +12,9 @@ from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
+import spotipy
+
+from features.spotify.duplicates import plan_duplicate_removal
 from features.spotify.mirror import (
     Candidate,
     MirrorTrack,
@@ -22,17 +25,20 @@ from features.spotify.mirror import (
     pick_match,
     score,
 )
+from features.spotify.songs import DEEZER, SERVICE_NAMES, SPOTIFY, YOUTUBE
+from features.spotify.stats import parse_timestamp
 from src.integrations import deezer
 from src.integrations.youtube_playlists import YoutubeAccount, YoutubeError, search_music
 
-YOUTUBE = "youtube"
-DEEZER = "deezer"
+# The copies a server turns on; Spotify's is its "Playlist Spotify" setting.
 SERVICES = (YOUTUBE, DEEZER)
-SERVICE_NAMES = {YOUTUBE: "YouTube", DEEZER: "Deezer"}
 
 # Changes per run: 20 YouTube changes are 1,000 of the day's 10,000 units.
 YOUTUBE_WRITES_PER_RUN = 20
 DEEZER_WRITES_PER_RUN = 200
+SPOTIFY_WRITES_PER_RUN = 200
+# How many tracks Spotify takes per call.
+_SPOTIFY_PAGE = 100
 # YouTube's short-term limit on writes: wait that long rather than retry at once.
 _RATE_LIMIT_PAUSE = timedelta(hours=1)
 
@@ -98,6 +104,82 @@ def search_query(track: MirrorTrack) -> str:
     return f"{artist} {search_title(track.name)}".strip()
 
 
+# --- Spotify ----------------------------------------------------------------------
+
+
+class SpotifyTarget:
+    """The server's Spotify playlist, on its own account (``src/integrations/spotify.py``)."""
+
+    service = SPOTIFY
+    max_writes = SPOTIFY_WRITES_PER_RUN
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+
+    async def version(self, playlist_id: str) -> str | None:
+        data = await self._client.playlist(playlist_id, fields="snapshot_id")
+        return str(data["snapshot_id"])
+
+    async def account(self) -> tuple[str, str]:
+        return "", ""  # the playlist is a setting: whose it is doesn't matter
+
+    async def create_playlist(self, title: str, description: str) -> str:
+        raise NotImplementedError("the Spotify playlist is a setting")
+
+    async def list_items(self, playlist_id: str) -> list[PresentItem]:
+        """The playlist's tracks; second copies are collapsed into the first on the way.
+
+        Spotify keeps a track added twice twice, and removes every copy at once:
+        it goes back where the first one was. Local files and episodes are left out.
+        """
+        page = await self._client.playlist_tracks(
+            playlist_id=playlist_id, limit=_SPOTIFY_PAGE, offset=0
+        )
+        rows = list(page["items"])
+        while page["next"]:
+            page = await self._client.next(page)
+            rows.extend(page["items"])
+        ids = [(row.get("track") or {}).get("id") for row in rows]
+        for twice, position in plan_duplicate_removal(ids):
+            await self._client.playlist_remove_all_occurrences_of_items(playlist_id, [twice])
+            await self._client.playlist_add_items(playlist_id, [twice], position=position)
+        items: dict[str, PresentItem] = {}
+        for track_id, row in zip(ids, rows, strict=True):
+            if track_id and (row["track"].get("type") or "track") == "track":
+                added_at = parse_timestamp(row.get("added_at"))
+                items.setdefault(track_id, PresentItem(track_id, track_id, added_at, row))
+        return list(items.values())
+
+    async def find(self, track: MirrorTrack) -> str | None:
+        return track.spotify_id
+
+    async def add(self, playlist_id: str, target_ids: Sequence[str]) -> list[str]:
+        refused: list[str] = []
+        for start in range(0, len(target_ids), _SPOTIFY_PAGE):
+            chunk = list(target_ids[start : start + _SPOTIFY_PAGE])
+            try:
+                await self._client.playlist_add_items(playlist_id, chunk)
+            except spotipy.SpotifyException as e:
+                if e.http_status != 400:
+                    raise
+                # One unknown track refuses the whole call: find which.
+                for track_id in chunk:
+                    try:
+                        await self._client.playlist_add_items(playlist_id, [track_id])
+                    except spotipy.SpotifyException as one:
+                        if one.http_status != 400:
+                            raise
+                        refused.append(track_id)
+        return refused
+
+    async def remove(self, playlist_id: str, items: Sequence[PresentItem]) -> None:
+        ids = list(dict.fromkeys(item.target_id for item in items))
+        for start in range(0, len(ids), _SPOTIFY_PAGE):
+            await self._client.playlist_remove_all_occurrences_of_items(
+                playlist_id, ids[start : start + _SPOTIFY_PAGE]
+            )
+
+
 # --- YouTube ----------------------------------------------------------------------
 
 
@@ -137,6 +219,9 @@ class YoutubeTarget:
         if error.reason == "playlistNotFound":
             return PlaylistGone(str(error))
         return error
+
+    async def version(self, playlist_id: str) -> str | None:
+        return None
 
     async def account(self) -> tuple[str, str]:
         try:
@@ -226,6 +311,9 @@ class DeezerTarget:
         self._api = api
         self._public = public
 
+    async def version(self, playlist_id: str) -> str | None:
+        return None
+
     async def account(self) -> tuple[str, str]:
         return self._session.user_id, self._session.user_name
 
@@ -266,8 +354,10 @@ __all__ = [
     "DEEZER",
     "SERVICES",
     "SERVICE_NAMES",
+    "SPOTIFY",
     "YOUTUBE",
     "DeezerTarget",
+    "SpotifyTarget",
     "YoutubeTarget",
     "deezer_candidate",
     "deezer_candidates",

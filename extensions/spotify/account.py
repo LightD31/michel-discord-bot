@@ -1,8 +1,8 @@
 """The server's logins: tell its members when one ended, and before Spotify's does.
 
 Spotify ends a login six months after an admin connected the account
-(``src/integrations/spotify.py``). The playlist and the votes then stop, which
-nobody was told: on 2026-12-07 they stopped for eleven days. Each notice goes
+(``src/integrations/spotify.py``). Its copy of the playlist then stops, which
+nobody was told: on 2026-12-07 it stopped for eleven days. Each notice goes
 once per login to the server's Spotify channel, with a button to the module page.
 
 YouTube and Deezer, where the playlist is copied, give no date: the copies' task
@@ -53,7 +53,9 @@ def login_notice_card(notice: LoginNotice) -> Embed:
             "error",
             title="🔌 Spotify est déconnecté",
             description=(
-                "Spotify a mis fin à ma connexion : la playlist et les votes sont en pause.\n"
+                "Spotify a mis fin à ma connexion : la playlist n'y est plus tenue à jour. "
+                "Les votes et les ajouts continuent ici, et Spotify se rattrapera une fois "
+                "reconnecté.\n"
                 "Un administrateur peut reconnecter le compte depuis la page du module Spotify, "
                 "dans le tableau de bord."
             ),
@@ -65,8 +67,8 @@ def login_notice_card(notice: LoginNotice) -> Embed:
         title="⏳ Spotify sera bientôt déconnecté",
         description=(
             f"Ma connexion à Spotify se termine {when.format(TimestampStyles.RelativeTime)}, "
-            f"le {when.format(TimestampStyles.LongDate)}. Sans elle, la playlist et les votes "
-            "se mettent en pause.\n"
+            f"le {when.format(TimestampStyles.LongDate)}. Sans elle, la playlist n'y est plus "
+            "tenue à jour.\n"
             "Un administrateur peut reconnecter le compte dès maintenant depuis la page du "
             "module Spotify, dans le tableau de bord : c'est reparti pour six mois."
         ),

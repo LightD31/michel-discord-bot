@@ -1,26 +1,29 @@
-"""MongoDB I/O for the Spotify feature — playlist mirror, votes, and reminders.
+"""MongoDB I/O for the Spotify feature — the playlist, its copies, votes, and reminders.
 
 One thin async method per persistence operation used by the Spotify
 extension. Collections live in each guild's database:
 
-- ``playlistItemsFull`` — mirror of the live Spotify playlist tracks.
+- ``playlistItemsFull`` — the playlist itself (``songs.py``); every service copies it.
+- ``playlist_removed``  — when each song that left the playlist did.
 - ``votes``             — daily keep/remove poll archive (one doc per track).
 - ``vote_infos``        — pointer to the current poll (single ``current`` doc).
-- ``snapshot``          — playlist snapshot id / total duration / length.
+- ``snapshot``          — the playlist's total duration / length, as the recap last showed them.
 - ``reminders``         — vote reminder times and subscribed user ids.
 - ``addwithvotes``      — pending add-with-vote polls.
-- ``mirror_state``      — per service (YouTube, Deezer), the playlist copied to.
-- ``mirror_tracks``     — per service and Spotify track, the service's id for it.
+- ``mirror_state``      — per service (Spotify, YouTube, Deezer), the copy kept there.
+- ``mirror_tracks``     — per service (not Spotify) and song, the service's id for it.
 """
 
+from collections.abc import Collection, Mapping
 from datetime import datetime
 from typing import Any
 
-from pymongo import ReturnDocument
+from pymongo import ReturnDocument, UpdateOne
 
 from src.core.db import GuildRepository, translates_db_errors
 
 PLAYLIST_COLLECTION = "playlistItemsFull"
+REMOVED_COLLECTION = "playlist_removed"
 VOTES_COLLECTION = "votes"
 VOTE_INFOS_COLLECTION = "vote_infos"
 SNAPSHOT_COLLECTION = "snapshot"
@@ -78,15 +81,15 @@ class SpotifyRepository(GuildRepository):
 
     @translates_db_errors
     async def playlist_track_ids(self) -> list[str]:
-        """Return the distinct ``_id`` values of the mirrored playlist."""
+        """Return the ``_id`` of every song of the playlist."""
         return await self._col(PLAYLIST_COLLECTION).distinct("_id")
 
     @translates_db_errors
     async def add_playlist_item(self, song: dict[str, Any]) -> bool:
-        """Mirror *song* unless its ``_id`` is already there; return whether it was added.
+        """Add *song* unless its ``_id`` is already there; return whether it was added.
 
-        A track can reach the mirror by several paths (``/musique ajouter``, a won
-        add-with-vote poll, the playlist sync), so a second add is a no-op
+        A song can join by several paths (``/musique ajouter``, a won add-with-vote
+        poll, someone adding it on Spotify), so a second add is a no-op
         rather than a duplicate-key error.
         """
         fields = {k: v for k, v in song.items() if k != "_id"}
@@ -107,13 +110,55 @@ class SpotifyRepository(GuildRepository):
         return await self._col(PLAYLIST_COLLECTION).find_one({"_id": track_id})
 
     @translates_db_errors
-    async def pop_playlist_item(self, track_id: str) -> dict[str, Any] | None:
-        """Delete a playlist item and return the removed document."""
-        return await self._col(PLAYLIST_COLLECTION).find_one_and_delete({"_id": track_id})
+    async def remove_playlist_item(self, song_id: str, at: datetime) -> dict[str, Any] | None:
+        """Take a song out of the playlist; its document, ``None`` when it wasn't there.
+
+        The date is written first: a copy read in between doesn't take the song
+        for one someone just added.
+        """
+        await self._col(REMOVED_COLLECTION).update_one(
+            {"_id": song_id}, {"$set": {"at": at}}, upsert=True
+        )
+        return await self._col(PLAYLIST_COLLECTION).find_one_and_delete({"_id": song_id})
 
     @translates_db_errors
-    async def delete_playlist_item(self, track_id: str) -> None:
-        await self._col(PLAYLIST_COLLECTION).delete_one({"_id": track_id})
+    async def removed_songs(self) -> dict[str, datetime]:
+        """When each song that left the playlist did (one added again may still be there)."""
+        return {doc["_id"]: doc["at"] async for doc in self._col(REMOVED_COLLECTION).find({})}
+
+    @translates_db_errors
+    async def record_past_removals(self, song_ids: Collection[str], at: datetime) -> None:
+        """Date the removals from before the dates were kept; a known date stays."""
+        await self._col(REMOVED_COLLECTION).bulk_write(
+            [
+                UpdateOne({"_id": song_id}, {"$setOnInsert": {"at": at}}, upsert=True)
+                for song_id in song_ids
+            ]
+        )
+
+    @translates_db_errors
+    async def postpone_removals(self, song_ids: Collection[str], at: datetime) -> None:
+        """The bot itself put these on a copy until *at*: only later is someone adding them."""
+        await self._col(REMOVED_COLLECTION).update_many(
+            {"_id": {"$in": list(song_ids)}}, {"$max": {"at": at}}
+        )
+
+    @translates_db_errors
+    async def set_playlist_images(self, images: Mapping[str, str]) -> None:
+        """Keep the cover of songs stored before it was kept."""
+        await self._col(PLAYLIST_COLLECTION).bulk_write(
+            [
+                UpdateOne({"_id": song_id, "image": {"$exists": False}}, {"$set": {"image": url}})
+                for song_id, url in images.items()
+            ]
+        )
+
+    @translates_db_errors
+    async def playlist_totals(self) -> tuple[int, int]:
+        """How many songs the playlist has, and their length in milliseconds."""
+        pipeline = [{"$group": {"_id": None, "songs": {"$sum": 1}, "ms": {"$sum": "$duration_ms"}}}]
+        rows = await (await self._col(PLAYLIST_COLLECTION).aggregate(pipeline)).to_list()
+        return (rows[0]["songs"], rows[0]["ms"]) if rows else (0, 0)
 
     @translates_db_errors
     async def find_playlist_items(self, query: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -262,7 +307,14 @@ class SpotifyRepository(GuildRepository):
                     "account_name": account_name,
                     "playlist_id": playlist_id,
                 },
-                "$unset": {"synced": "", "checked_at": ""},
+                "$unset": {
+                    "synced": "",
+                    "checked_at": "",
+                    "version": "",
+                    "placed": "",
+                    "puts": "",
+                    "suspect": "",
+                },
             },
             upsert=True,
         )
@@ -289,12 +341,43 @@ class SpotifyRepository(GuildRepository):
         )
 
     @translates_db_errors
-    async def mark_mirror_synced(self, service: str, digest: str, at: datetime) -> None:
-        """The copy matched the playlist named by *digest* at *at*."""
+    async def mark_mirror_synced(
+        self, service: str, digest: str, at: datetime, *, version: str | None, placed: list[str]
+    ) -> None:
+        """The copy matched the playlist named by *digest* at *at*, with *placed* in it."""
         await self._col(MIRROR_STATE_COLLECTION).update_one(
             {"_id": service},
-            {"$set": {"synced": digest, "checked_at": at}, "$unset": {"last_error": ""}},
+            {
+                "$set": {
+                    "synced": digest,
+                    "checked_at": at,
+                    "version": version,
+                    "placed": placed,
+                },
+                "$unset": {"last_error": "", "suspect": ""},
+            },
         )
+
+    @translates_db_errors
+    async def suspect_mirror_loss(self, service: str, placed: int) -> None:
+        """The copy lost many songs at once: believed if the next run still reads *placed*."""
+        await self._col(MIRROR_STATE_COLLECTION).update_one(
+            {"_id": service}, {"$set": {"suspect": placed}}
+        )
+
+    @translates_db_errors
+    async def record_mirror_puts(
+        self, service: str, put: Mapping[str, int], seen: Collection[str], at: datetime
+    ) -> None:
+        """Count the times each track was *put* on the copy without showing; forget those *seen*."""
+        update: dict[str, Any] = {}
+        if put:
+            update["$set"] = {f"puts.{target}": {"n": n, "at": at} for target, n in put.items()}
+        forget = {f"puts.{target}": "" for target in seen if target not in put}
+        if forget:
+            update["$unset"] = forget
+        if update:
+            await self._col(MIRROR_STATE_COLLECTION).update_one({"_id": service}, update)
 
     @translates_db_errors
     async def record_mirror_error(self, service: str, message: str, at: datetime) -> None:
@@ -321,7 +404,7 @@ class SpotifyRepository(GuildRepository):
 
     @translates_db_errors
     async def mirror_matches(self, service: str) -> dict[str, dict[str, Any]]:
-        """Each Spotify track searched on *service*, by Spotify id."""
+        """Each song searched on *service*, by its id in the playlist."""
         return {
             doc["spotify_id"]: doc
             async for doc in self._col(MIRROR_TRACKS_COLLECTION).find({"service": service})
@@ -333,7 +416,7 @@ class SpotifyRepository(GuildRepository):
     ) -> None:
         """Record what the search for *track* (a ``MirrorTrack``) found on *service*.
 
-        One upsert per track, keyed by service and Spotify id: a second search
+        One upsert per song, keyed by service and song id: a second search
         overwrites the first.
         """
         await self._col(MIRROR_TRACKS_COLLECTION).update_one(

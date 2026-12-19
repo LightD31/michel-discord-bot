@@ -1,17 +1,18 @@
-"""Copies of the Spotify playlist on YouTube and Deezer (features/spotify/mirror.py).
+"""The playlist's copies on each service (features/spotify/mirror.py).
 
 Matching a Spotify track to a search result, planning a run's changes, and a
 run against an in-memory store and service.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
+from spotify_fakes import CopyStore
 
 from features.spotify.mirror import (
     FULL_CHECK_EVERY,
     MATCH_PER_RUN,
+    PUT_AGAIN_AFTER,
     RETRY_UNMATCHED,
     Candidate,
     MirrorTrack,
@@ -130,31 +131,40 @@ def items(*targets: str) -> list[PresentItem]:
     return [PresentItem(f"item-{i}", t) for i, t in enumerate(targets)]
 
 
-def test_the_plan_adds_whats_missing_in_spotifys_order():
-    plan = plan_sync(["a", "b", "c"], {"a": "A", "b": "B", "c": "C"}, items("B"), {"A", "B", "C"})
-    assert plan.add == ["A", "C"] and plan.remove == []
-
-
-def test_the_plan_removes_what_left_spotify_but_not_what_was_added_by_hand():
-    present = items("A", "OLD", "MANUAL")
-    plan = plan_sync(["a"], {"a": "A", "old": "OLD"}, present, {"A", "OLD"})
-    assert plan.remove == [present[1]] and plan.add == []
+def test_the_plan_adds_whats_missing_in_order():
+    plan = plan_sync(["A", "B", "C"], items("B"))
+    assert plan.add == ["A", "C"] and plan.remove == [] and plan.new == []
 
 
 def test_the_plan_removes_a_second_copy():
     present = items("A", "A")
-    plan = plan_sync(["a"], {"a": "A"}, present, {"A"})
+    plan = plan_sync(["A"], present)
     assert plan.remove == [present[1]] and plan.add == []
 
 
-def test_two_spotify_tracks_found_as_the_same_one_are_added_once():
-    plan = plan_sync(["a", "b"], {"a": "X", "b": "X"}, [], {"X"})
-    assert plan.add == ["X"]
+@pytest.mark.parametrize("imports", [True, False])
+def test_an_unknown_entry_joins_the_playlist_from_spotify_only(imports):
+    present = items("A", "THEIRS")
+    plan = plan_sync(["A"], present, imports=imports)
+    assert plan.new == ([present[1]] if imports else []) and plan.remove == []
 
 
-def test_a_track_not_found_is_left_out():
-    plan = plan_sync(["a", "b"], {"a": None, "b": "B"}, [], {"B"})
-    assert plan.add == ["B"]
+@pytest.mark.parametrize(
+    ("left_at", "added_at", "new"),
+    [
+        (NOW, NOW - timedelta(days=3), False),  # the copy hasn't dropped it yet
+        (NOW, NOW + timedelta(seconds=20), False),  # the bot's own entry, put while it left
+        (NOW, NOW + timedelta(hours=1), True),  # someone added it again
+        (NOW, None, False),  # the service doesn't say when
+        (None, NOW, False),  # it left before the bot kept the dates
+    ],
+)
+def test_a_song_that_left_comes_back_only_when_added_again(left_at, added_at, new):
+    entry = PresentItem("i", "OLD", added_at)
+    plan = plan_sync(["A"], [entry], left={"OLD": left_at}, imports=True)
+    assert (plan.new, plan.remove) == (([entry], []) if new else ([], [entry]))
+    elsewhere = plan_sync(["A"], [entry], left={"OLD": left_at})
+    assert elsewhere.new == [] and elsewhere.remove == [entry]
 
 
 def test_the_digest_ignores_the_order():
@@ -177,41 +187,6 @@ def test_youtubes_quota_starts_again_at_midnight_in_california(now, reset):
 # --- A run ---------------------------------------------------------------------------
 
 
-class Store:
-    """``SpotifyRepository``'s mirror methods, in memory."""
-
-    def __init__(self, state: dict[str, Any] | None = None) -> None:
-        self.state: dict[str, Any] = dict(state or {})
-        self.matches: dict[str, dict[str, Any]] = {}
-
-    async def mirror_state(self, service):
-        return dict(self.state) if self.state else None
-
-    async def set_mirror_playlist(self, service, account_id, account_name, playlist_id):
-        self.state.update(account_id=account_id, account_name=account_name)
-        self.state["playlist_id"] = playlist_id
-        self.state.pop("synced", None)
-
-    async def set_mirror_account_name(self, service, account_name):
-        self.state["account_name"] = account_name
-
-    async def forget_mirror_playlist(self, service, playlist_id):
-        if self.state.get("playlist_id") == playlist_id:
-            del self.state["playlist_id"]
-
-    async def pause_mirror(self, service, until):
-        self.state["paused_until"] = until
-
-    async def mark_mirror_synced(self, service, digest, at):
-        self.state.update(synced=digest, checked_at=at)
-
-    async def mirror_matches(self, service):
-        return {k: dict(v) for k, v in self.matches.items()}
-
-    async def save_mirror_match(self, service, track, target_id, retry_at):
-        self.matches[track.spotify_id] = {"target_id": target_id, "retry_at": retry_at}
-
-
 class Service:
     """A service whose catalogue has a track per Spotify id, upper-cased."""
 
@@ -227,6 +202,9 @@ class Service:
         self.quota_after: int | None = None
         self.writes = 0
         self.made = 0
+
+    async def version(self, playlist_id):
+        return None
 
     async def account(self):
         return self.acct
@@ -287,7 +265,7 @@ async def run(store, service, ids, *, now=NOW, **kwargs):
 
 
 async def test_the_first_run_creates_the_playlist_and_fills_it():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     report = await run(store, service, ["a", "b"])
     assert report.created and report.added == 2 and report.complete
     assert service.content() == ["A", "B"]
@@ -300,41 +278,171 @@ async def test_a_new_playlist_the_service_cant_read_yet_is_kept():
         async def list_items(self, playlist_id):
             raise PlaylistGone(playlist_id)  # YouTube, just after the creation
 
-    store, service = Store(), SlowService()
+    store, service = CopyStore(), SlowService()
     report = await run(store, service, ["a", "b"])
     assert report.created and report.added == 2
     assert store.state["playlist_id"] == "pl1" and service.content() == ["A", "B"]
 
 
-async def test_an_unchanged_playlist_costs_no_call_until_the_daily_check():
-    store, service = Store(), Service()
+async def test_an_unchanged_playlist_costs_no_call_until_the_next_check():
+    store, service = CopyStore(), Service()
     await run(store, service, ["a"])
     service.searched.clear()
     assert (await run(store, service, ["a"], now=NOW + timedelta(hours=1))).skipped == "à jour"
-    # The daily check puts back what was removed by hand.
+    # The next check puts back what someone deleted there.
     service.playlists["pl1"].clear()
     report = await run(store, service, ["a"], now=NOW + FULL_CHECK_EVERY)
-    assert report.added == 1 and service.content() == ["A"]
+    assert report.added == 1 and report.put_back == ["a"] and service.content() == ["A"]
     assert service.searched == []  # known: not searched again
 
 
-async def test_spotifys_changes_are_followed():
-    store, service = Store(), Service()
+async def test_the_playlists_changes_are_followed_and_a_foreign_entry_left_alone():
+    store, service = CopyStore(), Service()
     await run(store, service, ["a", "b"])
-    service.playlists["pl1"].append(PresentItem("manual", "BYHAND"))
+    service.playlists["pl1"].append(PresentItem("theirs", "THEIRS"))
+    store.removed["a"] = NOW
     report = await run(store, service, ["b", "c"])
-    assert (report.added, report.removed) == (1, 1)
-    assert service.content() == ["B", "BYHAND", "C"]
+    assert (report.added, report.removed, report.put_back, report.new) == (1, 1, [], [])
+    assert service.content() == ["B", "THEIRS", "C"]
+    assert report.complete  # nothing to take in: up to date
+    assert (await run(store, service, ["b", "c"])).skipped == "à jour"
+
+
+async def test_a_song_added_on_spotify_is_reported_until_it_is_taken_in():
+    store, service = CopyStore(), Fixed("a", "theirs")
+    for _ in range(2):
+        report = await fixed_run(store, service, ["a"])
+        assert [i.target_id for i in report.new] == ["theirs"] and not report.complete
+    assert (await fixed_run(store, service, ["a", "theirs"])).complete
+
+
+async def test_a_song_removed_before_the_dates_were_kept_can_be_added_again():
+    store, service = CopyStore(), Fixed("a", "b")
+    store.matches["b"] = {"target_id": None}  # known, and no longer in the playlist
+    report = await fixed_run(store, service, ["a"])
+    assert report.removed == 1 and service.content("fixed") == ["a"]
+    assert store.removed == {"b": NOW}
+    later = NOW + timedelta(days=2)
+    service.playlists["fixed"].append(PresentItem("again", "b", later))
+    report = await fixed_run(store, service, ["a"], now=later)
+    assert [i.target_id for i in report.new] == ["b"] and service.content("fixed") == ["a", "b"]
+
+
+async def test_an_empty_playlist_never_empties_a_copy():
+    """A new server, or a lost database: only what is known to have left goes."""
+    store, service = CopyStore(), Service()
+    await run(store, service, ["a", "b", "c"])
+    store.removed["c"] = NOW
+    report = await run(store, service, [])
+    assert report.removed == 1 and service.content() == ["A", "B"]
+
+
+async def test_half_a_playlist_is_read_twice_before_it_is_believed():
+    ids = [f"t{i}" for i in range(20)]
+    store, service = CopyStore(), Service()
+    service.max_writes = 100
+    await run(store, service, ids)
+    whole = list(service.playlists["pl1"])
+    service.playlists["pl1"] = []
+    first = await run(store, service, ids, now=NOW + FULL_CHECK_EVERY)
+    assert "20 titres disparus" in first.skipped and first.added == 0
+    # The service was wrong: nothing was put there twice.
+    service.playlists["pl1"] = whole
+    assert (await run(store, service, ids, now=NOW + FULL_CHECK_EVERY)).added == 0
+    # Emptied for good: put back at the second reading.
+    service.playlists["pl1"] = []
+    later = NOW + 2 * FULL_CHECK_EVERY
+    await run(store, service, ids, now=later)
+    report = await run(store, service, ids, now=later)
+    assert report.added == 20 and len(report.put_back) == 20
+
+
+async def test_a_song_the_service_never_shows_isnt_put_there_at_each_run():
+    class Blind(Service):
+        async def list_items(self, playlist_id):
+            return []
+
+    store, service = CopyStore(), Blind()
+    at = NOW
+    await run(store, service, ["a"], now=at)
+    puts = []
+    for _ in range(40):
+        at += timedelta(hours=1)
+        store.state.pop("synced", None)
+        puts.append((await run(store, service, ["a"], now=at)).added)
+    assert timedelta(hours=1) == PUT_AGAIN_AFTER
+    assert [i for i, n in enumerate(puts) if n] == [0, 4, 20]  # after 1 h, 4 h, 16 h
+
+
+async def test_a_song_that_leaves_while_it_is_put_isnt_taken_for_a_new_one():
+    store, service = CopyStore(), Service()
+    store.matches["a"] = {"target_id": "A"}
+
+    class Leaving(Service):
+        async def add(self, playlist_id, target_ids):
+            store.removed["a"] = NOW - timedelta(minutes=10)  # /musique retirer, meanwhile
+            entries = self.playlists[playlist_id]
+            entries += [PresentItem(t, t, NOW + timedelta(seconds=1)) for t in target_ids]
+            return []
+
+    service = Leaving()
+    await run(store, service, ["a", "b"])
+    report = await run(store, service, ["b"])
+    assert report.new == [] and report.removed == 1 and service.content() == ["B"]
+
+
+class Fixed(Service):
+    """A playlist the bot didn't make, with a version (Spotify's)."""
+
+    service = "spotify"
+
+    def __init__(self, *present, **kwargs):
+        super().__init__(**kwargs)
+        self.playlists["fixed"] = [PresentItem(t, t, NOW - timedelta(days=9)) for t in present]
+        self.reads = 0
+
+    async def account(self):
+        raise AssertionError("the playlist is a setting")
+
+    async def version(self, playlist_id):
+        return str(self.content("fixed"))
+
+    async def list_items(self, playlist_id):
+        self.reads += 1
+        return await super().list_items(playlist_id)
+
+
+async def fixed_run(store, service, ids, **kwargs):
+    return await run(store, service, ids, playlist_id="fixed", **kwargs)
+
+
+async def test_a_songs_own_id_needs_no_search_and_the_version_says_when_to_read():
+    store, service = CopyStore(), Fixed("a")
+    report = await fixed_run(store, service, ["a", "b"])
+    assert service.searched == [] and report.added == 1 and not report.created
+    await fixed_run(store, service, ["a", "b"])  # its own change moved the version
+    assert service.reads == 2
+    assert (await fixed_run(store, service, ["a", "b"])).skipped == "à jour" and service.reads == 2
+    service.playlists["fixed"].pop(0)
+    report = await fixed_run(store, service, ["a", "b"])
+    assert report.put_back == ["a"] and service.content("fixed") == ["b", "a"]
+
+
+async def test_another_spotify_playlist_gets_every_song_and_gives_its_own():
+    store, service = CopyStore({"playlist_id": "old", "synced": "x", "placed": ["a"]}), Fixed("z")
+    report = await fixed_run(store, service, ["a"])
+    assert [i.target_id for i in report.new] == ["z"] and report.put_back == []
+    assert store.state["playlist_id"] == "fixed" and service.content("fixed") == ["z", "a"]
 
 
 async def test_a_track_not_found_is_searched_again_a_week_later():
-    store, service = Store(), Service(missing={"b"})
+    store, service = CopyStore(), Service(missing={"b"})
     report = await run(store, service, ["a", "b"])
     assert report.unmatched == 1 and report.complete and service.content() == ["A"]
     assert store.matches["b"] == {"target_id": None, "retry_at": NOW + RETRY_UNMATCHED}
 
     service.searched.clear()
-    later = NOW + FULL_CHECK_EVERY
+    later = NOW + timedelta(days=1)
     await run(store, service, ["a", "b"], now=later)
     assert service.searched == []
     service.missing.clear()
@@ -344,7 +452,7 @@ async def test_a_track_not_found_is_searched_again_a_week_later():
 
 async def test_a_long_playlist_is_searched_over_several_runs():
     ids = [f"t{i}" for i in range(MATCH_PER_RUN + 5)]
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     service.max_writes = 100
     first = await run(store, service, ids)
     assert first.matched == MATCH_PER_RUN and not first.complete
@@ -354,7 +462,7 @@ async def test_a_long_playlist_is_searched_over_several_runs():
 
 
 async def test_the_writes_per_run_are_capped():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     service.max_writes = 2
     report = await run(store, service, ["a", "b", "c"])
     assert report.added == 2 and not report.complete
@@ -363,7 +471,7 @@ async def test_the_writes_per_run_are_capped():
 
 
 async def test_a_spent_quota_pauses_the_copy_until_it_starts_again():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     service.quota_after = 1
     with pytest.raises(QuotaExceeded):
         await run(store, service, ["a", "b"])
@@ -377,7 +485,7 @@ async def test_a_spent_quota_pauses_the_copy_until_it_starts_again():
 
 
 async def test_a_playlist_deleted_by_hand_is_made_again():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     await run(store, service, ["a"])
     del service.playlists["pl1"]
     store.state.pop("synced")
@@ -388,7 +496,7 @@ async def test_a_playlist_deleted_by_hand_is_made_again():
 
 
 async def test_another_account_gets_its_own_playlist():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     await run(store, service, ["a"])
     store.state.pop("synced")
     service.acct = ("other", "Autre compte")
@@ -398,7 +506,7 @@ async def test_another_account_gets_its_own_playlist():
 
 
 async def test_a_renamed_account_keeps_its_playlist():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     await run(store, service, ["a"])
     store.state.pop("synced")
     service.acct = ("acc", "Nouveau nom")
@@ -407,14 +515,14 @@ async def test_a_renamed_account_keeps_its_playlist():
 
 
 async def test_a_track_the_service_refuses_is_searched_again_later():
-    store, service = Store(), Service(refused={"B"})
+    store, service = CopyStore(), Service(refused={"B"})
     report = await run(store, service, ["a", "b"])
     assert report.added == 1 and service.content() == ["A"]
     assert store.matches["b"] == {"target_id": None, "retry_at": NOW + RETRY_UNMATCHED}
 
 
 async def test_a_removed_second_copy_is_checked_again_at_the_next_run():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     await run(store, service, ["a"])
     store.state.pop("synced")
     service.playlists["pl1"].append(PresentItem("dup", "A"))
@@ -424,7 +532,7 @@ async def test_a_removed_second_copy_is_checked_again_at_the_next_run():
 
 
 async def test_a_missing_isrc_is_filled_before_the_search():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     filled = []
 
     async def fill_isrc(track):
@@ -436,7 +544,7 @@ async def test_a_missing_isrc_is_filled_before_the_search():
 
 
 async def test_a_track_chosen_by_hand_is_never_searched_again():
-    store, service = Store(), Service(missing={"b"})
+    store, service = CopyStore(), Service(missing={"b"})
     store.matches["b"] = {"target_id": None, "retry_at": None, "manual": True}
     store.matches["c"] = {"target_id": "MINE", "retry_at": None, "manual": True}
     await run(store, service, ["a", "b", "c"])
@@ -445,10 +553,19 @@ async def test_a_track_chosen_by_hand_is_never_searched_again():
 
 
 async def test_the_match_an_admin_replaced_leaves_the_copy():
-    store, service = Store(), Service()
+    store, service = CopyStore(), Service()
     await run(store, service, ["a"])
     store.state.pop("synced")
     store.matches["a"] = {"target_id": "BETTER", "manual": True, "retired": ["A"]}
     report = await run(store, service, ["a"])
     assert (report.added, report.removed) == (1, 1)
     assert service.content() == ["BETTER"]
+
+
+async def test_an_error_shown_on_the_dashboard_is_cleared_by_the_next_run():
+    store, service = CopyStore(), Service()
+    await run(store, service, ["a"])
+    store.state["last_error"] = {"message": "down"}
+    assert (await run(store, service, ["a"])).complete
+    del store.state["last_error"]  # what ``mark_mirror_synced`` does
+    assert (await run(store, service, ["a"])).skipped == "à jour"

@@ -137,16 +137,13 @@ async def test_closing_the_daily_vote(votes_mod, monkeypatch, outcome, state):
     async def fake_edit(message, **kwargs):
         calls.append(("edit", kwargs["content"]))
 
-    async def remove_from_spotify(playlist_id, ids):
-        calls.append(("spotify-remove", ids))
-
     monkeypatch.setattr(votes_mod, "embed_song", fake_embed_song)
     monkeypatch.setattr(votes_mod, "embed_message_vote", fake_vote_embed)
     monkeypatch.setattr(votes_mod, "edit_message_if_changed", fake_edit)
 
     class Repo:
-        async def delete_playlist_item(self, track_id):
-            calls.append(("delete", track_id))
+        async def remove_playlist_item(self, track_id, at):
+            calls.append(("remove", track_id))
 
         async def set_vote_state(self, track_id, value):
             calls.append(("state", value))
@@ -157,9 +154,7 @@ async def test_closing_the_daily_vote(votes_mod, monkeypatch, outcome, state):
     harness = SimpleNamespace(_check_playlist_changes_for_server=check_playlist)
     server = SimpleNamespace(
         guild_id="1",
-        playlist_id="p",
         repo=Repo(),
-        spotify=SimpleNamespace(playlist_remove_all_occurrences_of_items=remove_from_spotify),
     )
     tally = tally_daily_votes({"1": "supprimer"}, {})
 
@@ -168,8 +163,9 @@ async def test_closing_the_daily_vote(votes_mod, monkeypatch, outcome, state):
     )
 
     assert ("state", state) in calls
-    removed = [c for c in calls if c[0] in ("spotify-remove", "delete", "check")]
-    assert bool(removed) == (outcome == "remove")
+    removed = [c for c in calls if c[0] in ("remove", "check")]
+    # Out of the playlist first; the copies follow.
+    assert removed == ([("remove", "t"), ("check",)] if outcome == "remove" else [])
 
 
 CLOSED = {"message_id": None, "track_id": None, "extensions": 0, "reminder_message_id": None}
@@ -252,6 +248,7 @@ def daily_harness(
         channel_id="5",
         repo=Repo(),
         spotify=spotify,
+        connected=spotify is not None,
         discord2name={},
         vote_infos={"message_id": "9", "track_id": "t", "extensions": 2},
         daily_vote=daily_vote,
@@ -267,7 +264,10 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
         return {}
 
     harness, server, events = daily_harness(
-        votes_mod, song={"added_by": "1"}, start_fails=True, spotify=SimpleNamespace(track=track)
+        votes_mod,
+        song={"_id": "t", "added_by": "1"},
+        start_fails=True,
+        spotify=SimpleNamespace(track=track),
     )
 
     with pytest.raises(RuntimeError):
@@ -283,7 +283,10 @@ async def test_a_failed_unpin_still_closes_the_vote(votes_mod):
         return {}
 
     harness, server, events = daily_harness(
-        votes_mod, song={"added_by": "1"}, unpin_fails=True, spotify=SimpleNamespace(track=track)
+        votes_mod,
+        song={"_id": "t", "added_by": "1"},
+        unpin_fails=True,
+        spotify=SimpleNamespace(track=track),
     )
 
     await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
@@ -412,7 +415,9 @@ async def test_a_vote_on_a_poll_whose_record_is_gone_says_it_is_over(votes_mod, 
 
 async def test_without_a_daily_vote_none_opens(votes_mod):
     """P28: ``voteEnabled`` off and no vote open: the daily run does nothing."""
-    harness, server, events = daily_harness(votes_mod, song={"added_by": "1"}, daily_vote=False)
+    harness, server, events = daily_harness(
+        votes_mod, song={"_id": "t", "added_by": "1"}, daily_vote=False
+    )
     server.vote_infos = {"message_id": None, "track_id": None}
     await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
     assert events == []
@@ -474,7 +479,7 @@ async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
     monkeypatch.setattr(votes_mod, "edit_message_if_changed", fake_edit)
     harness, server, events = daily_harness(
         votes_mod,
-        song={"added_by": "1"},
+        song={"_id": "t", "added_by": "1"},
         spotify=SimpleNamespace(track=track),
         votes={"1": "conserver"},
         embeds=[poll_embed(title)],

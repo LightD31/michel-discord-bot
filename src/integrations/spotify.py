@@ -300,6 +300,13 @@ SPOTIFY_ERRORS: tuple[type[Exception], ...] = (
     requests.exceptions.RequestException,
 )
 
+# The same, no account connected or an app Spotify refuses: the playlist goes on without it.
+SPOTIFY_UNAVAILABLE: tuple[type[Exception], ...] = (
+    SpotifyNotConnected,
+    SpotifyOauthError,
+    *SPOTIFY_ERRORS,
+)
+
 
 def is_spotify_outage(error: BaseException) -> bool:
     """A transport failure, a rate limit or a 5xx from Spotify: not a bug in the bot."""
@@ -367,7 +374,7 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
             "name": inner["name"],
             "artists": [artist.get("name") for artist in inner["artists"]],
             "album": inner["album"].get("name"),
-            **_isrc(inner),
+            **_details(inner),
         }
 
     return {
@@ -380,11 +387,21 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
         "name": track["name"],
         "artists": [artist.get("name") for artist in track["artists"]],
         "album": track["album"].get("name"),
-        **_isrc(track),
+        **_details(track),
     }
 
 
-def _isrc(track: dict[str, Any]) -> dict[str, str]:
-    """``{"isrc": …}`` when Spotify gives the track's ISRC (its id on every service)."""
+def _details(track: dict[str, Any]) -> dict[str, str]:
+    """``{"isrc": …, "image": …}``: the track's id on every service, and its cover."""
     isrc = (track.get("external_ids") or {}).get("isrc")
-    return {"isrc": str(isrc).upper()} if isrc else {}
+    image = cover_url(track)
+    return {
+        **({"isrc": str(isrc).upper()} if isrc else {}),
+        **({"image": image} if image else {}),
+    }
+
+
+def cover_url(track: dict[str, Any]) -> str:
+    """The track's album cover, ``""`` when Spotify gives none."""
+    images = (track.get("album") or {}).get("images") or []
+    return str(images[0].get("url") or "") if images else ""
