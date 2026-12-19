@@ -13,8 +13,6 @@ function when(iso) {
     return iso ? new Date(iso).toLocaleString('fr-FR') : '';
 }
 
-const SERVICE_NAMES = { spotify: 'Spotify', youtube: 'YouTube', deezer: 'Deezer' };
-
 function badge(s) {
     if (!s.enabled) return html`<span class="u-c-text-muted">○ Désactivée</span>`;
     if (!s.configured) return html`<span class="u-c-warning">○ Réglages manquants</span>`;
@@ -48,7 +46,7 @@ function serviceHtml(serverId, s, callbackUrl) {
             <div class="u-fs-0_9rem u-lh-1_6">
                 ${s.account && html`<div><strong>Compte :</strong> ${s.account}</div>`}
                 ${s.playlist_url && html`<div><strong>Playlist :</strong> <a href="${s.playlist_url}" target="_blank" rel="noopener noreferrer">${s.playlist_url}</a></div>`}
-                ${s.enabled && html`<div><strong>Titres :</strong> ${s.found} trouvés sur ${s.tracks}${s.pending ? `, ${s.pending} à chercher` : ''}${s.unmatched_count ? `, ${s.unmatched_count} introuvables` : ''}</div>`}
+                ${s.enabled && s.service !== 'spotify' && html`<div><strong>Titres :</strong> ${s.found} trouvés sur ${s.tracks}${s.pending ? `, ${s.pending} à chercher` : ''}${s.unmatched_count ? `, ${s.unmatched_count} introuvables` : ''}</div>`}
                 ${s.synced_at && html`<div><strong>Dernière copie complète :</strong> ${when(s.synced_at)}</div>`}
                 ${s.last_error && html`<div class="u-c-danger"><strong>Dernière erreur</strong> (${when(s.last_error.at)}) : ${s.last_error.message}</div>`}
             </div>
@@ -62,7 +60,7 @@ function serviceHtml(serverId, s, callbackUrl) {
                     </li>`)}</ul>
                     ${missing > 0 && html`<div class="u-c-text-muted">… et ${missing} autres (dans « Tous les titres »).</div>`}
                 </details>`}
-            ${s.enabled && s.tracks > 0 && html`
+            ${s.enabled && s.tracks > 0 && s.service !== 'spotify' && html`
                 <div class="u-mt-8">
                     <button class="btn btn-ghost btn-sm" data-click="showMirrorTracks"
                         data-click-args="${actionArgs(serverId, s.service, s.name)}">📋 Tous les titres…</button>
@@ -123,8 +121,8 @@ function tracksHtml(sid, service, name, tracks) {
                 </div>
                 <div class="mirror-row-actions">
                     ${t.target_url && html`<a href="${t.target_url}" target="_blank" rel="noopener noreferrer">Écouter ↗</a>`}
-                    ${!t.native && html`<button class="btn btn-ghost btn-sm" data-click="pickMirrorMatch"
-                        data-click-args="${actionArgs(sid, service, t.spotify_id, trackLabel(t))}">${t.status === 'found' ? 'Changer…' : 'Choisir…'}</button>`}
+                    <button class="btn btn-ghost btn-sm" data-click="pickMirrorMatch"
+                        data-click-args="${actionArgs(sid, service, t.spotify_id, trackLabel(t))}">${t.status === 'found' ? 'Changer…' : 'Choisir…'}</button>
                 </div>
             </li>`)}</ul>`;
 }
@@ -153,7 +151,7 @@ function candidateKind(c) {
 }
 
 function candidatesHtml(sid, service, spotifyId, label, data) {
-    const name = SERVICE_NAMES[service];
+    const name = service === 'youtube' ? 'YouTube' : 'Deezer';
     const list = data.candidates || [];
     return html`
         <p class="history-intro">Pour <strong>${label}</strong>. En vert, ce que le bot aurait pu choisir ; écoute avant d'utiliser.</p>
@@ -195,7 +193,7 @@ async function loadCandidates(sid, service, spotifyId, label, query) {
 }
 
 export async function pickMirrorMatch(sid, service, spotifyId, label) {
-    openDialog(`🔎 Choisir sur ${SERVICE_NAMES[service]}`, SPINNER);
+    openDialog(`🔎 Choisir sur ${service === 'youtube' ? 'YouTube' : 'Deezer'}`, SPINNER);
     await loadCandidates(sid, service, spotifyId, label, '');
 }
 
@@ -266,7 +264,7 @@ registerModuleCard('moduleSpotify', {
         className: 'u-mt-16',
         bodyId: 'spotify-mirror',
         title: '🔁 Copies de la playlist',
-        subtitle: 'La playlist du serveur, tenue à jour sur Spotify, YouTube (et YouTube Music) et Deezer, et les titres qui manquent à chacun.',
+        subtitle: 'La playlist du serveur, tenue à jour sur Spotify, YouTube (et YouTube Music) et Deezer. Les chansons s\'ajoutent sur Spotify ou ici, sur Discord.',
     }),
     load: loadSpotifyMirror,
 });

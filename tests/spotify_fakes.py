@@ -20,7 +20,7 @@ class CopyStore:
     async def set_mirror_playlist(self, service, account_id, account_name, playlist_id):
         self.state.update(account_id=account_id, account_name=account_name)
         self.state["playlist_id"] = playlist_id
-        for name in ("synced", "version", "placed", "puts", "suspect", "ignored"):
+        for name in ("synced", "version", "placed", "puts", "suspect"):
             self.state.pop(name, None)
 
     async def set_mirror_account_name(self, service, account_name):
@@ -115,9 +115,6 @@ class MemoryPlaylist:
 
     async def record_mirror_error(self, service, message, at):
         self.errors.append((service, message))
-
-    async def ignore_mirror_items(self, service, target_ids):
-        self.on(service).state.setdefault("ignored", []).extend(target_ids)
 
     async def removed_songs(self):
         return dict(self.removed)

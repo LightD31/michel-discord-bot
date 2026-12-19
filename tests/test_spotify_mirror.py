@@ -10,6 +10,7 @@ import pytest
 from spotify_fakes import CopyStore
 
 from features.spotify.mirror import (
+    FULL_CHECK_EVERY,
     MATCH_PER_RUN,
     PUT_AGAIN_AFTER,
     RETRY_UNMATCHED,
@@ -22,7 +23,6 @@ from features.spotify.mirror import (
     next_youtube_quota_reset,
     pick_match,
     plan_sync,
-    same_song,
     score,
     sync_mirror,
     tracks_digest,
@@ -142,10 +142,11 @@ def test_the_plan_removes_a_second_copy():
     assert plan.remove == [present[1]] and plan.add == []
 
 
-def test_an_unknown_entry_is_new_unless_ignored():
-    present = items("A", "THEIRS", "SEEN")
-    plan = plan_sync(["A"], present, ignored={"SEEN"})
-    assert plan.new == [present[1]] and plan.remove == []
+@pytest.mark.parametrize("imports", [True, False])
+def test_an_unknown_entry_joins_the_playlist_from_spotify_only(imports):
+    present = items("A", "THEIRS")
+    plan = plan_sync(["A"], present, imports=imports)
+    assert plan.new == ([present[1]] if imports else []) and plan.remove == []
 
 
 @pytest.mark.parametrize(
@@ -160,39 +161,10 @@ def test_an_unknown_entry_is_new_unless_ignored():
 )
 def test_a_song_that_left_comes_back_only_when_added_again(left_at, added_at, new):
     entry = PresentItem("i", "OLD", added_at)
-    plan = plan_sync(["A"], [entry], left={"OLD": left_at})
+    plan = plan_sync(["A"], [entry], left={"OLD": left_at}, imports=True)
     assert (plan.new, plan.remove) == (([entry], []) if new else ([], [entry]))
-
-
-def test_a_second_version_left_alone_stays_so():
-    entry = PresentItem("i", "OLD", NOW + timedelta(hours=1))
-    plan = plan_sync([], [entry], left={"OLD": NOW}, ignored={"OLD"})
-    assert plan.new == [] and plan.remove == []
-
-
-# --- The same song ----------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("name", "other", "same"),
-    [
-        ("Formidable", "Formidable (Clip Officiel)", True),
-        ("Formidable - 2013 Remaster", "Formidable", True),
-        ("Formidable", "Formidable (Kungs Remix)", False),
-        ("Formidable (Kungs Remix)", "Formidable", False),
-        ("Formidable (Kungs Remix)", "Formidable (Other Remix)", False),
-        ("Formidable - Kungs Remix", "Formidable (Kungs Remix)", True),
-        ("Formidable", "Papaoutai", False),
-    ],
-)
-def test_a_remix_is_only_itself(name, other, same):
-    track = MirrorTrack("a", name, ("Stromae",), 213)
-    assert same_song(track, MirrorTrack("?", other, ("Stromae",), 214)) is same
-
-
-def test_one_isrc_is_one_recording():
-    track = MirrorTrack("a", "Formidable", ("Stromae",), isrc="FRUM70902424")
-    assert same_song(track, MirrorTrack("?", "x", ("y",), isrc="FRUM70902424"))
+    elsewhere = plan_sync(["A"], [entry], left={"OLD": left_at})
+    assert elsewhere.new == [] and elsewhere.remove == [entry]
 
 
 def test_the_digest_ignores_the_order():
@@ -215,15 +187,11 @@ def test_youtubes_quota_starts_again_at_midnight_in_california(now, reset):
 # --- A run ---------------------------------------------------------------------------
 
 
-CHECK_EVERY = timedelta(hours=6)
-
-
 class Service:
     """A service whose catalogue has a track per Spotify id, upper-cased."""
 
     service = "fake"
     max_writes = 10
-    check_every = CHECK_EVERY
 
     def __init__(self, *, missing=(), refused=(), account=("acc", "Compte")) -> None:
         self.playlists: dict[str, list[PresentItem]] = {}
@@ -323,35 +291,41 @@ async def test_an_unchanged_playlist_costs_no_call_until_the_next_check():
     assert (await run(store, service, ["a"], now=NOW + timedelta(hours=1))).skipped == "à jour"
     # The next check puts back what someone deleted there.
     service.playlists["pl1"].clear()
-    report = await run(store, service, ["a"], now=NOW + CHECK_EVERY)
+    report = await run(store, service, ["a"], now=NOW + FULL_CHECK_EVERY)
     assert report.added == 1 and report.put_back == ["a"] and service.content() == ["A"]
     assert service.searched == []  # known: not searched again
 
 
-async def test_the_playlists_changes_are_followed_and_a_foreign_entry_reported():
+async def test_the_playlists_changes_are_followed_and_a_foreign_entry_left_alone():
     store, service = CopyStore(), Service()
     await run(store, service, ["a", "b"])
     service.playlists["pl1"].append(PresentItem("theirs", "THEIRS"))
     store.removed["a"] = NOW
     report = await run(store, service, ["b", "c"])
-    assert (report.added, report.removed, report.put_back) == (1, 1, [])
-    assert [i.target_id for i in report.new] == ["THEIRS"]
+    assert (report.added, report.removed, report.put_back, report.new) == (1, 1, [], [])
     assert service.content() == ["B", "THEIRS", "C"]
-    # Not up to date until the extension took it in: it is reported again.
-    assert not report.complete
-    assert [i.target_id for i in (await run(store, service, ["b", "c"])).new] == ["THEIRS"]
+    assert report.complete  # nothing to take in: up to date
+    assert (await run(store, service, ["b", "c"])).skipped == "à jour"
+
+
+async def test_a_song_added_on_spotify_is_reported_until_it_is_taken_in():
+    store, service = CopyStore(), Fixed("a", "theirs")
+    for _ in range(2):
+        report = await fixed_run(store, service, ["a"])
+        assert [i.target_id for i in report.new] == ["theirs"] and not report.complete
+    assert (await fixed_run(store, service, ["a", "theirs"])).complete
 
 
 async def test_a_song_removed_before_the_dates_were_kept_can_be_added_again():
-    store, service = CopyStore(), Service()
-    await run(store, service, ["a", "b"])
-    report = await run(store, service, ["a"])
-    assert report.removed == 1 and service.content() == ["A"]
+    store, service = CopyStore(), Fixed("a", "b")
+    store.matches["b"] = {"target_id": None}  # known, and no longer in the playlist
+    report = await fixed_run(store, service, ["a"])
+    assert report.removed == 1 and service.content("fixed") == ["a"]
     assert store.removed == {"b": NOW}
     later = NOW + timedelta(days=2)
-    service.playlists["pl1"].append(PresentItem("again", "B", later))
-    report = await run(store, service, ["a"], now=later + CHECK_EVERY)
-    assert [i.target_id for i in report.new] == ["B"] and service.content() == ["A", "B"]
+    service.playlists["fixed"].append(PresentItem("again", "b", later))
+    report = await fixed_run(store, service, ["a"], now=later)
+    assert [i.target_id for i in report.new] == ["b"] and service.content("fixed") == ["a", "b"]
 
 
 async def test_an_empty_playlist_never_empties_a_copy():
@@ -370,14 +344,14 @@ async def test_half_a_playlist_is_read_twice_before_it_is_believed():
     await run(store, service, ids)
     whole = list(service.playlists["pl1"])
     service.playlists["pl1"] = []
-    first = await run(store, service, ids, now=NOW + CHECK_EVERY)
+    first = await run(store, service, ids, now=NOW + FULL_CHECK_EVERY)
     assert "20 titres disparus" in first.skipped and first.added == 0
     # The service was wrong: nothing was put there twice.
     service.playlists["pl1"] = whole
-    assert (await run(store, service, ids, now=NOW + CHECK_EVERY)).added == 0
+    assert (await run(store, service, ids, now=NOW + FULL_CHECK_EVERY)).added == 0
     # Emptied for good: put back at the second reading.
     service.playlists["pl1"] = []
-    later = NOW + 2 * CHECK_EVERY
+    later = NOW + 2 * FULL_CHECK_EVERY
     await run(store, service, ids, now=later)
     report = await run(store, service, ids, now=later)
     assert report.added == 20 and len(report.put_back) == 20
@@ -421,7 +395,6 @@ class Fixed(Service):
     """A playlist the bot didn't make, with a version (Spotify's)."""
 
     service = "spotify"
-    check_every = timedelta(days=1)
 
     def __init__(self, *present, **kwargs):
         super().__init__(**kwargs)
@@ -453,12 +426,6 @@ async def test_a_songs_own_id_needs_no_search_and_the_version_says_when_to_read(
     service.playlists["fixed"].pop(0)
     report = await fixed_run(store, service, ["a", "b"])
     assert report.put_back == ["a"] and service.content("fixed") == ["b", "a"]
-
-
-async def test_a_song_from_elsewhere_is_searched_there():
-    store, service = CopyStore(), Fixed(missing={"dz-1"})
-    await fixed_run(store, service, ["yt-x", "dz-1"])
-    assert service.searched == ["yt-x", "dz-1"] and service.content("fixed") == ["YT-X"]
 
 
 async def test_another_spotify_playlist_gets_every_song_and_gives_its_own():

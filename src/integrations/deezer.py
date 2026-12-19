@@ -179,18 +179,11 @@ class DeezerSession:
             raise DeezerError("playlist.create : pas d'identifiant")
         return str(result)
 
-    async def playlist_songs(self, playlist_id: str) -> list[tuple[str, int]]:
-        """The playlist's tracks, in order, with when each was added (epoch, 0: unknown)."""
+    async def playlist_song_ids(self, playlist_id: str) -> list[str]:
+        """The playlist's tracks, in order (a track twice is listed twice)."""
         result = await self._call("playlist.getSongs", {"PLAYLIST_ID": playlist_id, "nb": -1})
         songs = (result or {}).get("data") or []
-        return [
-            (
-                str(song["SNG_ID"]),
-                int(added) if (added := str(song.get("DATE_ADD"))).isdigit() else 0,
-            )
-            for song in songs
-            if song.get("SNG_ID")
-        ]
+        return [str(song["SNG_ID"]) for song in songs if song.get("SNG_ID")]
 
     async def add_songs(self, playlist_id: str, song_ids: list[str]) -> None:
         await self._call(
@@ -215,16 +208,6 @@ async def track_by_isrc(api: str, isrc: str) -> dict[str, Any] | None:
         return None
     if data.get("readable") is False:
         return None  # not playable here
-    return data
-
-
-async def track(api: str, track_id: str) -> dict[str, Any] | None:
-    """One track of the catalogue; ``None`` when it has none by that id (public API)."""
-    if not track_id.isdigit():
-        return None  # a member's own upload has a negative id
-    data = await fetch(f"{api}/track/{track_id}", return_type="json")
-    if not isinstance(data, dict) or data.get("error") or not data.get("id"):
-        return None
     return data
 
 
@@ -258,6 +241,5 @@ __all__ = [
     "configured",
     "gateway_url",
     "search_tracks",
-    "track",
     "track_by_isrc",
 ]

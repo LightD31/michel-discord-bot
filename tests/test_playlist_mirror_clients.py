@@ -77,12 +77,7 @@ def deezer_gateway(calls: list[tuple[str, dict]], *, expire_token_once=False):
             if body["PLAYLIST_ID"] == "gone":
                 return web.json_response({"error": {"DATA_ERROR": "x"}, "results": {}})
             return web.json_response(
-                {
-                    "error": [],
-                    "results": {
-                        "data": [{"SNG_ID": "1", "DATE_ADD": "1797000000"}, {"SNG_ID": 2}, {}]
-                    },
-                }
+                {"error": [], "results": {"data": [{"SNG_ID": "1"}, {"SNG_ID": 2}, {}]}}
             )
         if method == "playlist.create":
             return web.json_response({"error": [], "results": 777})
@@ -100,7 +95,7 @@ async def test_the_arl_logs_the_session_in_and_its_cookies_stay_its_own(serve):
     base = await serve(deezer_gateway(calls))
     async with deezer.DeezerSession(f"{base}/gw", GOOD_ARL) as session:
         assert (session.user_id, session.user_name) == ("42", "Michel")
-        assert await session.playlist_songs("p") == [("1", 1797000000), ("2", 0)]
+        assert await session.playlist_song_ids("p") == ["1", "2"]
         assert await session.create_playlist("T" * 200, "d", public=False) == "777"
         await session.delete_songs("p", ["1"])
     created = dict(calls)["playlist.create"]
@@ -138,7 +133,7 @@ async def test_an_expired_session_token_is_renewed_once(serve):
     calls: list[tuple[str, dict]] = []
     base = await serve(deezer_gateway(calls, expire_token_once=True))
     async with deezer.DeezerSession(f"{base}/gw", GOOD_ARL) as session:
-        assert await session.playlist_songs("p") == [("1", 1797000000), ("2", 0)]
+        assert await session.playlist_song_ids("p") == ["1", "2"]
     assert [m for m, _ in calls].count("deezer.getUserData") == 2
 
 
@@ -146,7 +141,7 @@ async def test_deezers_errors_say_what_failed(serve):
     base = await serve(deezer_gateway([]))
     async with deezer.DeezerSession(f"{base}/gw", GOOD_ARL) as session:
         with pytest.raises(deezer.DeezerPlaylistGone):
-            await session.playlist_songs("gone")
+            await session.playlist_song_ids("gone")
         with pytest.raises(deezer.DeezerError, match="GATEWAY_ERROR"):
             await session.add_songs("p", ["1"])
 
@@ -268,13 +263,7 @@ def google(log: list, *, refresh_error: str = "", quota_on: str = ""):
             if request.query.get("pageToken") != "p2":
                 return web.json_response(
                     {
-                        "items": [
-                            {
-                                "id": "it1",
-                                "contentDetails": {"videoId": "v1"},
-                                "snippet": {"publishedAt": "2026-12-19T10:00:00Z"},
-                            }
-                        ],
+                        "items": [{"id": "it1", "contentDetails": {"videoId": "v1"}}],
                         "nextPageToken": "p2",
                     }
                 )
@@ -406,10 +395,7 @@ async def test_the_playlist_calls(serve, token_dir):
     assert await account.create_playlist("Titre", "Desc", "unlisted") == "PL1"
     body = next(entry[1] for entry in log if entry[0] == "body")
     assert body["status"] == {"privacyStatus": "unlisted"}
-    assert await account.playlist_items("PL1") == [
-        ("it1", "v1", "2026-12-19T10:00:00Z"),
-        ("it2", "v2", ""),
-    ]
+    assert await account.playlist_items("PL1") == [("it1", "v1"), ("it2", "v2")]
     await account.insert_item("PL1", "v3")
     await account.delete_item("it1")
     with pytest.raises(YoutubeError) as gone:

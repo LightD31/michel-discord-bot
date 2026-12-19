@@ -20,8 +20,7 @@ from interactions import (
 from interactions.client.utils import timestamp_converter
 
 from features.spotify import MIN_VOTES, should_send_low_vote_reminder
-from features.spotify.songs import SPOTIFY as ON_SPOTIFY
-from features.spotify.songs import credit, native_target
+from features.spotify.songs import credit
 from features.spotify.votes import (
     daily_outcome,
     pick_vote_track,
@@ -220,11 +219,7 @@ class DailyVoteMixin(SpotifyBase):
             )
             embed_original.timestamp = Timestamp.fromdatetime(new_time)
             # Posted without its extract (Spotify had none to give then): try again.
-            preview_file = (
-                await add_missing_preview(embed_original, track_id)
-                if native_target(ON_SPOTIFY, track_id)
-                else None
-            )
+            preview_file = await add_missing_preview(embed_original, track_id)
             await edit_message_if_changed(
                 message,
                 content=(

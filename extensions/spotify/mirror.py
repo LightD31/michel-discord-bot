@@ -1,7 +1,6 @@
 """The playlist's copies on YouTube and Deezer (``features/spotify/mirror.py``).
 
-Spotify's is kept by ``playlist.py``, every minute. What someone adds on a copy
-joins the playlist here.
+Spotify's is kept by ``playlist.py``, every minute.
 """
 
 from dataclasses import replace
@@ -19,9 +18,7 @@ from features.spotify.listen import (
 from features.spotify.mirror import (
     MirrorReport,
     MirrorTrack,
-    PresentItem,
     QuotaExceeded,
-    same_song,
     sync_mirror,
 )
 from features.spotify.mirror_targets import (
@@ -30,41 +27,30 @@ from features.spotify.mirror_targets import (
     SERVICES,
     YOUTUBE,
     DeezerTarget,
-    SpotifyTarget,
     YoutubeTarget,
     playlist_link,
 )
-from features.spotify.songs import SPOTIFY as ON_SPOTIFY
-from features.spotify.songs import credit, in_order, native_target
+from features.spotify.songs import in_order
 from src.core import clock, log_context
 from src.core import logging as logutil
 from src.core.errors import NotConnected
 from src.core.logging import log_failure
-from src.discord_ext.channels import fetch_guild_channel
-from src.discord_ext.mentions import NO_PINGS
 from src.integrations import deezer
-from src.integrations.spotify import SPOTIFY_UNAVAILABLE, SpotifyNotConnected
+from src.integrations.spotify import SPOTIFY_UNAVAILABLE
 from src.integrations.youtube_playlists import YoutubeAccount
 
 from ._base import SpotifyBase
 from ._common import (
     SERVERS,
     SPOTIFY,
-    SPOTIFY_ERRORS,
     ServerData,
     playlist_url,
-    song_from,
-    spotifymongoformat,
 )
 from .account import send_copy_login_ended
 
 logger = logutil.init_logger(__name__)
 
 FALLBACK_TITLE = "Playlist du serveur"
-# Songs taken from a copy per run; the next run takes the rest.
-IMPORTS_PER_RUN = 20
-# More than this at once are announced in one message.
-MAX_ANNOUNCED = 5
 
 
 class MirrorMixin(SpotifyBase):
@@ -154,7 +140,7 @@ class MirrorMixin(SpotifyBase):
             return str((data or {}).get("name") or FALLBACK_TITLE)
 
         async def fill_isrc(track: MirrorTrack) -> MirrorTrack:
-            if not native_target(ON_SPOTIFY, track.spotify_id) or not server.connected:
+            if not server.connected:
                 return track
             try:
                 data = await server.spotify.track(track.spotify_id)
@@ -177,7 +163,7 @@ class MirrorMixin(SpotifyBase):
                 str(settings.get("youtubePrivacy") or "unlisted"),
                 clock.now,
             )
-            report = await sync_mirror(
+            return await sync_mirror(
                 server.repo,
                 youtube,
                 tracks,
@@ -185,8 +171,6 @@ class MirrorMixin(SpotifyBase):
                 title=title,
                 description=description,
             )
-            await self._import_new(server, youtube, report.new)
-            return report
         if not deezer.configured(settings):
             raise deezer.DeezerNotConnected()
         async with deezer.DeezerSession(
@@ -197,7 +181,7 @@ class MirrorMixin(SpotifyBase):
                 deezer.api_url(settings),
                 public=settings.get("deezerPublic", True) is not False,
             )
-            report = await sync_mirror(
+            return await sync_mirror(
                 server.repo,
                 copy,
                 tracks,
@@ -206,91 +190,6 @@ class MirrorMixin(SpotifyBase):
                 description=description,
                 fill_isrc=fill_isrc,
             )
-            await self._import_new(server, copy, report.new)
-            return report
-
-    async def _import_new(
-        self, server: ServerData, target: YoutubeTarget | DeezerTarget, items: list[PresentItem]
-    ) -> None:
-        """What someone added on the copy joins the playlist, under Spotify's id when it has it.
-
-        A song the playlist already has only gets its match there, when it had none.
-        """
-        items = items[:IMPORTS_PER_RUN]
-        if not items:
-            return
-        service = target.service
-        found = await target.describe([item.target_id for item in items])
-        gone = [item.target_id for item in items if item.target_id not in found]
-        if gone:
-            await server.repo.ignore_mirror_items(service, gone)
-        playlist = await server.repo.find_playlist_items({})
-        added = []
-        for item in items:
-            entry = found.get(item.target_id)
-            if entry is None:
-                continue
-            known = next(
-                (
-                    song
-                    for song in playlist.values()
-                    if same_song(
-                        MirrorTrack.from_playlist_item(song), entry.track, video=entry.video
-                    )
-                ),
-                None,
-            )
-            song = song_from(entry, service, service)
-            if known is None and server.connected:
-                # A video's length isn't the song's: it says nothing to Spotify.
-                wanted = replace(entry.track, duration_s=None) if entry.video else entry.track
-                try:
-                    spotify_id = await SpotifyTarget(server.spotify).find(wanted)
-                    if spotify_id and spotify_id in playlist:
-                        known = playlist[spotify_id]
-                    elif spotify_id:
-                        track = await server.spotify.track(spotify_id)
-                        song = spotifymongoformat(track, service)
-                except SpotifyNotConnected:
-                    pass
-                except SPOTIFY_ERRORS as e:
-                    # Its id would depend on the outage: the next run takes it.
-                    logger.info("Ajouts sur %s remis à plus tard : %s", SERVICE_NAMES[service], e)
-                    break
-            if known is not None:
-                await self._adopt(server, service, known, item.target_id)
-                continue
-            if item.added_at is not None:
-                song["added_at"] = item.added_at
-            if not native_target(service, song["_id"]):
-                await server.repo.save_mirror_match(
-                    service, MirrorTrack.from_playlist_item(song), item.target_id, None
-                )
-            if await server.repo.add_playlist_item(song):
-                playlist[song["_id"]] = song
-                added.append(song)
-        if added:
-            await self._announce_imports(server, service, added)
-
-    async def _announce_imports(
-        self, server: ServerData, service: str, songs: list[dict[str, Any]]
-    ) -> None:
-        """Never fails the run: the songs are in the playlist already."""
-        try:
-            channel = await fetch_guild_channel(self.bot, server.guild_id, server.channel_id)
-            if channel is None:
-                return
-            if len(songs) <= MAX_ANNOUNCED:
-                for song in songs:
-                    await self._announce_added(server, channel, song)
-                return
-            names = ", ".join(f"**{song['name']}**" for song in songs[:MAX_ANNOUNCED])
-            await channel.send(
-                f"🎵 {len(songs)} chansons ajoutées à la playlist par {credit(service)} : {names}…",
-                allowed_mentions=NO_PINGS,
-            )
-        except Exception as e:
-            log_failure(logger, "Ajouts depuis %s non annoncés : %s", service, e)
 
     async def mirror_links(self, server: ServerData) -> list[tuple[str, str]]:
         """``(YouTube Music, <short link>)`` for each copy members may open, for the recap."""

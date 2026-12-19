@@ -21,32 +21,16 @@ import spotipy
 from features.spotify import SpotifyRepository, VoteCooldown
 from features.spotify import search as track_search
 from features.spotify.listen import spotify_playlist_link
-from features.spotify.mirror import MirrorTrack
-from features.spotify.mirror_targets import (
-    FoundTrack,
-    SpotifyTarget,
-    deezer_track,
-    search_title,
-    track_link,
-)
-from features.spotify.songs import (
-    DEEZER,
-    SERVICE_NAMES,
-    YOUTUBE,
-    credit,
-    native_target,
-    song_id_from,
-)
-from features.spotify.songs import SPOTIFY as ON_SPOTIFY
+from features.spotify.mirror_targets import search_title
+from features.spotify.songs import credit
 from features.spotify.votes import tally_add_votes
 from src.core import clock
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, config_store, global_config, load_discord2name
 from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API
-from src.core.errors import ConfigError, IntegrationError, is_expected_failure
+from src.core.errors import ConfigError, is_expected_failure
 from src.core.http import http_client
 from src.discord_ext.look import Kind, card, card_v2, sign
-from src.integrations import deezer
 from src.integrations.spotify import (
     SPOTIFY_ERRORS,
     SPOTIFY_UNAVAILABLE,
@@ -189,7 +173,7 @@ class SpotifyConfig(SchemaBase):
         default=False,
         description=(
             "Tenir la playlist sur YouTube (et donc YouTube Music), sur le compte connecté "
-            "sous « Copies de la playlist ». Une chanson ajoutée là-bas rejoint la playlist. "
+            "sous « Copies de la playlist ». Une chanson ajoutée là-bas ne rejoint pas la playlist. "
             "Le quota de YouTube permet environ 200 ajouts ou retraits par jour : une longue "
             "playlist est copiée en quelques jours."
         ),
@@ -242,7 +226,8 @@ class SpotifyConfig(SchemaBase):
         default=False,
         description=(
             "Tenir la playlist sur le compte Deezer du cookie ci-dessous. Une chanson "
-            "ajoutée là-bas rejoint la playlist. Deezer ne crée plus d'applications pour son API : la copie passe "
+            "ajoutée là-bas ne rejoint pas la playlist. "
+            "Deezer ne crée plus d'applications pour son API : la copie passe "
             "par l'API interne de son site, que Deezer peut changer à tout moment et que "
             "ses conditions d'utilisation ne prévoient pas."
         ),
@@ -329,74 +314,32 @@ AUTOCOMPLETE_TIMEOUT_SECONDS = 2.5
 async def autocomplete_track_choices(
     guild_id: str, query: str | None
 ) -> list[dict[str, str | int | float]]:
-    """Choices for a song picker; a slow or failing search yields a message, not an error.
-
-    Spotify's catalogue, or Deezer's (which needs no account) while the server
-    has no Spotify account connected.
-    """
+    """Choices for a song picker; a slow or failing Spotify yields a message, not an error."""
     if not query:
         return track_search.placeholder(track_search.PROMPT)
-    if not is_connected(guild_id):
-        return await _deezer_choices(guild_id, query)
     try:
         result = await asyncio.wait_for(
             spotify_for(guild_id).search(query, limit=10, type="track", market="FR"),
             timeout=AUTOCOMPLETE_TIMEOUT_SECONDS,
         )
-    except SpotifyNotConnected:  # it just ended the login
-        return await _deezer_choices(guild_id, query)
+    except SpotifyNotConnected:
+        return track_search.placeholder(track_search.NOT_CONNECTED)
     except SEARCH_ERRORS as e:
         logger.warning("Spotify search failed for autocomplete: %s", e)
         return track_search.placeholder(track_search.UNAVAILABLE)
     return track_search.track_choices(result["tracks"]["items"])
 
 
-async def _deezer_choices(guild_id: str, query: str) -> list[dict[str, str | int | float]]:
-    try:
-        rows = await asyncio.wait_for(
-            deezer.search_tracks(deezer.api_url(SPOTIFY.get(guild_id)), "", query),
-            timeout=AUTOCOMPLETE_TIMEOUT_SECONDS,
-        )
-    except (TimeoutError, IntegrationError) as e:
-        logger.warning("Deezer search failed for autocomplete: %s", e)
-        return track_search.placeholder(track_search.DEEZER_UNAVAILABLE)
-    return track_search.deezer_choices(rows)
-
-
-def song_from(found: FoundTrack, service: str, added_by: str) -> dict[str, Any]:
-    """The playlist's document for a song *service* has and Spotify doesn't."""
-    track = found.track
-    song = {
-        "_id": song_id_from(service, track.spotify_id),
-        "added_by": added_by,
-        "added_at": clock.now(),
-        "duration_ms": (track.duration_s or 0) * 1000,
-        "name": track.name,
-        "artists": list(track.artists),
-        "album": found.album,
-    }
-    if track.isrc:
-        song["isrc"] = track.isrc
-    if found.image:
-        song["image"] = found.image
-    return song
-
-
 def song_url(song: dict[str, Any]) -> str:
-    """Where to listen to *song*: on the service its id names."""
-    song_id = str(song.get("_id") or "")
-    for service in (ON_SPOTIFY, YOUTUBE, DEEZER):
-        target = native_target(service, song_id)
-        if target:
-            return track_link(service, target)
-    return ""
+    """Where to listen to *song*."""
+    return f"https://open.spotify.com/track/{song['_id']}"
 
 
 def stored_track(song: dict[str, Any]) -> dict[str, Any]:
     """What Spotify would say of *song*, from what the playlist keeps."""
     song_id = str(song.get("_id") or "")
     return {
-        "id": native_target(ON_SPOTIFY, song_id),
+        "id": song_id,
         "name": song.get("name") or song_id,
         "artists": [{"name": name} for name in song.get("artists") or () if name],
         "album": {
@@ -409,58 +352,24 @@ def stored_track(song: dict[str, Any]) -> dict[str, Any]:
 
 async def track_of(server: "ServerData", song: dict[str, Any]) -> dict[str, Any]:
     """*song* as Spotify describes it now; from the playlist without Spotify's answer."""
-    spotify_id = native_target(ON_SPOTIFY, str(song["_id"]))
-    if spotify_id and server.connected:
+    if server.connected:
         try:
-            track: dict[str, Any] = await server.spotify.track(spotify_id, market="FR")
+            track: dict[str, Any] = await server.spotify.track(song["_id"], market="FR")
             return track
         except SPOTIFY_UNAVAILABLE as e:
-            logger.info("Spotify ne décrit pas %s : %s", spotify_id, e)
+            logger.info("Spotify ne décrit pas %s : %s", song["_id"], e)
     return stored_track(song)
 
 
 async def find_song(
     server: "ServerData", picked: str, added_by: str
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """``(song, track)`` for what a member picked; ``None`` when there is no such song.
-
-    One picked from Deezer's results is taken from Spotify when it has it: the
-    playlist then holds one song, whichever search found it.
-    """
-    deezer_id = native_target(DEEZER, picked)
-    if deezer_id is not None:
-        row = await deezer.track(deezer.api_url(SPOTIFY.get(server.guild_id)), deezer_id)
-        if row is None:
-            return None
-        found = deezer_track(row)
-        spotify_id = None
-        if server.connected:
-            try:
-                spotify_id = await SpotifyTarget(server.spotify).find(found.track)
-            except SPOTIFY_UNAVAILABLE as e:
-                logger.info("Spotify n'a pas cherché %s : %s", picked, e)
-        if spotify_id is None:
-            song = song_from(found, DEEZER, added_by)
-            return song, stored_track(song)
-        picked = spotify_id
+    """``(song, track)`` for what a member picked; ``None`` when there is no such song."""
     try:
         track = await server.spotify.track(picked, market="FR")
     except spotipy.SpotifyException:
         return None
     return spotifymongoformat(track, added_by, spotify2discord=server.spotify2discord), track
-
-
-def in_playlist(song: dict[str, Any], playlist: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
-    """The song of *playlist* that *song* is: the same id, or recording under another service's."""
-    if song["_id"] in playlist:
-        return playlist[song["_id"]]
-    on_spotify = native_target(ON_SPOTIFY, song["_id"])
-    for known in playlist.values():
-        same = song.get("isrc") and known.get("isrc") == song["isrc"]
-        # Two Spotify tracks of one recording (a single, an album) stay two songs.
-        if same and not (on_spotify and native_target(ON_SPOTIFY, known["_id"])):
-            return known
-    return None
 
 
 class EmbedType(Enum):
@@ -879,9 +788,7 @@ async def embed_song(
     if cover:
         embed.set_thumbnail(url=cover)
 
-    preview_url, preview_file = (
-        await fetch_audio_preview(track["id"]) if track["id"] else (None, None)
-    )
+    preview_url, preview_file = await fetch_audio_preview(track["id"])
     preview_text = preview_link(preview_url) if preview_url else ""
 
     embed.add_field(

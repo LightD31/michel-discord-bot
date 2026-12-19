@@ -47,20 +47,15 @@ from features.spotify.mirror_targets import (
     playlist_link,
     ranked,
     search_query,
-    spotify_candidates,
     track_link,
     youtube_candidates,
 )
-from features.spotify.songs import in_order, native_target, targets_on
+from features.spotify.songs import in_order, targets_on
 from src.core import logging as logutil
-from src.core.errors import IntegrationError, NotConnected
+from src.core.errors import IntegrationError
 from src.core.logging import log_failure
 from src.integrations import deezer
-from src.integrations.spotify import (
-    SPOTIFY_ERRORS,
-    app_credentials,
-    spotify_for,
-)
+from src.integrations.spotify import app_credentials
 from src.integrations.spotify import is_connected as spotify_connected
 from src.integrations.youtube_playlists import (
     CALLBACK_PATH,
@@ -89,15 +84,9 @@ MODULE = "moduleSpotify"
 # Tracks not found, listed on the card.
 MAX_UNMATCHED_SHOWN = 30
 MAX_CANDIDATES = 15
-# A service's id for a track: a Spotify or Deezer track, a YouTube video.
-TARGET_ID = {
-    "spotify": re.compile(r"[A-Za-z0-9]{22}"),
-    "youtube": re.compile(r"[A-Za-z0-9_-]{11}"),
-    "deezer": re.compile(r"\d{1,20}"),
-}
+# A service's id for a track: a YouTube video, a Deezer track.
+TARGET_ID = {"youtube": re.compile(r"[A-Za-z0-9_-]{11}"), "deezer": re.compile(r"\d{1,20}")}
 COPIES = (SPOTIFY, *SERVICES)
-# What a search on a service raises: its own error, an HTTP one.
-SEARCH_ERRORS: tuple[type[Exception], ...] = (IntegrationError, *SPOTIFY_ERRORS)
 
 
 class MatchRequest(BaseModel):
@@ -121,7 +110,8 @@ def _state_guild(state: str) -> str | None:
 
 
 def _service(service: str) -> str:
-    if service not in COPIES:
+    """One whose matches can be chosen: Spotify's are the songs themselves."""
+    if service not in SERVICES:
         raise HTTPException(status_code=404, detail="Service inconnu.")
     return service
 
@@ -154,27 +144,21 @@ async def mirror_tracks(server_id: str, service: str) -> list[dict[str, Any]]:
                 "status": "found" if target else "unmatched" if match else "pending",
                 "target_url": track_link(service, str(target)) if target else None,
                 "manual": bool((match or {}).get("manual")),
-                # Found on this very service: there is nothing to choose.
-                "native": native_target(service, song_id) is not None,
             }
         )
     return rows
 
 
 async def search_candidates(
-    server_id: str, settings: dict[str, Any], service: str, track: MirrorTrack, typed: str
+    settings: dict[str, Any], service: str, track: MirrorTrack, typed: str
 ) -> list[dict[str, Any]]:
     """The service's results for *track*, best first, as the admin sees them.
 
     Searched with the admin's words (*typed*), else as the bot does: its query,
-    and on Spotify and Deezer the track's ISRC first.
+    and on Deezer the track's ISRC first.
     """
     query = typed or search_query(track)
-    if service == SPOTIFY:
-        found = await spotify_candidates(
-            spotify_for(server_id), query, None if typed else track.isrc
-        )
-    elif service == YOUTUBE:
+    if service == YOUTUBE:
         found = await youtube_candidates(query)
     else:
         api = deezer.api_url(settings)
@@ -290,14 +274,9 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         query = q.strip()[:200]
         try:
             candidates = await search_candidates(
-                server_id, ctx.module_settings(server_id, MODULE), service, track, query
+                ctx.module_settings(server_id, MODULE), service, track, query
             )
-        except NotConnected as e:
-            raise HTTPException(
-                status_code=409,
-                detail=f"{SERVICE_NAMES[service]} n'est pas connecté : connecte-le, puis réessaie.",
-            ) from e
-        except SEARCH_ERRORS as e:
+        except IntegrationError as e:
             log_failure(logger, "Mirror search on %s failed for %s: %s", service, server_id, e)
             raise HTTPException(
                 status_code=502,
@@ -315,11 +294,6 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         target_id = (body.target_id or "").strip() or None
         if target_id is not None and not TARGET_ID[service].fullmatch(target_id):
             raise HTTPException(status_code=422, detail="Identifiant de titre invalide.")
-        if native_target(service, body.spotify_id):
-            raise HTTPException(
-                status_code=422,
-                detail=f"Ce titre vient de {SERVICE_NAMES[service]} : il n'y a rien à choisir.",
-            )
         repo = SpotifyRepository(server_id)
         track = await _playlist_track(repo, body.spotify_id)
         await repo.set_manual_mirror_match(service, track, target_id)

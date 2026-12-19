@@ -11,7 +11,7 @@ extension. Collections live in each guild's database:
 - ``reminders``         — vote reminder times and subscribed user ids.
 - ``addwithvotes``      — pending add-with-vote polls.
 - ``mirror_state``      — per service (Spotify, YouTube, Deezer), the copy kept there.
-- ``mirror_tracks``     — per service and song, the service's id for it.
+- ``mirror_tracks``     — per service (not Spotify) and song, the service's id for it.
 """
 
 from collections.abc import Collection, Mapping
@@ -89,7 +89,7 @@ class SpotifyRepository(GuildRepository):
         """Add *song* unless its ``_id`` is already there; return whether it was added.
 
         A song can join by several paths (``/musique ajouter``, a won add-with-vote
-        poll, someone adding it on a service), so a second add is a no-op
+        poll, someone adding it on Spotify), so a second add is a no-op
         rather than a duplicate-key error.
         """
         fields = {k: v for k, v in song.items() if k != "_id"}
@@ -314,7 +314,6 @@ class SpotifyRepository(GuildRepository):
                     "placed": "",
                     "puts": "",
                     "suspect": "",
-                    "ignored": "",
                 },
             },
             upsert=True,
@@ -379,13 +378,6 @@ class SpotifyRepository(GuildRepository):
             update["$unset"] = forget
         if update:
             await self._col(MIRROR_STATE_COLLECTION).update_one({"_id": service}, update)
-
-    @translates_db_errors
-    async def ignore_mirror_items(self, service: str, target_ids: Collection[str]) -> None:
-        """Entries of the copy to leave alone: a second version of a song, a deleted video."""
-        await self._col(MIRROR_STATE_COLLECTION).update_one(
-            {"_id": service}, {"$addToSet": {"ignored": {"$each": list(target_ids)}}}
-        )
 
     @translates_db_errors
     async def record_mirror_error(self, service: str, message: str, at: datetime) -> None:

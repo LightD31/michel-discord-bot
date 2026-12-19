@@ -223,9 +223,3 @@ def test_to_dict_is_json_ready():
     assert data["summary"]["track_count"] == 1
     assert data["top_artists"] == [{"key": "A", "count": 1}]
     assert data["current_poll"]["voters"] == []
-
-
-def test_a_song_added_on_a_copy_is_credited_to_the_service():
-    songs = [{"_id": "yt-x", "added_by": "youtube"}, {"_id": "a", "added_by": "1"}]
-    stats = aggregate(songs, [], None).with_user_labels(lambda key: f"membre {key}")
-    assert {c.key for c in stats.top_contributors} == {"YouTube", "membre 1"}

@@ -114,7 +114,7 @@ async def test_an_ended_login_is_kept_until_it_works_again(mongo):
 async def test_a_song_leaves_once_and_its_date_is_kept(mongo):
     repo = SpotifyRepository(mongo.guild_id)
     await repo.add_playlist_item({"_id": "a", "name": "A", "duration_ms": 1000})
-    await repo.add_playlist_item({"_id": "yt-b_-", "name": "B", "duration_ms": 2500})
+    await repo.add_playlist_item({"_id": "b", "name": "B", "duration_ms": 2500})
     assert await repo.playlist_totals() == (2, 3500)
     gone = await asyncio.gather(*(repo.remove_playlist_item("a", AT) for _ in range(3)))
     assert [doc["name"] for doc in gone if doc] == ["A"]
@@ -135,15 +135,13 @@ async def test_an_empty_playlist_has_no_length(mongo):
 async def test_the_puts_are_counted_until_the_song_shows(mongo):
     repo = SpotifyRepository(mongo.guild_id)
     await repo.set_mirror_playlist("spotify", "", "", "p1")
-    await repo.record_mirror_puts("spotify", {"a": 1, "yt-b_-": 2}, [], AT)
-    await repo.record_mirror_puts("spotify", {"a": 2}, ["a", "yt-b_-"], AT)
+    await repo.record_mirror_puts("spotify", {"a": 1, "b": 2}, [], AT)
+    await repo.record_mirror_puts("spotify", {"a": 2}, ["a", "b"], AT)
     assert (await repo.mirror_state("spotify"))["puts"] == {"a": {"n": 2, "at": AT}}
     await repo.record_mirror_puts("spotify", {}, [], AT)  # nothing to say
     await repo.suspect_mirror_loss("spotify", 3)
-    await repo.ignore_mirror_items("spotify", ["x"])
-    await repo.ignore_mirror_items("spotify", ["x", "y"])
     state = await repo.mirror_state("spotify")
-    assert state["suspect"] == 3 and state["ignored"] == ["x", "y"]
+    assert state["suspect"] == 3
     await repo.mark_mirror_synced("spotify", "d", AT, version="v", placed=["a"])
     state = await repo.mirror_state("spotify")
     assert "suspect" not in state and (state["version"], state["placed"]) == ("v", ["a"])

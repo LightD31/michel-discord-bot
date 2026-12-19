@@ -1,4 +1,4 @@
-"""The server's playlist is the bot's own: the commands, and what each service adds to it."""
+"""The server's playlist is the bot's own: the commands, and what Spotify adds to it."""
 
 import importlib
 import sys
@@ -12,9 +12,7 @@ from discord_fakes import FakeBot, FakeChannel, FakeCtx, FakeGuild, FakeMember, 
 from interactions import Permissions
 from spotify_fakes import MemoryPlaylist
 
-from features.spotify.mirror import MirrorTrack, PresentItem
-from features.spotify.mirror_targets import FoundTrack
-from features.spotify.songs import added_time, credit, in_order, native_target, targets_on
+from features.spotify.songs import added_time, credit, in_order, targets_on
 
 ADDER, OTHER = 108967780224614401, 108967780224614402
 OLD = datetime(2026, 1, 1, tzinfo=UTC)
@@ -143,15 +141,13 @@ async def sync(world):
 # --- Songs ------------------------------------------------------------------------------
 
 
-def test_a_songs_id_says_where_it_was_found():
-    assert native_target("spotify", "abc") == "abc" and native_target("youtube", "abc") is None
-    assert native_target("youtube", "yt-a_-b") == "a_-b" and native_target("deezer", "dz-1") == "1"
-    assert native_target("spotify", "yt-abc") is None
-    matches = {"abc": {"target_id": "v"}, "dz-1": {"target_id": None}}
-    assert targets_on("youtube", ["abc", "dz-1", "yt-x"], matches) == {
+def test_a_song_is_its_spotify_track_and_its_match_elsewhere():
+    matches = {"abc": {"target_id": "v"}, "def": {"target_id": None}}
+    assert targets_on("spotify", ["abc"], {}) == {"abc": "abc"}
+    assert targets_on("youtube", ["abc", "def", "new"], matches) == {
         "abc": "v",
-        "dz-1": None,
-        "yt-x": "x",
+        "def": None,
+        "new": None,
     }
 
 
@@ -164,7 +160,6 @@ def test_the_order_mixes_dates_and_spotifys_text():
 
 def test_who_added_a_song():
     assert credit(str(ADDER)) == f"<@{ADDER}>"
-    assert credit("youtube") == "quelqu'un sur YouTube"
     assert credit("a-spotify-user") == "quelqu'un"
 
 
@@ -203,19 +198,6 @@ async def test_a_new_server_takes_its_spotify_playlist_in_silence(world):
     assert world.server.snapshot == {"length": 2, "duration": 426000}
 
 
-async def test_the_version_spotify_has_becomes_the_songs_match(world):
-    """In the playlist from Deezer already, then added by someone on Spotify."""
-    spotify = Spotify(catalogue=[spotify_track("sp", isrc="FRUM70902424")])
-    repo = world.setup(song("dz-1", isrc="FRUM70902424"), spotify=spotify)
-    repo.on("spotify").matches["dz-1"] = {"target_id": None, "manual": True}
-    spotify.rows.append(spotify.row("sp"))
-    await sync(world)
-    assert set(repo.songs) == {"dz-1"}
-    assert repo.on("spotify").matches["dz-1"]["target_id"] == "sp"
-    await sync(world)
-    assert spotify.ids == ["sp"] and world.channel.sent == []
-
-
 async def test_spotify_down_changes_nothing_else(world):
     spotify = Spotify("a")
     spotify.down = True
@@ -229,7 +211,6 @@ async def test_the_decouvertes_come_from_the_playlist(world, monkeypatch):
     world.setup(
         song("old", artist="A"),
         song("new", artist="A", added_at="2026-12-01T00:00:00Z"),
-        song("yt-x", artist="B", added_at="2026-12-02T00:00:00Z"),
         song("other", artist="C"),
         spotify=spotify,
     )
@@ -254,30 +235,14 @@ async def test_an_added_song_reaches_spotify_at_the_next_run(world):
     assert "déjà" in str(context.replies[0])
 
 
-async def test_without_spotify_a_song_comes_from_deezer(world, monkeypatch):
-    async def track(api, track_id):
-        return {
-            "id": int(track_id),
-            "title": "Formidable",
-            "artist": {"name": "Stromae"},
-            "duration": 213,
-            "isrc": "FRUM70902424",
-            "album": {"title": "Racine carrée", "cover_big": "https://c"},
-        }
-
-    monkeypatch.setattr(world.common.deezer, "track", track)
-    repo = world.setup(connected=False)
-    context = ctx(world)
-    await run(world.ext.addsong, world.ext, context, song="dz-7")
-    added = repo.songs["dz-7"]
-    assert (added["isrc"], added["image"]) == ("FRUM70902424", "https://c")
-    embed = context.replies[0]["embeds"][0]
-    assert "https://www.deezer.com/track/7" in embed.fields[0].value
-    # Connected again, the same song is one song, under Spotify's id or not.
-    spotify = Spotify(catalogue=[spotify_track("sp", isrc="FRUM70902424")])
-    repo = world.setup(song("sp"), spotify=spotify)
-    await run(world.ext.addsong, world.ext, ctx(world), song="dz-7")
-    assert set(repo.songs) == {"sp"}
+async def test_songs_come_from_spotify_only(world):
+    """A Deezer track's id, or a YouTube video's, names no song."""
+    repo = world.setup(song("a"), spotify=Spotify("a"))
+    for picked in ("dz-7", "yt-dQw4w9WgXcQ", "https://www.deezer.com/track/7"):
+        context = ctx(world)
+        await run(world.ext.addsong, world.ext, context, song=picked)
+        assert "n'existe pas" in str(context.replies[0])
+    assert set(repo.songs) == {"a"}
 
 
 @pytest.mark.parametrize(
@@ -319,12 +284,12 @@ async def test_retirer_refuses_what_it_cant_remove(world):
 
 
 async def test_the_info_of_a_song_stands_without_spotify(world):
-    repo = world.setup(song("yt-x", added_at="2026-01-01T00:00:00Z"), connected=False)
+    repo = world.setup(song("x", added_at="2026-01-01T00:00:00Z"), connected=False)
     repo.votes["gone"] = {"_id": "gone", "name": "Stromae - Papaoutai", "state": "supprimée"}
     context = ctx(world)
-    await run(world.ext.songinfo, world.ext, context, song_id="yt-x")
+    await run(world.ext.songinfo, world.ext, context, song_id="x")
     fields = context.replies[0]["embeds"][0].fields
-    assert "music.youtube.com/watch?v=x" in fields[0].value
+    assert "open.spotify.com/track/x" in fields[0].value
     assert f"<@{ADDER}>" in fields[3].value
     context = ctx(world)
     await run(world.ext.songinfo, world.ext, context, song_id="gone")
@@ -332,66 +297,3 @@ async def test_the_info_of_a_song_stands_without_spotify(world):
     context = ctx(world)
     await run(world.ext.songinfo, world.ext, context, song_id="error")
     assert "n'existe pas" in str(context.replies[0])
-
-
-# --- What someone adds on YouTube or Deezer ---------------------------------------------------
-
-
-class Copy:
-    service = "youtube"
-
-    def __init__(self, **found):
-        self.found = found
-
-    async def describe(self, target_ids):
-        return {t: self.found[t] for t in target_ids if t in self.found}
-
-
-def video(target, name, artist="Stromae"):
-    return FoundTrack(MirrorTrack(target, name, (artist,), 250), video=True)
-
-
-async def take_in(world, copy, *targets, at=OLD):
-    items = [PresentItem(f"i-{t}", t, at) for t in targets]
-    await world.ext._import_new(world.server, copy, items)
-
-
-async def test_an_added_video_joins_under_spotifys_id_or_its_own(world):
-    spotify = Spotify(catalogue=[spotify_track("sp", "Formidable")])
-    repo = world.setup(song("a", "Alpha"), spotify=spotify)
-    copy = Copy(v1=video("v1", "Formidable"), v2=video("v2", "Formidable (Kungs Remix)"))
-    await take_in(world, copy, "v1", "v2", "deleted")
-    assert set(repo.songs) == {"a", "sp", "yt-v2"}
-    assert repo.songs["sp"]["added_by"] == repo.songs["yt-v2"]["added_by"] == "youtube"
-    assert repo.songs["yt-v2"]["added_at"] == OLD
-    state = repo.on("youtube")
-    assert state.matches["sp"]["target_id"] == "v1" and state.state["ignored"] == ["deleted"]
-    first, second = world.channel.texts
-    assert "quelqu'un sur YouTube" in first and "watch?v=v2" in second
-
-
-async def test_a_video_of_a_song_already_there_is_its_match_or_left_alone(world):
-    repo = world.setup(song("a"), spotify=None, connected=False)
-    copy = Copy(v1=video("v1", "Formidable"), v2=video("v2", "Formidable (Clip Officiel)"))
-    await take_in(world, copy, "v1", "v2")
-    assert set(repo.songs) == {"a"} and world.channel.sent == []
-    assert repo.on("youtube").matches["a"]["target_id"] == "v1"
-    assert repo.on("youtube").state["ignored"] == ["v2"]
-
-
-async def test_an_outage_leaves_the_additions_for_the_next_run(world):
-    spotify = Spotify()
-    spotify.down = True
-    repo = world.setup(song("a", "Alpha"), spotify=spotify)
-    await take_in(world, Copy(v1=video("v1", "Formidable")), "v1")
-    assert set(repo.songs) == {"a"} and repo.on("youtube").state == {}
-
-
-async def test_many_additions_are_announced_together(world):
-    repo = world.setup(connected=False)
-    names = ["Un", "Deux", "Trois", "Quatre", "Cinq", "Six"]
-    copy = Copy(**{f"v{i}": video(f"v{i}", name) for i, name in enumerate(names)})
-    await take_in(world, copy, *copy.found)
-    assert len(repo.songs) == 6
-    [text] = world.channel.texts
-    assert "6 chansons" in text and "**Un**" in text

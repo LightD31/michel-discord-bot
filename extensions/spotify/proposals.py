@@ -51,7 +51,6 @@ from ._common import (
     embed_song,
     find_song,
     has_legacy_ids,
-    in_playlist,
     song_url,
     track_of,
     vote_cooldown,
@@ -61,7 +60,7 @@ logger = logutil.init_logger(__name__)
 
 # A proposal's buttons: ``spotify_add:<track>:<vote>``, answered by one callback.
 PROPOSAL_VOTE_PREFIX = "spotify_add"
-PROPOSAL_VOTE_RE = re.compile(rf"^{PROPOSAL_VOTE_PREFIX}:([A-Za-z0-9_-]+):(yes|no|annuler)$")
+PROPOSAL_VOTE_RE = re.compile(rf"^{PROPOSAL_VOTE_PREFIX}:([A-Za-z0-9]+):(yes|no|annuler)$")
 
 
 def is_legacy_proposal_id(custom_id: str) -> bool:
@@ -115,7 +114,7 @@ class ProposalsMixin(SpotifyBase):
         if str(ctx.channel_id) == str(server.channel_id):
             # Spotify and MongoDB can take longer than Discord's 3 s.
             await ctx.defer()
-            playlist = await server.repo.find_playlist_items({})
+            playlist = await server.repo.playlist_track_ids()
             logger.info(
                 "/musique proposer '%s' utilisé par %s(id:%s)",
                 song,
@@ -129,7 +128,7 @@ class ProposalsMixin(SpotifyBase):
                 return
             song, track = found
             polls = await server.vote_manager.load_data()
-            if in_playlist(song, playlist) is None and song["_id"] not in polls:
+            if song["_id"] not in playlist and song["_id"] not in polls:
                 logger.debug("song : %s", song)
                 components = proposal_buttons(song["_id"])
                 time_deadline = add_vote_deadline(clock.now())
@@ -265,11 +264,10 @@ class ProposalsMixin(SpotifyBase):
             song, track = found
         if add_vote_passes(yes_votes, no_votes):
             # The copies follow: Spotify within a minute, the others at their next run.
-            known = in_playlist(song, await server.repo.find_playlist_items({}))
-            if known is None and await server.repo.add_playlist_item(song):
+            if await server.repo.add_playlist_item(song):
                 content = "La chanson a été ajoutée à la playlist."
             else:
-                # Added through /musique ajouter or on a service while the vote was open.
+                # Added through /musique ajouter or straight in Spotify while the vote was open.
                 content = "La chanson était déjà dans la playlist."
             embed, file = await embed_song(
                 song=song,

@@ -7,20 +7,21 @@ one in line:
 - a song missing from the copy is put there, also when someone deleted it in the
   service's app: a song leaves by the daily vote or ``/musique retirer`` only;
 - a song that left the playlist is removed from the copy;
-- an entry the bot doesn't know was added by someone there. The run reports it
-  (``MirrorReport.new``) and the extension adds it to the playlist.
+- an entry the bot doesn't know was added by someone there. On Spotify the run
+  reports it (``MirrorReport.new``) and the extension adds it to the playlist;
+  on YouTube and Deezer it stays where it is and joins nothing.
 
-What tells a song someone added again from one the copy hasn't dropped yet is
-*when*: the bot keeps the date each song left the playlist
-(``playlist_removed``), and a service says when an entry was added.
+On Spotify, what tells a song someone added again from one the copy hasn't
+dropped yet is *when*: the bot keeps the date each song left the playlist
+(``playlist_removed``), and Spotify says when an entry was added.
 
 What the bot knows about a copy lives in two collections (``SpotifyRepository``):
 ``mirror_state`` (one document per service: its playlist, the songs in place at
 the last complete run, a quota pause) and ``mirror_tracks`` (one per service and
 song: the service's id for it, or none found yet and when to search again;
-``spotify_id`` there is the song's id, whatever service it names). The copy is
-read at each run that has something to do, so a run cut short (a crash, a
-quota) is finished by the next one without adding a track twice.
+none for Spotify, whose ids are the songs' own). The copy is read at each run
+that has something to do, so a run cut short (a crash, a quota) is finished by
+the next one without adding a track twice.
 
 An admin can choose a song's match by hand from the dashboard
 (``routes/spotify_mirror.py``): it is never searched again, and the one it
@@ -39,13 +40,16 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
-from features.spotify.songs import native_target, targets_on
+from features.spotify.songs import SPOTIFY, targets_on
 
 # Songs searched per service and run: the searches are polite, and a
 # first copy of a long playlist spreads over a few runs.
 MATCH_PER_RUN = 25
 # A track the service doesn't have is searched for again after this long.
 RETRY_UNMATCHED = timedelta(days=7)
+# An up-to-date copy is still read once a day, to put back what was deleted there
+# (Spotify's version says it at once).
+FULL_CHECK_EVERY = timedelta(days=1)
 # A date of the service's this close to a song's removal is the bot's own entry,
 # not someone adding the song again (the clocks differ a little).
 READDED_AFTER = timedelta(minutes=1)
@@ -123,8 +127,8 @@ class Candidate:
 class PresentItem:
     """An entry of the service's playlist: its own id, and the track it holds.
 
-    *added_at* is when it was put there, when the service says so; *data* what
-    the service answered about it, when that describes the track.
+    *added_at* is when it was put there and *data* what the service answered
+    about it: Spotify's only, whose new entries join the playlist.
     """
 
     item_id: str
@@ -139,7 +143,7 @@ class SyncPlan:
 
     add: list[str] = field(default_factory=list)
     remove: list[PresentItem] = field(default_factory=list)
-    # Entries nobody told the bot about: someone added them on the service.
+    # Entries nobody told the bot about: someone added them on Spotify.
     new: list[PresentItem] = field(default_factory=list)
 
 
@@ -169,8 +173,6 @@ class MirrorTarget(Protocol):
     service: str
     # Changes (an add or a removal) per run: YouTube charges each against a daily quota.
     max_writes: int
-    # How long an up-to-date copy whose version didn't change goes unread.
-    check_every: timedelta
 
     async def version(self, playlist_id: str) -> str | None:
         """What changes with the playlist's content, ``None`` when the service has no such thing."""
@@ -347,29 +349,6 @@ def pick_match(track: MirrorTrack, candidates: Iterable[Candidate]) -> str | Non
     return best[1] if best else None
 
 
-def _version(title: str) -> frozenset[str]:
-    """What names a title's version: ``Song (Kungs Remix)`` → ``{"kungs", "remix"}``."""
-    whole = normalize(title)
-    words = {w for w in _OTHER_VERSIONS if re.search(rf"\b{w}\b", whole)}
-    parts = re.findall(r"[\(\[]([^\)\]]*)[\)\]]", title) + re.split(r"\s[-–—|]\s", title)[1:]
-    for part in map(normalize, parts):
-        if any(re.search(rf"\b{w}\b", part) for w in _OTHER_VERSIONS):
-            words.update(part.split())
-    return frozenset(words - {"version", "the", "official", "video", "audio", "music"})
-
-
-def same_song(track: MirrorTrack, other: MirrorTrack, *, video: bool = False) -> bool:
-    """Whether *other*, found on a service, is the recording *track* is.
-
-    Stricter than :func:`score`, which picks the best of a search: a remix is
-    only itself. *video*: *other* is a video, whose length may differ.
-    """
-    if track.isrc and track.isrc == other.isrc:
-        return True
-    candidate = Candidate("?", other.name, other.artists, other.duration_s, True, video)
-    return score(track, candidate) is not None and _version(track.name) == _version(other.name)
-
-
 # --- Planning ---------------------------------------------------------------
 
 
@@ -384,14 +363,14 @@ def plan_sync(
     *,
     left: Mapping[str, datetime | None] | None = None,
     retired: Collection[str] = (),
-    ignored: Collection[str] = (),
+    imports: bool = False,
 ) -> SyncPlan:
     """What to add to and remove from the service's playlist, and what is new in it.
 
     *wanted* are the service's ids of the playlist's songs, in order; *left*
     those of the songs that left it, and when (``None``: before the bot kept
-    the date); *retired* the matches an admin replaced; *ignored* the entries
-    the bot looked at and leaves alone.
+    the date); *retired* the matches an admin replaced; *imports* whether a song
+    someone adds there joins the playlist.
     """
     left = left or {}
     wanted = list(dict.fromkeys(wanted))
@@ -407,13 +386,10 @@ def plan_sync(
         elif target in left:
             left_at = left[target]
             again = left_at and item.added_at and item.added_at > left_at + READDED_AFTER
-            if not again:
-                plan.remove.append(item)
-            elif target not in ignored:
-                plan.new.append(item)
+            (plan.new if imports and again else plan.remove).append(item)
         elif target in retired:
             plan.remove.append(item)
-        elif target not in ignored:
+        elif imports:
             plan.new.append(item)
     plan.add = [target for target in wanted if target not in seen]
     return plan
@@ -511,7 +487,7 @@ async def sync_mirror(
             and state.get("synced") == digest
             and state.get("version") == version
             and isinstance(checked_at, datetime)
-            and now - checked_at < target.check_every
+            and now - checked_at < FULL_CHECK_EVERY
             and not state.get("last_error")  # a full run clears it
         ):
             report.skipped = "à jour"
@@ -545,10 +521,7 @@ async def sync_mirror(
 
         stored = await store.mirror_matches(service)
         due = [
-            t
-            for t in tracks
-            if not native_target(service, t.spotify_id)
-            and _is_due(stored.get(t.spotify_id, {}), now)
+            t for t in tracks if service != SPOTIFY and _is_due(stored.get(t.spotify_id, {}), now)
         ]
         for track in due[:MATCH_PER_RUN]:
             if fill_isrc is not None and not track.isrc:
@@ -577,7 +550,7 @@ async def sync_mirror(
             present,
             left=left,
             retired={str(t) for doc in stored.values() for t in doc.get("retired") or ()},
-            ignored=set(state.get("ignored") or ()),
+            imports=service == SPOTIFY,
         )
         if not playlist:
             # Nothing in the playlist: a new server, or a lost database. Only what
@@ -627,7 +600,7 @@ async def sync_mirror(
             by_id = {t.spotify_id: t for t in tracks}
             for target_id in refused:
                 song_id = song_of[target_id]
-                if not native_target(service, song_id):
+                if service != SPOTIFY:
                     # Gone or blocked since it was matched: searched again later.
                     await store.save_mirror_match(
                         service, by_id[song_id], None, now + RETRY_UNMATCHED
@@ -672,7 +645,6 @@ __all__ = [
     "normalize",
     "pick_match",
     "plan_sync",
-    "same_song",
     "score",
     "sync_mirror",
     "tracks_digest",

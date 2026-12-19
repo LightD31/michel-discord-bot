@@ -291,13 +291,13 @@ class YoutubeAccount:
         )
         return str(data["id"])
 
-    async def playlist_items(self, playlist_id: str) -> list[tuple[str, str, str]]:
-        """``(item id, video id, when it was added)`` of each entry, in order (1 unit per 50)."""
-        items: list[tuple[str, str, str]] = []
+    async def playlist_items(self, playlist_id: str) -> list[tuple[str, str]]:
+        """``(item id, video id)`` of each entry, in order (1 unit per 50)."""
+        items: list[tuple[str, str]] = []
         page = ""
         while True:
             params: dict[str, str | int] = {
-                "part": "contentDetails,snippet",
+                "part": "contentDetails",
                 "playlistId": playlist_id,
                 "maxResults": 50,
             }
@@ -307,27 +307,10 @@ class YoutubeAccount:
             for item in data.get("items") or []:
                 video = (item.get("contentDetails") or {}).get("videoId")
                 if item.get("id") and video:
-                    added_at = (item.get("snippet") or {}).get("publishedAt")
-                    items.append((str(item["id"]), str(video), str(added_at or "")))
+                    items.append((str(item["id"]), str(video)))
             page = str(data.get("nextPageToken") or "")
             if not page:
                 return items
-
-    async def videos(self, video_ids: list[str]) -> list[dict[str, Any]]:
-        """What YouTube says of each video; a deleted one is missing (1 unit per 50)."""
-        found: list[dict[str, Any]] = []
-        for start in range(0, len(video_ids), 50):
-            data = await self._call(
-                "GET",
-                "videos",
-                {
-                    "part": "snippet,contentDetails,status",
-                    "id": ",".join(video_ids[start : start + 50]),
-                    "maxResults": 50,
-                },
-            )
-            found += [v for v in data.get("items") or [] if isinstance(v, dict) and v.get("id")]
-        return found
 
     async def insert_item(self, playlist_id: str, video_id: str) -> None:
         """Append *video_id* to the playlist (50 units)."""

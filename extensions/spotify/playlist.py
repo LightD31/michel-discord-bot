@@ -27,8 +27,8 @@ from features.links import shorten_keyed
 from features.messages import finishList, startList
 from features.spotify.mirror import MirrorTrack, PresentItem, sync_mirror
 from features.spotify.mirror_targets import SpotifyTarget
-from features.spotify.songs import SERVICE_NAMES, added_time, credit, in_order, targets_on
 from features.spotify.songs import SPOTIFY as ON_SPOTIFY
+from features.spotify.songs import added_time, credit, in_order
 from features.spotify.votes import tally_daily_votes
 from src.core import clock, log_context
 from src.core import logging as logutil
@@ -58,7 +58,6 @@ from ._common import (
     embed_message_vote,
     embed_song,
     find_song,
-    in_playlist,
     recap_buttons,
     recap_card,
     song_url,
@@ -118,8 +117,7 @@ class PlaylistMixin(SpotifyBase):
         song_data, track = found
 
         # The copies follow: Spotify within a minute, the others at their next run.
-        known = in_playlist(song_data, await server.repo.find_playlist_items({}))
-        if known is None and await server.repo.add_playlist_item(song_data):
+        if await server.repo.add_playlist_item(song_data):
             embed, file = await embed_song(
                 song=song_data,
                 track=track,
@@ -207,11 +205,7 @@ class PlaylistMixin(SpotifyBase):
             )
         for item in report.new:
             song = spotifymongoformat(item.data, spotify2discord=server.spotify2discord)
-            known = in_playlist(song, playlist)
-            if known is not None:
-                # Here already from YouTube or Deezer: this is where Spotify has it.
-                await self._adopt(server, ON_SPOTIFY, known, item.target_id)
-            elif await server.repo.add_playlist_item(song) and playlist:
+            if await server.repo.add_playlist_item(song) and playlist:
                 await self._announce_added(server, channel, song)
         if report.put_back:
             await self._tell_put_back(channel, [playlist[song_id] for song_id in report.put_back])
@@ -230,33 +224,17 @@ class PlaylistMixin(SpotifyBase):
         if covers:
             await server.repo.set_playlist_images(covers)
 
-    async def _adopt(
-        self, server: ServerData, service: str, song: dict[str, Any], target_id: str
-    ) -> None:
-        """*target_id*, added by someone on *service*, is *song*, already in the playlist.
-
-        It becomes the song's match there when it had none; else it is a second
-        version of it, left where it is.
-        """
-        matches = await server.repo.mirror_matches(service)
-        if targets_on(service, [song["_id"]], matches)[song["_id"]]:
-            await server.repo.ignore_mirror_items(service, [target_id])
-        else:
-            track = MirrorTrack.from_playlist_item(song)
-            await server.repo.save_mirror_match(service, track, target_id, None)
-
     async def _announce_added(self, server: ServerData, channel: Any, song: dict[str, Any]) -> None:
-        """Tell the channel about a song someone added on a service."""
+        """Tell the channel about a song someone added on Spotify."""
         track = await track_of(server, song)
         added_by = str(song["added_by"])
         by = credit(added_by)
-        name = by if added_by in SERVICE_NAMES else added_by
         embed, file = await embed_song(
             song=song,
             track=track,
             embedtype=EmbedType.ADD,
             time=added_time(song),
-            person=server.discord2name.get(added_by, name),
+            person=server.discord2name.get(added_by, added_by),
             guild_id=server.guild_id,
         )
         await channel.send(
@@ -537,15 +515,12 @@ class PlaylistMixin(SpotifyBase):
             return
 
         songs = in_order((await server.repo.find_playlist_items({})).values())
-        matches = await server.repo.mirror_matches(ON_SPOTIFY)
-        targets = targets_on(ON_SPOTIFY, [song["_id"] for song in songs], matches)
         new_tracks: list[str] = []
         artists: set[str] = set()
         for song in reversed(songs):
-            target = targets[song["_id"]]
             song_artists = set(song.get("artists") or ())
-            if target and not artists & song_artists:
-                new_tracks.append(target)
+            if not artists & song_artists:
+                new_tracks.append(song["_id"])
                 artists |= song_artists
             if len(new_tracks) >= 100:
                 break

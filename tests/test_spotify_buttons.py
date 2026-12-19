@@ -295,9 +295,6 @@ async def test_a_proposal_closes_on_a_strict_majority_of_yes(spotify, monkeypatc
     playlist: list = []
 
     class Mirror:
-        async def find_playlist_items(self, query):
-            return {}
-
         async def add_playlist_item(self, song):
             playlist.append(song["_id"])
             return True

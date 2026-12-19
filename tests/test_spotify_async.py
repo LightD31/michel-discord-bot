@@ -16,9 +16,9 @@ import requests
 
 import src.integrations.spotify as spotify_module
 from features.spotify.search import (
-    DEEZER_UNAVAILABLE,
     NO_RESULT,
     NO_TRACK,
+    NOT_CONNECTED,
     PROMPT,
     UNAVAILABLE,
     track_choices,
@@ -131,11 +131,10 @@ def test_track_choices_formatting():
 
 
 @pytest.fixture
-def spotify_common(store_config, monkeypatch):
+def spotify_common(store_config):
     store_config({"config": {}, "servers": {}})
     sys.modules.pop("extensions.spotify._common", None)
     module = importlib.import_module("extensions.spotify._common")
-    monkeypatch.setattr(module, "is_connected", lambda guild_id: True)
     yield module
     sys.modules.pop("extensions.spotify._common", None)
 
@@ -290,24 +289,11 @@ def test_a_member_is_told_who_connects_it():
     assert "administrateur" in message and "ref" not in message
 
 
-@pytest.mark.parametrize("ended", [True, False])
-def test_without_spotify_the_search_is_deezers(spotify_common, monkeypatch, ended):
+def test_autocomplete_says_the_server_isnt_connected(spotify_common, monkeypatch):
     class Api:
         async def search(self, *args, **kwargs):
             raise SpotifyNotConnected()
 
-    async def search_tracks(api, artist, title):
-        return [{"id": 7, "title": title, "artist": {"name": "A"}, "album": {"title": "B"}}]
-
-    monkeypatch.setattr(spotify_common, "is_connected", lambda guild_id: ended)
     monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: Api())
-    monkeypatch.setattr(spotify_common.deezer, "search_tracks", search_tracks)
     choices = asyncio.run(spotify_common.autocomplete_track_choices("2", "x"))
-    assert choices == [{"name": "A - x (Album: B)", "value": "dz-7"}]
-
-    async def slow(*args):
-        raise TimeoutError
-
-    monkeypatch.setattr(spotify_common.deezer, "search_tracks", slow)
-    choices = asyncio.run(spotify_common.autocomplete_track_choices("2", "x"))
-    assert choices == [{"name": DEEZER_UNAVAILABLE, "value": NO_TRACK}]
+    assert choices == [{"name": NOT_CONNECTED, "value": NO_TRACK}]
