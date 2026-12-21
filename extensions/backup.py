@@ -114,7 +114,7 @@ class BackupExtension(Extension):
         if not self.backup_enabled:
             return
 
-        if clock.local_now().hour != self.backup_hour:
+        if clock.scheduled_hour() != self.backup_hour:
             return
 
         logger.info("Starting scheduled daily backup…")

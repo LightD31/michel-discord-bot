@@ -50,6 +50,16 @@ def local_now() -> datetime:
     return datetime.now(LOCAL_TZ)
 
 
+def scheduled_hour() -> int:
+    """The wall-clock hour an on-the-hour task was fired for.
+
+    A timer can wake a moment before its time: a run due at 04:00 has started
+    at 03:59:59.999, when ``local_now().hour`` still reads 3. Half a minute of
+    margin names the hour that was meant.
+    """
+    return to_local(now() + timedelta(seconds=30)).hour
+
+
 def to_local(moment: datetime) -> datetime:
     """*moment* on the community's wall clock (a naive one is taken as UTC)."""
     if moment.tzinfo is None:
@@ -107,5 +117,6 @@ __all__ = [
     "local_step",
     "next_at_local",
     "now",
+    "scheduled_hour",
     "to_local",
 ]
