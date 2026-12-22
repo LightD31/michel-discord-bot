@@ -240,18 +240,18 @@ class ProposalsMixin(SpotifyBase):
         for the next hourly sweep (Spotify didn't answer).
         """
         data = await server.vote_manager.load_data()
+        poll = data[song_id]
         yes_votes, no_votes, users = server.vote_manager.count_votes(data, song_id)
         channel = await fetch_guild_channel(
-            self.bot, server.guild_id, data[song_id]["channel_id"], raise_outages=True
+            self.bot, server.guild_id, poll["channel_id"], raise_outages=True
         )
         if channel is None:  # gone, or no longer readable: kept, and retried next sweep
-            raise LookupError(f"salon {data[song_id]['channel_id']} introuvable")
-        message = await channel.fetch_message(data[song_id]["message_id"])
-        if not message.components:
+            raise LookupError(f"salon {poll['channel_id']} introuvable")
+        message = await channel.fetch_message(poll["message_id"])
+        if message is not None and not message.components:
             # Posting the result removes the buttons, so this poll was closed before.
             logger.info("Vote pour %s déjà clos, suppression", song_id)
             return True
-        poll = data[song_id]
         song: dict[str, Any]
         if poll.get("song"):
             song = {**poll["song"], "added_by": str(poll["author_id"]), "added_at": clock.now()}
@@ -262,56 +262,34 @@ class ProposalsMixin(SpotifyBase):
                 logger.error("Proposition %s : Spotify ne connaît pas cette chanson", song_id)
                 return False
             song, track = found
-        if add_vote_passes(yes_votes, no_votes):
-            # The copies follow: Spotify within a minute, the others at their next run.
-            if await server.repo.add_playlist_item(song):
-                content = "La chanson a été ajoutée à la playlist."
-            else:
-                # Added through /musique ajouter or straight in Spotify while the vote was open.
-                content = "La chanson était déjà dans la playlist."
-            embed, file = await embed_song(
-                song=song,
-                track=track,
-                embedtype=EmbedType.VOTE_WIN,
-                time=Timestamp.utcnow(),
-                person=data[song_id]["author_id"],
-                guild_id=server.guild_id,
-            )
-            await edit_message_if_changed(
-                message,
-                content=content,
-                embeds=[
-                    embed,
-                    await embed_message_vote_add(
-                        yes_votes, no_votes, users, guild_id=server.guild_id
-                    ),
-                ],
-                components=[],
-                logger=logger,
-            )
-            logger.info(content)
+        passes = add_vote_passes(yes_votes, no_votes)
+        if not passes:
+            content = "La chanson n'a pas été ajoutée à la playlist."
+        # The copies follow: Spotify within a minute, the others at their next run.
+        elif await server.repo.add_playlist_item(song):
+            content = "La chanson a été ajoutée à la playlist."
         else:
-            embed, file = await embed_song(
-                song=song,
-                track=track,
-                embedtype=EmbedType.VOTE_LOSE,
-                time=Timestamp.utcnow(),
-                person=data[song_id]["author_id"],
-                guild_id=server.guild_id,
-            )
+            # Added through /musique ajouter or straight in Spotify while the vote was open.
+            content = "La chanson était déjà dans la playlist."
+        embed, _ = await embed_song(
+            song=song,
+            track=track,
+            embedtype=EmbedType.VOTE_WIN if passes else EmbedType.VOTE_LOSE,
+            time=Timestamp.utcnow(),
+            person=poll["author_id"],
+            guild_id=server.guild_id,
+        )
+        embeds = [
+            embed,
+            await embed_message_vote_add(yes_votes, no_votes, users, guild_id=server.guild_id),
+        ]
+        if message is None:  # deleted: the votes are kept apart from it, and still count
+            await channel.send(content=content, embeds=embeds)
+        else:
             await edit_message_if_changed(
-                message,
-                content="La chanson n'a pas été ajoutée à la playlist.",
-                embeds=[
-                    embed,
-                    await embed_message_vote_add(
-                        yes_votes, no_votes, users, guild_id=server.guild_id
-                    ),
-                ],
-                components=[],
-                logger=logger,
+                message, content=content, embeds=embeds, components=[], logger=logger
             )
-            logger.info("La chanson n'a pas été ajoutée à la playlist.")
+        logger.info(content)
         return True
 
     @Task.create(OrTrigger(*[TimeTrigger(hour=hour) for hour in range(24)]))

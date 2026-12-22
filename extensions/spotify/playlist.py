@@ -197,16 +197,17 @@ class PlaylistMixin(SpotifyBase):
         if report.added or report.removed:
             logger.info("Copie Spotify : %s ajouté(s), %s retiré(s)", report.added, report.removed)
         await self._keep_covers(server, playlist, report.present)
-        if not playlist and report.new:
-            logger.warning(
-                "Initial playlist sync for server %s: %d tracks – skipping notifications",
-                server.guild_id,
-                len(report.new),
-            )
+        imported = 0
         for item in report.new:
             song = spotifymongoformat(item.data, spotify2discord=server.spotify2discord)
-            if await server.repo.add_playlist_item(song) and playlist:
+            if not await server.repo.add_playlist_item(song):
+                continue
+            if report.first_sync:
+                imported += 1
+            else:
                 await self._announce_added(server, channel, song)
+        if imported:
+            await self._tell_imported(channel, imported)
         if report.put_back:
             await self._tell_put_back(channel, [playlist[song_id] for song_id in report.put_back])
 
@@ -245,6 +246,12 @@ class PlaylistMixin(SpotifyBase):
             files=[file] if file else None,
         )
         logger.info("%s ajouté par %s", track["name"], added_by)
+
+    async def _tell_imported(self, channel: Any, count: int) -> None:
+        """A whole Spotify playlist joined the server's: one line, not one card per song."""
+        songs = f"{count} chansons importées" if count > 1 else "1 chanson importée"
+        await channel.send(f"📥 {songs} de la playlist Spotify.")
+        logger.info("%s chanson(s) importée(s) de la playlist Spotify", count)
 
     async def _tell_put_back(self, channel: Any, songs: list[dict[str, Any]]) -> None:
         """Someone deleted songs in Spotify: say they are back, and how to remove one."""

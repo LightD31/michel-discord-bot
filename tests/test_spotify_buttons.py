@@ -7,12 +7,14 @@ The polls posted before get the new buttons once, at startup.
 
 import importlib
 import sys
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from discord_fakes import FakeChannel, FakeCtx, FakeGuild, FakeMember, FakeMessage
 from interactions import ActionRow, Button, ButtonStyle
 
+from src.core import clock
 from src.discord_ext.look import card
 
 TRACK = "4uLU6hMCjMI75M1A2tKUQC"
@@ -284,12 +286,18 @@ async def test_the_open_polls_get_the_prefixed_buttons_once(spotify, monkeypatch
     ("votes", "added"),
     [({"7": "yes", "8": "yes", "9": "no"}, True), ({"7": "yes", "8": "no"}, False)],
 )
-async def test_a_proposal_closes_on_a_strict_majority_of_yes(spotify, monkeypatch, votes, added):
+@pytest.mark.parametrize("deleted", [False, True])
+async def test_a_proposal_closes_on_a_strict_majority_of_yes(
+    spotify, monkeypatch, votes, added, deleted
+):
+    """Its message deleted, it failed every hour and never closed: the votes still count."""
     guild = FakeGuild()
     channel = guild.add_channel(FakeChannel(10))
     message = channel.messages.setdefault(
         20, FakeMessage(20, components=spotify.proposals.proposal_buttons(TRACK), channel=channel)
     )
+    if deleted:
+        channel.messages.clear()
     repo = MemoryVotes()
     repo.proposals[TRACK] = {"channel_id": 10, "message_id": 20, "author_id": "7", "votes": votes}
     playlist: list = []
@@ -332,4 +340,24 @@ async def test_a_proposal_closes_on_a_strict_majority_of_yes(spotify, monkeypatc
     assert await spotify.proposals.ProposalsMixin.endvote(harness, TRACK, server)
 
     assert playlist == ([TRACK] if added else [])  # the copies follow on their own
-    assert message.components == [] and ("pas été ajoutée" not in message.content) == added
+    if deleted:
+        [message] = channel.sent  # the result, in a message of its own
+        assert len(message.embeds) == 2
+    assert not message.components and ("pas été ajoutée" not in message.content) == added
+
+
+@pytest.mark.parametrize(
+    ("early", "closes"), [(timedelta(milliseconds=1), True), (timedelta(minutes=1), False)]
+)
+async def test_a_proposal_closes_at_its_hour_when_the_sweep_wakes_early(
+    spotify, monkeypatch, early, closes
+):
+    deadline = datetime(2026, 12, 22, 18, tzinfo=UTC)
+    monkeypatch.setattr(clock, "now", lambda: deadline - early)
+
+    class Repo:
+        async def get_addwithvote_doc(self, song_id):
+            return {"deadline": deadline.timestamp()}
+
+    manager = spotify.common.VoteManager(Repo(), "1")
+    assert await manager.check_deadline(TRACK) is closes

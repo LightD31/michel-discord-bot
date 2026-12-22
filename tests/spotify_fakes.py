@@ -20,7 +20,7 @@ class CopyStore:
     async def set_mirror_playlist(self, service, account_id, account_name, playlist_id):
         self.state.update(account_id=account_id, account_name=account_name)
         self.state["playlist_id"] = playlist_id
-        for name in ("synced", "version", "placed", "puts", "suspect"):
+        for name in ("synced", "checked_at", "version", "placed", "puts", "suspect"):
             self.state.pop(name, None)
 
     async def set_mirror_account_name(self, service, account_name):

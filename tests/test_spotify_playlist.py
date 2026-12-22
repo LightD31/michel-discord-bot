@@ -13,6 +13,7 @@ from interactions import Permissions
 from spotify_fakes import MemoryPlaylist
 
 from features.spotify.songs import added_time, credit, in_order, targets_on
+from src.discord_ext.mentions import NO_PINGS
 
 ADDER, OTHER = 108967780224614401, 108967780224614402
 OLD = datetime(2026, 1, 1, tzinfo=UTC)
@@ -191,11 +192,59 @@ async def test_a_song_added_on_spotify_joins_the_playlist(world):
     assert len(world.channel.sent) == 1
 
 
-async def test_a_new_server_takes_its_spotify_playlist_in_silence(world):
+async def test_a_new_server_takes_its_spotify_playlist_in_one_line(world):
     repo = world.setup(spotify=Spotify("a", "b"))
     await sync(world)
-    assert set(repo.songs) == {"a", "b"} and world.channel.sent == []
+    await sync(world)
+    assert set(repo.songs) == {"a", "b"}
+    assert world.channel.texts == ["📥 2 chansons importées de la playlist Spotify."]
     assert world.server.snapshot == {"length": 2, "duration": 426000}
+
+
+async def test_another_spotify_playlist_is_imported_in_one_line(world):
+    """Each of its songs was announced, with its card and its extract."""
+    spotify = Spotify("a")
+    repo = world.setup(song("a"), spotify=spotify)
+    await sync(world)
+    spotify.rows = [spotify.row(f"n{i}") for i in range(40)]  # another playlist, chosen by an admin
+    repo.on("spotify").state["playlist_id"] = "the one before"
+    await sync(world)
+    assert len(repo.songs) == 41
+    assert world.channel.texts == ["📥 40 chansons importées de la playlist Spotify."]
+    # The day after, a song someone adds there is announced as ever.
+    await sync(world)
+    spotify.rows.append(spotify.row("new"))
+    await sync(world)
+    assert len(world.channel.sent) == 2 and "track/new" in world.channel.texts[1]
+
+
+async def test_an_import_stopped_halfway_ends_in_one_line(world):
+    repo = world.setup(spotify=Spotify(*(f"s{i}" for i in range(30))))
+    add, stopped = repo.add_playlist_item, RuntimeError("the bot restarts")
+
+    async def stops_at_the_eleventh(item):
+        if len(repo.songs) == 10:
+            raise stopped
+        return await add(item)
+
+    repo.add_playlist_item = stops_at_the_eleventh
+    with pytest.raises(RuntimeError):
+        await sync(world)
+    repo.add_playlist_item = add
+    await sync(world)
+    assert len(repo.songs) == 30
+    assert world.channel.texts == ["📥 20 chansons importées de la playlist Spotify."]
+
+
+async def test_a_title_pings_nobody_when_its_song_is_put_back(world):
+    spotify = Spotify("a", "b")
+    world.setup(song("a", "@everyone"), song("b"), spotify=spotify)
+    await sync(world)
+    spotify.rows.pop(0)
+    await sync(world)
+    [message] = world.channel.sent
+    assert "@everyone" in message.content
+    assert message.sent_with["allowed_mentions"] is NO_PINGS
 
 
 async def test_spotify_down_changes_nothing_else(world):

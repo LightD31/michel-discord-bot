@@ -234,11 +234,9 @@ class FakeChannel:
         self.messages[message.id] = message
         return message
 
-    async def fetch_message(self, message_id: Any) -> FakeMessage:
-        try:
-            return self.messages[int(message_id)]
-        except (KeyError, ValueError):
-            raise not_found() from None
+    async def fetch_message(self, message_id: Any) -> FakeMessage | None:
+        """``None`` when it is gone, as interactions.py answers a 404 (it doesn't raise)."""
+        return self.messages.get(int(message_id))
 
     def permissions_for(self, member: Any) -> Permissions:
         if member.id in self.overrides:

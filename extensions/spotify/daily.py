@@ -194,6 +194,18 @@ class DailyVoteMixin(SpotifyBase):
         if channel is None:
             raise LookupError(f"salon {server.channel_id} introuvable")
         message = await channel.fetch_message(message_id)
+        if message is None:
+            # Deleted, or left in the channel used before: nobody can vote on it any
+            # more, and reading it failed at every run. The next vote opens.
+            logger.warning(
+                "Serveur %s : le message du vote en cours (%s) n'existe plus, nouveau vote",
+                server.guild_id,
+                message_id,
+            )
+            await self._delete_low_vote_reminder(server, channel)
+            await self._forget_daily_vote(server)
+            await self._start_new_vote(server)
+            return
         logger.debug("message : %s", str(message.id))
         votes = await server.repo.get_votes_doc(track_id)
         song = await server.repo.get_playlist_item(track_id)

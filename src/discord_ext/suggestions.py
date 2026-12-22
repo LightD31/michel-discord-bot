@@ -207,12 +207,13 @@ async def show_decision(
     if suggestion.message_id and channel is not None and hasattr(channel, "fetch_message"):
         try:
             message = await channel.fetch_message(int(suggestion.message_id))
-            await edit_message_if_changed(
-                message,
-                embeds=[build_embed(suggestion, anonymous=anonymous)],
-                components=suggestion_components(suggestion),
-                logger=logger,
-            )
+            if message is not None:
+                await edit_message_if_changed(
+                    message,
+                    embeds=[build_embed(suggestion, anonymous=anonymous)],
+                    components=suggestion_components(suggestion),
+                    logger=logger,
+                )
         except Exception as e:
             logger.warning("Could not update suggestion #%s message: %s", suggestion.id, e)
     if suggestion.thread_id:
