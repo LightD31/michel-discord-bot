@@ -49,6 +49,7 @@ _TYPE_PLACEHOLDERS: dict[str, Any] = {
     "channellist": [],
     "rolelist": [],
     "accountlist": [],
+    "guildlist": [],
     "list:number": [],
     "messagelist": [],
     "embedlist": [],

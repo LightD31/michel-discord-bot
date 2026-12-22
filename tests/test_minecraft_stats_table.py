@@ -98,7 +98,7 @@ def job(monkeypatch):
     async def messages_get(guild_id, config):
         return message
 
-    async def get_player_stats(settings):
+    async def get_player_stats(guild_id, settings):
         return list(players)
 
     ext = object.__new__(Minecraft)

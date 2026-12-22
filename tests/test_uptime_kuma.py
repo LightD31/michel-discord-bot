@@ -163,6 +163,10 @@ class _Session:
             raise self.outcome
         return self.outcome
 
+    def request(self, method, url, **kwargs):
+        assert method == "GET"
+        return self.get(url, **kwargs)
+
 
 @pytest.fixture
 def session(monkeypatch):
@@ -172,6 +176,8 @@ def session(monkeypatch):
         return holder["session"]
 
     monkeypatch.setattr(kuma.http_client, "session", fake_session)
+    # Another server's address: reached through the public-only session.
+    monkeypatch.setattr(kuma.http_client, "untrusted_session", fake_session)
 
     def use(outcome):
         holder["session"] = _Session(outcome)
@@ -182,7 +188,7 @@ def session(monkeypatch):
 
 async def test_fetch_sends_the_key_as_basic_auth_password(session):
     fake = session(_Response(200, KUMA_METRICS))
-    states = await fetch_monitor_states(SETTINGS)
+    states = await fetch_monitor_states(SETTINGS, "1")
     assert set(states) == {1, 2, 3}
     url, kwargs = fake.calls[0]
     assert url == "https://status.example.com/metrics"
@@ -198,19 +204,19 @@ async def test_fetch_sends_the_key_as_basic_auth_password(session):
 async def test_fetch_errors_explain_and_hide_the_key(session, status, hint):
     session(_Response(status, "nope"))
     with pytest.raises(UptimeKumaError, match=hint) as excinfo:
-        await fetch_monitor_states(SETTINGS)
+        await fetch_monitor_states(SETTINGS, "1")
     assert "secretkey" not in str(excinfo.value)
 
 
 async def test_fetch_network_error(session):
     session(ClientError("boom"))
     with pytest.raises(UptimeKumaError, match="unreachable: ClientError"):
-        await fetch_monitor_states(SETTINGS)
+        await fetch_monitor_states(SETTINGS, "1")
 
 
 async def test_fetch_requires_a_key():
     with pytest.raises(UptimeKumaError, match="not configured"):
-        await fetch_monitor_states(UptimeKumaSettings.from_section({"uptimeKumaUrl": "x"}))
+        await fetch_monitor_states(UptimeKumaSettings.from_section({"uptimeKumaUrl": "x"}), "1")
 
 
 async def test_push_sends_status_and_ping(session):

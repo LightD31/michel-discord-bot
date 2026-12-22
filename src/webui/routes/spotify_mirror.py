@@ -161,7 +161,7 @@ async def search_candidates(
     if service == YOUTUBE:
         found = await youtube_candidates(query)
     else:
-        api = deezer.api_url(settings)
+        api = deezer.api_url()
         found = await deezer_candidates(api, query, None if typed else track.isrc)
     return [
         {

@@ -17,7 +17,13 @@ from src.core.config import ModuleConfig
 from src.core.logging import log_failure
 from src.discord_ext.look import card_v2
 from src.discord_ext.messages import GuildMessages, edit_message_if_changed
-from src.integrations.satisfactory import build_api, call, connection_of, normalize_fingerprint
+from src.integrations.satisfactory import (
+    build_api,
+    call,
+    connection_of,
+    normalize_fingerprint,
+    reachable_address,
+)
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -184,7 +190,7 @@ class Satisfactory(Extension):
         message = await self.messages.get(guild_id, settings)
         if message is None:
             return
-        key = (address, token, fingerprint)
+        key = (await reachable_address(guild_id, address), token, fingerprint)
         try:
             api = await self._api(*key)
             data = await call(api.query_server_state)

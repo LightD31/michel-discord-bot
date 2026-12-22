@@ -6,6 +6,7 @@ from interactions import IntervalTrigger, Task
 
 from src.core import log_context
 from src.core import logging as logutil
+from src.core.private_network import PrivateAddressError, private_network_allowed
 from src.integrations.uptime_kuma import (
     UptimeKumaError,
     UptimeKumaSettings,
@@ -30,28 +31,31 @@ class TasksMixin:
         """
         if not self._alerts_loaded:
             await self.load_alerts()
-        # Each guild reads its own Kuma (P37); guilds sharing one instance and key share a read.
-        instances: dict[UptimeKumaSettings, list[str]] = {}
+        # Each guild reads its own Kuma (P37); guilds sharing one instance and key share a read,
+        # unless one of them may use the private network and the other not.
+        instances: dict[tuple[UptimeKumaSettings, bool], list[str]] = {}
         for guild_id, raw in UPTIME.items():
             with log_context.scope(guild_id=guild_id):
                 settings = UptimeKumaSettings.from_section(raw)
                 if settings.metrics_configured:
-                    instances.setdefault(settings, []).append(guild_id)
+                    key = (settings, private_network_allowed(guild_id))
+                    instances.setdefault(key, []).append(guild_id)
                 else:
                     self.kuma_ok.discard(guild_id)  # none of its own: the health card says so
-        for settings, guild_ids in instances.items():
+        for (settings, private), guild_ids in instances.items():
+            outage = (settings.base_url, private)
             try:
-                states = await fetch_monitor_states(settings)
-            except UptimeKumaError as e:
+                states = await fetch_monitor_states(settings, guild_ids[0])
+            except (UptimeKumaError, PrivateAddressError) as e:
                 # Once per outage: an unreachable Kuma would otherwise log every poll.
-                if settings.base_url not in self._poll_failing:
+                if outage not in self._poll_failing:
                     logger.warning("Uptime Kuma %s: %s; retrying quietly", settings.base_url, e)
-                self._poll_failing.add(settings.base_url)
+                self._poll_failing.add(outage)
                 self.kuma_ok.difference_update(guild_ids)
                 continue
-            if settings.base_url in self._poll_failing:
+            if outage in self._poll_failing:
                 logger.info("Uptime Kuma %s: /metrics readable again", settings.base_url)
-            self._poll_failing.discard(settings.base_url)
+            self._poll_failing.discard(outage)
             for guild_id in guild_ids:
                 with log_context.scope(guild_id=guild_id):
                     self.kuma_ok.add(guild_id)

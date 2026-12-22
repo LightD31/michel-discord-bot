@@ -23,9 +23,6 @@ BASE = "https://michel.example"
 APP = {
     "youtubeClientId": "cid",
     "youtubeClientSecret": "s3cret",  # pragma: allowlist secret
-    "googleAuthUrl": "https://google.example/auth",
-    "googleTokenUrl": "https://google.example/token",
-    "youtubeApiUrl": "https://google.example/yt",
 }
 
 
@@ -71,7 +68,8 @@ def request(*, cookie=None):
 
 @pytest.fixture
 def site(store_config):
-    store_config({"config": {"webui": {"baseUrl": BASE}}, "servers": {}})
+    google = {"googleAuthUrl": "https://google.example/auth"}
+    store_config({"config": {"webui": {"baseUrl": BASE}, "youtube": google}, "servers": {}})
 
 
 @pytest.fixture
@@ -310,7 +308,9 @@ async def test_a_failed_search_is_a_502_without_the_services_text(site, playlist
     assert failed.value.status_code == 502 and "secret" not in failed.value.detail
 
 
-async def test_deezers_candidates_come_from_the_configured_api(site, playlist, monkeypatch):
+async def test_deezers_candidates_come_from_the_configured_api(
+    site, playlist, monkeypatch, store_config
+):
     seen = []
 
     async def deezer_candidates(api, query, isrc=None):
@@ -320,9 +320,11 @@ async def test_deezers_candidates_come_from_the_configured_api(site, playlist, m
     monkeypatch.setattr(mirror_routes, "deezer_candidates", deezer_candidates)
     candidates = endpoint(
         "/api/servers/{server_id}/spotify/mirror/{service}/candidates",
-        Ctx(settings={"deezerApiUrl": "https://api"}),
+        Ctx(settings={}),
     )
+    store_config({"config": {"deezer": {"deezerApiUrl": "https://api"}}})
     await candidates(request(), server_id="123", service="deezer", spotify_id="b")
+    store_config({"config": {}})
     assert seen == [("https://api", "X B", None)]
     await endpoint("/api/servers/{server_id}/spotify/mirror/{service}/candidates")(
         request(), server_id="123", service="deezer", spotify_id="b"

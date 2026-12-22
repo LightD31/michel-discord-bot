@@ -173,12 +173,10 @@ class MirrorMixin(SpotifyBase):
             )
         if not deezer.configured(settings):
             raise deezer.DeezerNotConnected()
-        async with deezer.DeezerSession(
-            deezer.gateway_url(settings), deezer.arl(settings)
-        ) as session:
+        async with deezer.DeezerSession(deezer.gateway_url(), deezer.arl(settings)) as session:
             copy = DeezerTarget(
                 session,
-                deezer.api_url(settings),
+                deezer.api_url(),
                 public=settings.get("deezerPublic", True) is not False,
             )
             return await sync_mirror(

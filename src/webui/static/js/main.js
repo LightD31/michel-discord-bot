@@ -35,6 +35,7 @@ import './forms/template-test.js';
 import './forms/widgets/accounts.js';
 import './forms/widgets/commands.js';
 import './forms/widgets/embeds.js';
+import './forms/widgets/guilds.js';
 import './forms/widgets/maps.js';
 import './forms/widgets/messages.js';
 import './forms/widgets/models.js';
