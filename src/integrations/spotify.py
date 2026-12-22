@@ -418,12 +418,16 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
 
 
 def _details(track: dict[str, Any]) -> dict[str, str]:
-    """``{"isrc": …, "image": …}``: the track's id on every service, and its cover."""
+    """``{"isrc": …, "image": …, "id_fr": …}``: its id on every service, its cover, its French id.
+
+    ``id_fr`` only when it isn't the track's own (``SpotifyTarget.list_items``).
+    """
     isrc = (track.get("external_ids") or {}).get("isrc")
     image = cover_url(track)
     return {
         **({"isrc": str(isrc).upper()} if isrc else {}),
         **({"image": image} if image else {}),
+        **({"id_fr": track["id_fr"]} if track.get("id_fr") else {}),
     }
 
 

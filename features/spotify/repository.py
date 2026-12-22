@@ -163,6 +163,26 @@ class SpotifyRepository(GuildRepository):
         )
 
     @translates_db_errors
+    async def set_french_ids(self, french: Mapping[str, str | None]) -> None:
+        """Keep each song's id in France, or forget it (``None``: it is the song's own)."""
+        await self._col(PLAYLIST_COLLECTION).bulk_write(
+            [
+                UpdateOne(
+                    {"_id": song_id},
+                    {"$set": {"id_fr": id_fr}} if id_fr else {"$unset": {"id_fr": ""}},
+                )
+                for song_id, id_fr in french.items()
+            ]
+        )
+
+    @translates_db_errors
+    async def song_known_as(self, track_id: str) -> dict[str, Any] | None:
+        """The playlist's song with this Spotify id, its own or its French one."""
+        return await self._col(PLAYLIST_COLLECTION).find_one(
+            {"$or": [{"_id": track_id}, {"id_fr": track_id}]}
+        )
+
+    @translates_db_errors
     async def playlist_totals(self) -> tuple[int, int]:
         """How many songs the playlist has, and their length in milliseconds."""
         pipeline = [{"$group": {"_id": None, "songs": {"$sum": 1}, "ms": {"$sum": "$duration_ms"}}}]
