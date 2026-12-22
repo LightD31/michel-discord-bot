@@ -9,7 +9,7 @@ import asyncio
 import io
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -504,6 +504,10 @@ class ServerData:
         self.snapshot: dict[str, Any] = {}
         # When to remind (a Paris wall time) → who asked.
         self.reminders: dict[datetime, set[int]] = {}
+        # The reminders as MongoDB holds them, so a save writes only what changed,
+        # and one save at a time: each starts from what the one before it wrote.
+        self.stored_reminders: dict[str, list[int]] = {}
+        self.reminders_lock = asyncio.Lock()
 
         self.vote_manager = VoteManager(self.repo, guild_id)
         # One reading of the Spotify playlist at a time: two would both put a song there.
@@ -600,6 +604,24 @@ class ServerData:
 SERVERS: dict[str, ServerData] = {
     guild_id: ServerData(guild_id) for guild_id in SPOTIFY.guild_ids()
 }
+
+
+def is_active(server: ServerData) -> bool:
+    """Whether the module is still on in *server*, read live."""
+    return SPOTIFY.enabled(server.guild_id)
+
+
+def active_servers() -> Iterator[ServerData]:
+    """The servers a task works for: loaded, and whose module is still on.
+
+    ``SERVERS`` keeps a server whose settings are gone (its data deleted 30 days
+    after the bot left it) until the extension reloads: a task writing for it
+    would create its database again. Each is checked when its turn comes, for a
+    server deleted while the task works for the ones before it.
+    """
+    for server in list(SERVERS.values()):
+        if is_active(server):
+            yield server
 
 
 TITLE_FIELD = "Titre"

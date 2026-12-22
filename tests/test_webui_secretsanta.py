@@ -255,3 +255,12 @@ def test_after_the_draw_the_exclusions_are_settled(pairs):
         repo.session.is_drawn = False
         exclusion(call_route, "/exclusions", "4", "4")
     assert same.value.status_code == 422
+
+
+def test_a_member_who_had_their_data_deleted_is_named_as_such(store_config):
+    """Their id is 0 where they organised: never looked up on Discord."""
+    store_config({"servers": {}})
+    guild = FakeGuild(1)
+    guild.add_member(FakeMember(5, "Zoé", guild=guild))
+    names = asyncio.run(santa_routes.member_names(FakeBot(guild), "1", [0, 5]))
+    assert names == {"0": "Membre anonymisé", "5": "Zoé"}

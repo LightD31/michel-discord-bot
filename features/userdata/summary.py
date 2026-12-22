@@ -8,7 +8,11 @@ from features.userdata.repository import Report
 SANTA_DRAWS = "secret_santa_draw_results"  # pragma: allowlist secret
 # Why something is kept, in the member's words.
 KEPT_REASONS = {
-    "infractions": "les sanctions de modération (elles protègent les serveurs)",
+    "infractions": "les sanctions de modération, reçues ou données (elles protègent les serveurs)",
+    "reports": "les signalements de tes messages et ceux que tu as traités (idem)",
+    "secret_santa_sessions": (  # pragma: allowlist secret
+        "les Secret Santa que tu organises, jusqu'au tirage (personne d'autre ne pourrait les mener)"
+    ),
     SANTA_DRAWS: "les tirages Secret Santa déjà faits (les cadeaux des autres en dépendent)",
     "tricount": "tes comptes Tricount, tant qu'il te reste un solde à régler",
 }

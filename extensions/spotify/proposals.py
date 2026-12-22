@@ -41,11 +41,11 @@ from src.discord_ext.scopes import guild_scopes
 
 from ._base import SpotifyBase
 from ._common import (
-    SERVERS,
     SPOTIFY,
     TOO_FAST,
     EmbedType,
     ServerData,
+    active_servers,
     autocomplete_track_choices,
     embed_message_vote_add,
     embed_song,
@@ -317,7 +317,7 @@ class ProposalsMixin(SpotifyBase):
     @Task.create(OrTrigger(*[TimeTrigger(hour=hour) for hour in range(24)]))
     async def check_for_end(self):
         """Hourly sweep: close any add-with-vote poll whose deadline has passed."""
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 try:
                     data = await server.vote_manager.load_data()

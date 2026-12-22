@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 
 from features.secretsanta import SecretSantaRepository, SecretSantaSession
 from features.secretsanta.dates import parse_exchange_date, participant_expiry
+from features.userdata import NOBODY, NOBODY_INT
 from src.core import clock
 from src.core import logging as logutil
 from src.core.clock import french_date
@@ -125,6 +126,9 @@ async def member_names(bot: Any, guild_id: str, ids: list[int]) -> dict[str, str
     guild = bot.get_guild(int(guild_id))
     names = {}
     for uid in ids:
+        if uid == NOBODY_INT:  # they had their data deleted
+            names[NOBODY] = "Membre anonymisé"
+            continue
         member = guild.get_member(uid) if guild is not None else None
         if member is not None:
             name = member.display_name

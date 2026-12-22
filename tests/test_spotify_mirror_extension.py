@@ -94,7 +94,7 @@ class Spotify:
 
 
 def server_of(monkeypatch, module, repo, *, connected=True, spotify=None):
-    server = module.SERVERS["1"]
+    server = sys.modules["extensions.spotify._common"].SERVERS["1"]
     monkeypatch.setattr(server, "repo", repo)
     monkeypatch.setattr(type(server), "connected", property(lambda self: connected))
     monkeypatch.setattr(type(server), "spotify", property(lambda self: spotify or Spotify()))

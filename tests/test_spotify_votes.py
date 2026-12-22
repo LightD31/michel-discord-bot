@@ -79,7 +79,7 @@ def test_the_add_poll_closes_on_the_first_full_hour_a_day_later(now, deadline):
 @pytest.fixture
 def votes_mod(store_config):
     """The extension's daily vote module, imported against a minimal config."""
-    store_config({"config": {}, "servers": {}})
+    store_config({"config": {}, "servers": {"1": {"moduleSpotify": {"enabled": True}}}})
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
     yield importlib.import_module("extensions.spotify.daily")
@@ -343,6 +343,18 @@ async def test_the_retry_runs_until_the_vote_goes_through(votes_mod, monkeypatch
     await votes_mod.DailyVoteMixin._retry_daily_vote(harness, server, ("9", "t", 3))
 
     assert len(runs) == 2
+
+
+async def test_a_server_deleted_while_waiting_is_not_run_again(
+    votes_mod, monkeypatch, store_config
+):
+    monkeypatch.setattr(votes_mod, "DAILY_RETRY_DELAYS", (0,))
+    harness, server, runs, _ = retry_harness(votes_mod, outcomes=[{}])
+    store_config({"config": {}, "servers": {}})
+
+    await votes_mod.DailyVoteMixin._retry_daily_vote(harness, server, ("9", "t", 3))
+
+    assert runs == []
 
 
 @pytest.mark.parametrize(

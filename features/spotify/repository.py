@@ -18,7 +18,7 @@ from collections.abc import Collection, Mapping
 from datetime import datetime
 from typing import Any
 
-from pymongo import ReturnDocument, UpdateOne
+from pymongo import DeleteMany, ReturnDocument, UpdateOne
 
 from src.core.db import GuildRepository, translates_db_errors
 
@@ -70,12 +70,21 @@ class SpotifyRepository(GuildRepository):
         return [doc async for doc in self._col(REMINDERS_COLLECTION).find()]
 
     @translates_db_errors
-    async def replace_reminders(self, docs: list[dict[str, Any]]) -> None:
-        """Wipe the reminders collection and insert the given documents."""
-        col = self._col(REMINDERS_COLLECTION)
-        await col.delete_many({})
-        for doc in docs:
-            await col.insert_one(doc)
+    async def save_reminders(self, changed: dict[str, list[int]], gone: list[str]) -> None:
+        """Set who is reminded at each time of *changed*, and drop the times *gone*.
+
+        In that order: stopped halfway, a member moved to the next day is
+        reminded twice, never forgotten.
+        """
+        await self._col(REMINDERS_COLLECTION).bulk_write(
+            [
+                *(
+                    UpdateOne({"_id": at}, {"$set": {"user_ids": ids}}, upsert=True)
+                    for at, ids in changed.items()
+                ),
+                DeleteMany({"_id": {"$in": gone}}),
+            ]
+        )
 
     # --- playlistItemsFull -------------------------------------------------
 
