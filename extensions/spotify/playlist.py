@@ -199,6 +199,7 @@ class PlaylistMixin(SpotifyBase):
         if report.added or report.removed:
             logger.info("Copie Spotify : %s ajouté(s), %s retiré(s)", report.added, report.removed)
         await self._keep_covers(server, playlist, report.present)
+        await self._keep_french_ids(server, playlist, report.present)
         imported = 0
         for item in report.new:
             song = spotifymongoformat(item.data, spotify2discord=server.spotify2discord)
@@ -226,6 +227,20 @@ class PlaylistMixin(SpotifyBase):
         }
         if covers:
             await server.repo.set_playlist_images(covers)
+
+    async def _keep_french_ids(
+        self, server: ServerData, playlist: dict[str, dict], present: list[PresentItem]
+    ) -> None:
+        """The songs' ids in France, by which ``find_song`` recognises them."""
+        french = {
+            item.target_id: id_fr
+            for item in present
+            if item.data
+            and item.target_id in playlist
+            and (id_fr := item.data["track"].get("id_fr")) != playlist[item.target_id].get("id_fr")
+        }
+        if french:
+            await server.repo.set_french_ids(french)
 
     async def _announce_added(self, server: ServerData, channel: Any, song: dict[str, Any]) -> None:
         """Tell the channel about a song someone added on Spotify."""

@@ -1,5 +1,6 @@
 """The server's playlist is the bot's own: the commands, and what Spotify adds to it."""
 
+import asyncio
 import importlib
 import sys
 from datetime import UTC, datetime
@@ -52,6 +53,7 @@ class Spotify:
         self.catalogue = {t["id"]: t for t in catalogue}
         self.rows = [self.row(t) for t in present]
         self.down = False
+        self.french: dict[str, str] = {}  # the ids Spotify replaces for France
 
     def row(self, track_id, added_at="2026-01-01T00:00:00Z", by="spotify-user"):
         track = self.catalogue.setdefault(track_id, spotify_track(track_id, name=track_id))
@@ -69,9 +71,16 @@ class Spotify:
         self._up()
         return {"snapshot_id": ",".join(self.ids)}
 
-    async def playlist_tracks(self, playlist_id, limit, offset):
+    async def playlist_tracks(self, playlist_id, limit, offset, market):
         self._up()
-        return {"items": list(self.rows), "next": None}
+        return {"items": [self.in_france(r) for r in self.rows], "next": None}
+
+    def in_france(self, row):
+        track = row["track"]
+        french = self.french.get(track["id"])
+        if french is None:
+            return row
+        return {**row, "track": {**track, "id": french, "linked_from": {"id": track["id"]}}}
 
     async def playlist_add_items(self, playlist_id, ids, position=None):
         self._up()
@@ -341,6 +350,27 @@ async def test_an_added_song_reaches_spotify_at_the_next_run(world):
     context = ctx(world)
     await run(world.ext.addsong, world.ext, context, song="new")
     assert "déjà" in str(context.replies[0])
+
+
+@pytest.mark.parametrize("command", ["addsong", "addwithvote"])
+async def test_a_song_picked_by_its_french_id_is_already_there(world, command):
+    """Searches give France's id; the playlist holds the one someone added on Spotify."""
+    spotify = Spotify("own", catalogue=[spotify_track("fr")])
+    spotify.french = {"own": "fr"}
+    repo = world.setup(song("own"), spotify=spotify)
+    repo.playlist_track_ids = lambda: asyncio.sleep(0, list(repo.songs))
+    await sync(world)
+    assert repo.songs["own"]["id_fr"] == "fr"
+    if command == "addwithvote":
+        world.server.vote_manager = SimpleNamespace(load_data=lambda: asyncio.sleep(0, {}))
+    context = ctx(world)
+    await run(getattr(world.ext, command), world.ext, context, song="fr")
+    assert "déjà" in str(context.replies[0]) and set(repo.songs) == {"own"}
+
+    spotify.french = {}  # Spotify has the same release everywhere again
+    spotify.rows.append(spotify.row("b", "2026-12-19T10:00:00Z"))
+    await sync(world)
+    assert "id_fr" not in repo.songs["own"]
 
 
 async def test_songs_come_from_spotify_only(world):

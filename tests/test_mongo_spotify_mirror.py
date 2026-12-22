@@ -162,3 +162,13 @@ async def test_a_cover_is_kept_once(mongo):
     await repo.set_playlist_images({"a": "new", "b": "new", "gone": "new"})
     images = {k: v["image"] for k, v in (await repo.find_playlist_items({})).items()}
     assert images == {"a": "new", "b": "mine"}
+
+
+async def test_a_song_is_known_by_its_french_id_too(mongo):
+    repo = SpotifyRepository(mongo.guild_id)
+    await repo.add_playlist_item({"_id": "own"})
+    await repo.add_playlist_item({"_id": "b", "id_fr": "old"})
+    await repo.set_french_ids({"own": "fr", "b": None, "gone": "x"})
+    assert (await repo.song_known_as("fr"))["_id"] == "own"
+    assert (await repo.song_known_as("own"))["_id"] == "own"
+    assert await repo.song_known_as("old") is None and await repo.song_known_as("x") is None

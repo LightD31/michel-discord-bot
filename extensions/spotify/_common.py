@@ -349,14 +349,21 @@ async def track_of(server: "ServerData", song: dict[str, Any]) -> dict[str, Any]
 async def find_song(
     server: "ServerData", picked: str, added_by: str
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """``(song, track)`` for what a member picked; ``None`` when there is no such song."""
+    """``(song, track)`` for what a member picked; ``None`` when there is no such song.
+
+    A song the playlist has under another id (Spotify gives France its own) gets that one.
+    """
     try:
         track = await server.spotify.track(picked, market="FR")
     except spotipy.SpotifyException as e:
         if is_spotify_outage(e):  # it didn't say the song doesn't exist
             raise
         return None
-    return spotifymongoformat(track, added_by, spotify2discord=server.spotify2discord), track
+    song = spotifymongoformat(track, added_by, spotify2discord=server.spotify2discord)
+    known = await server.repo.song_known_as(song["_id"])
+    if known is not None:
+        song["_id"] = known["_id"]
+    return song, track
 
 
 class VoteManager:

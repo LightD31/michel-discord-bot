@@ -303,6 +303,9 @@ async def test_a_proposal_closes_on_a_strict_majority_of_yes(
     playlist: list = []
 
     class Mirror:
+        async def song_known_as(self, song_id):
+            return None
+
         async def add_playlist_item(self, song):
             playlist.append(song["_id"])
             return True

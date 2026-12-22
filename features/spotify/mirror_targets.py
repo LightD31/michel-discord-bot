@@ -37,6 +37,8 @@ SERVICES = (YOUTUBE, DEEZER)
 YOUTUBE_WRITES_PER_RUN = 20
 DEEZER_WRITES_PER_RUN = 200
 SPOTIFY_WRITES_PER_RUN = 200
+# The country songs are searched and looked up in (``extensions/spotify/_common.py``).
+SPOTIFY_MARKET = "FR"
 # How many tracks Spotify takes per call.
 _SPOTIFY_PAGE = 100
 # YouTube's short-term limit on writes: wait that long rather than retry at once.
@@ -107,6 +109,19 @@ def search_query(track: MirrorTrack) -> str:
 # --- Spotify ----------------------------------------------------------------------
 
 
+def with_playlist_id(row: dict[str, Any]) -> dict[str, Any]:
+    """A playlist row whose track has the id the playlist holds, its French one in ``id_fr``.
+
+    Asked for a country, Spotify answers with the release sold there: another id,
+    and the playlist's in ``linked_from``. Searches only ever give the French one.
+    """
+    track = row.get("track") or {}
+    linked = (track.get("linked_from") or {}).get("id")
+    if not linked or linked == track.get("id"):
+        return row
+    return {**row, "track": {**track, "id": linked, "id_fr": track.get("id")}}
+
+
 class SpotifyTarget:
     """The server's Spotify playlist, on its own account (``src/integrations/spotify.py``).
 
@@ -138,12 +153,13 @@ class SpotifyTarget:
         it goes back where the first one was. Local files and episodes are left out.
         """
         page = await self._client.playlist_tracks(
-            playlist_id=playlist_id, limit=_SPOTIFY_PAGE, offset=0
+            playlist_id=playlist_id, limit=_SPOTIFY_PAGE, offset=0, market=SPOTIFY_MARKET
         )
         rows = list(page["items"])
         while page["next"]:
             page = await self._client.next(page)
             rows.extend(page["items"])
+        rows = [with_playlist_id(row) for row in rows]
         ids = [(row.get("track") or {}).get("id") for row in rows]
         for twice, position in plan_duplicate_removal(ids, self._known):
             await self._client.playlist_remove_all_occurrences_of_items(playlist_id, [twice])
