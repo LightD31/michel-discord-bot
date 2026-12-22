@@ -119,7 +119,7 @@ Discord messages (`discord-messages.md`)
 Data (`data-and-retention.md`)
 - Dates are aware UTC (`clock.now()`), wall times on `clock.LOCAL_TZ` — `tests/test_datetimes.py`
 - Change stored state in one conditional update, with a `mongo` test — `data-and-retention.md`
-- A collection holding a member id gets its line in `features/userdata/repository.py` and in `Privacy.md` — `tests/test_mongo_userdata.py`
+- A collection is declared in `features/userdata/stores.py`; one holding a member id is handled in `repository.py` there and in `Privacy.md` — `tests/test_userdata_stores.py`, `tests/test_mongo_userdata.py`
 - Retention in `Privacy.md` §7 matches the code — `data-and-retention.md`
 - Backups change only with the restore script — `tests/test_backup_restore.py`
 

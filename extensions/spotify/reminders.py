@@ -30,6 +30,8 @@ from ._common import (
     SERVERS,
     SPOTIFY,
     ServerData,
+    active_servers,
+    is_active,
 )
 
 # Discord shows at most 25 buttons on a message (5 rows of 5).
@@ -101,7 +103,7 @@ class VoteRemindersMixin(SpotifyBase):
 
     @Task.create(IntervalTrigger(minutes=1))
     async def reminder_check(self):
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 try:
                     await self._reminder_check_for_server(server)
@@ -126,6 +128,8 @@ class VoteRemindersMixin(SpotifyBase):
                     # reminder keeps its hour for when the vote is switched back on.
                     if server.daily_vote:
                         await self._send_vote_reminder(server, user_id)
+                    if user_id not in user_ids:
+                        continue  # removed while the message was going out
                     server.reminders.setdefault(
                         clock.local_step(remind_time, timedelta(days=1)), set()
                     ).add(user_id)
@@ -134,8 +138,27 @@ class VoteRemindersMixin(SpotifyBase):
                     reminders_to_remove.append(remind_time)
         finally:
             for remind_time in reminders_to_remove:
-                del server.reminders[remind_time]
+                server.reminders.pop(remind_time, None)
             await self.save_reminders(server)
+
+    async def forget_member_reminders(self, guild_id: str, user_id: str) -> int:
+        """Drop a member's reminders from memory, for ``/mes-donnees``.
+
+        Their documents are already deleted (and counted) by
+        :class:`~features.userdata.UserDataRepository`: without this, the next
+        save would write them back.
+        """
+        server = SERVERS.get(str(guild_id))
+        if server is None or not server.loaded:
+            return 0
+        uid = int(user_id)
+        for moment, holders in list(server.reminders.items()):
+            holders.discard(uid)
+            if not holders:
+                server.reminders.pop(moment, None)
+        if is_active(server):
+            await self.save_reminders(server)
+        return 0
 
     async def _send_vote_reminder(self, server: ServerData, user_id) -> None:
         """DM *user_id* a nudge to vote, unless they already voted today. Never raises."""

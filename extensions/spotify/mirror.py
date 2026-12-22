@@ -41,9 +41,9 @@ from src.integrations.youtube_playlists import YoutubeAccount
 
 from ._base import SpotifyBase
 from ._common import (
-    SERVERS,
     SPOTIFY,
     ServerData,
+    active_servers,
     playlist_url,
 )
 from .account import send_copy_login_ended
@@ -58,7 +58,7 @@ class MirrorMixin(SpotifyBase):
 
     @Task.create(IntervalTrigger(minutes=10))
     async def mirror_playlists(self):
-        for server in SERVERS.values():
+        for server in active_servers():
             settings = SPOTIFY.get(server.guild_id)
             services = mirrored_services(settings)
             if not services:

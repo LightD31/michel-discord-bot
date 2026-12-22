@@ -45,14 +45,15 @@ from src.webui.auth import configured_developer_ids
 from ._base import SpotifyBase
 from ._common import (
     DEV_GUILD,
-    SERVERS,
     TOO_FAST,
     EmbedType,
     ServerData,
+    active_servers,
     add_missing_preview,
     embed_message_vote,
     embed_song,
     has_legacy_ids,
+    is_active,
     track_of,
     vote_cooldown,
 )
@@ -107,7 +108,7 @@ class DailyVoteMixin(SpotifyBase):
     @Task.create(TimeTrigger(hour=20, minute=0, utc=False))
     async def randomvote(self):
         """Daily keep/remove poll — closes the previous one and opens the next."""
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 await self._run_daily_vote(server)
 
@@ -149,6 +150,8 @@ class DailyVoteMixin(SpotifyBase):
         """
         for attempt, delay in enumerate(DAILY_RETRY_DELAYS, start=1):
             await asyncio.sleep(delay)
+            if not is_active(server):
+                return  # switched off, or its data deleted, since the run failed
             with log_context.scope(guild_id=server.guild_id):
                 state = daily_vote_state(server)
                 if due is not None and state != due and state[0] is not None:

@@ -74,7 +74,7 @@ A modular, multi-guild Discord bot built with **interactions.py**. Michel·le sh
 | **VLR.gg Tracker** | Valorant esports match tracking — schedules, live score updates, and post-match results from VLR.gg. |
 | **MDI Tracker** | Mythic Dungeon International (World of Warcraft) tracking via the Raider.IO API. |
 | **Shlink** | Shortens the external links the bot posts (RSS entries, YouTube uploads, Embed manager links, MDI, Streamlabs, recap messages) through each server's own self-hosted [Shlink](https://shlink.io) instance, and manages its short links from the module's dashboard page. |
-| **My data** | `/mes-donnees exporter` sends a member a JSON file (ephemeral) of everything the bot stores about them; `/mes-donnees supprimer` deletes what is theirs alone and anonymises what they share, on every server. The same happens on one server 30 days after a member leaves it, unless they come back. |
+| **My data** | `/mes-donnees exporter` sends a member a JSON file (ephemeral) of what its features store about them; `/mes-donnees supprimer` deletes what is theirs alone and anonymises what they share, on every server. The same happens on one server 30 days after a member leaves it, unless they come back. |
 | **Uptime** | Mirrors Uptime Kuma status changes (down, back up, maintenance) into channels by polling Kuma's `/metrics` with a read-only API key, and reports the bot's own liveness to a Kuma push monitor. |
 | **Minecraft** | Server status monitoring and player stats via SFTP. *(disabled by default)* |
 | **Satisfactory** | Game server status via pyfactorybridge. |

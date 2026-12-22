@@ -78,6 +78,24 @@ async def test_closed_dms_dont_stop_the_others(users, votes_module):
     assert ext.saved
 
 
+async def test_a_reminder_removed_while_its_message_goes_out_doesnt_come_back(
+    users, votes_module, monkeypatch
+):
+    """/mes-donnees, or « Retirer », clicked during the DM: it was set again for the next day."""
+    due = datetime.now(UTC) - timedelta(minutes=1)
+    server = server_due(due, [2])
+    ext = mixin(votes_module)
+
+    async def send_then_removed(server, user_id):
+        del server.reminders[due]
+        holders.discard(user_id)
+
+    holders = server.reminders[due]
+    ext._send_vote_reminder = send_then_removed
+    await ext._reminder_check_for_server(server)
+    assert server.reminders == {}
+
+
 async def test_reminders_are_saved_even_when_the_vote_lookup_fails(users, votes_module):
     due = datetime.now(UTC) - timedelta(minutes=1)
     server = server_due(due, [2])

@@ -49,11 +49,11 @@ from src.integrations.spotify import SPOTIFY_UNAVAILABLE, cover_url, spotifymong
 
 from ._base import SpotifyBase
 from ._common import (
-    SERVERS,
     SPOTIFY,
     SPOTIFY_ERRORS,
     EmbedType,
     ServerData,
+    active_servers,
     autocomplete_track_choices,
     embed_message_vote,
     embed_song,
@@ -146,7 +146,7 @@ class PlaylistMixin(SpotifyBase):
     @Task.create(IntervalTrigger(minutes=1, seconds=0))
     async def check_playlist_changes(self):
         """Keep the Spotify playlist in line with the server's, and the recap with both."""
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 try:
                     await self._check_playlist_changes_for_server(server)
@@ -493,7 +493,7 @@ class PlaylistMixin(SpotifyBase):
     @Task.create(TimeTrigger(hour=4, minute=30, utc=False))
     async def new_titles_playlist(self):
         """Rebuild the ‘découvertes’ playlist: 100 most-recent distinct-artist tracks."""
-        for server in SERVERS.values():
+        for server in active_servers():
             if not server.connected:
                 continue  # no Spotify account connected here yet (P36)
             with log_context.scope(guild_id=server.guild_id):
