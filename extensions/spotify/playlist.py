@@ -187,7 +187,7 @@ class PlaylistMixin(SpotifyBase):
         playlist = await server.repo.find_playlist_items({})
         report = await sync_mirror(
             server.repo,
-            SpotifyTarget(server.spotify),
+            SpotifyTarget(server.spotify, playlist.keys()),
             [MirrorTrack.from_playlist_item(song) for song in in_order(playlist.values())],
             now=clock.now(),
             playlist_id=server.playlist_id,

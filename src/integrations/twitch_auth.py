@@ -13,6 +13,9 @@ file says so (``ended_at``): the account then counts as not connected, and the
 bot's owner is told once (``src/discord_ext/twitch_login.py``). Connecting again
 writes a new file.
 
+The bot's Twitch clients are :class:`BotTwitch`: twitchAPI's own waits for ever
+once a token refresh has failed.
+
 Twitch's endpoints come from twitchAPI (``TWITCH_AUTH_BASE_URL``). The client
 secret only travels in a POST body, never in a URL.
 """
@@ -22,10 +25,11 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlencode
 
 from twitchAPI.helper import TWITCH_AUTH_BASE_URL
+from twitchAPI.twitch import Twitch
 from twitchAPI.type import (
     AuthScope,
     InvalidRefreshTokenException,
@@ -39,9 +43,6 @@ from src.core.backup_format import write_private_json
 from src.core.config import global_config
 from src.core.errors import IntegrationError
 from src.core.http import http_client
-
-if TYPE_CHECKING:
-    from twitchAPI.twitch import Twitch
 
 logger = logutil.init_logger(__name__)
 
@@ -130,6 +131,64 @@ def stored_tokens(path: Path | None = None) -> dict[str, str] | None:
     return {"token": str(data["token"]), "refresh": str(data["refresh"])} if data else None
 
 
+def _refused(error: Exception, used: str) -> TwitchNotConnected | None:
+    """What Twitch refusing the refresh token *used* means, remembered when the login ended.
+
+    ``None`` when another extension, or the dashboard, has just replaced it.
+    """
+    latest = _read()
+    if latest is not None and latest["refresh"] != used:
+        return None
+    if (
+        isinstance(error, InvalidRefreshTokenException)
+        and "refresh token" not in str(error).lower()
+    ):
+        return TwitchNotConnected()  # the application's credentials, not the login
+    if latest is not None and not latest.get("ended_at"):
+        write_private_json(TOKEN_PATH, {**latest, "ended_at": int(time.time())})
+        logger.warning("Twitch ended the bot's login: %s", error)
+    return TwitchNotConnected(ended=True)
+
+
+class BotTwitch(Twitch):
+    """twitchAPI's client, whose token refreshes may fail without blocking it.
+
+    The library takes a flag before a refresh and only clears it on success: after
+    one failure, an outage included, every call needing a refresh waits for ever.
+    Relies on its private state, pinned by ``uv.lock``. EventSub's thread shares
+    the client, so the flag stays rather than an ``asyncio.Lock``.
+    """
+
+    async def refresh_used_token(self) -> None:
+        """Raises :class:`TwitchNotConnected` when Twitch refuses the stored login."""
+        if not self._has_user_auth or self._user_token_refresh_lock:
+            await super().refresh_used_token()
+            return
+        used = str(self._user_auth_refresh_token)
+        try:
+            await super().refresh_used_token()
+        except (InvalidRefreshTokenException, UnauthorizedException) as e:
+            refused = _refused(e, used)
+            if refused is not None:
+                raise refused from e
+            latest = stored_tokens()
+            if latest is None:
+                raise
+            self._user_auth_token = latest["token"]
+            self._user_auth_refresh_token = latest["refresh"]
+        finally:
+            self._user_token_refresh_lock = False
+
+    async def _refresh_app_token(self) -> None:
+        if self._app_token_refresh_lock:
+            await super()._refresh_app_token()
+            return
+        try:
+            await super()._refresh_app_token()
+        finally:
+            self._app_token_refresh_lock = False
+
+
 async def bind_account(twitch: Twitch) -> None:
     """Log *twitch* in with the stored account, and keep the tokens it refreshes.
 
@@ -151,18 +210,9 @@ async def bind_account(twitch: Twitch) -> None:
         except (InvalidTokenException, MissingScopeException) as e:
             raise TwitchNotConnected() from e
         except (InvalidRefreshTokenException, UnauthorizedException) as e:
-            latest = _read()
-            if latest is not None and latest["refresh"] != data["refresh"]:
-                continue  # another extension, or the dashboard, has just replaced it
-            if (
-                isinstance(e, InvalidRefreshTokenException)
-                and "refresh token" not in str(e).lower()
-            ):
-                raise TwitchNotConnected() from e  # the application's credentials, not the login
-            if latest is not None:
-                write_private_json(TOKEN_PATH, {**latest, "ended_at": int(time.time())})
-            logger.warning("Twitch ended the bot's login: %s", e)
-            raise TwitchNotConnected(ended=True) from e
+            refused = _refused(e, data["refresh"])
+            if refused is not None:
+                raise refused from e
     raise TwitchNotConnected()
 
 
@@ -213,6 +263,7 @@ async def account_status(path: Path | None = None) -> dict[str, Any]:
 __all__ = [
     "SCOPES",
     "TOKEN_PATH",
+    "BotTwitch",
     "TwitchAuthError",
     "TwitchNotConnected",
     "account_status",

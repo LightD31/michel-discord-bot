@@ -19,6 +19,7 @@ from src.core import logging as logutil
 from src.core.config import global_config
 from src.core.logging import log_failure
 from src.discord_ext.messages import GuildMessages
+from src.integrations.twitch_auth import BotTwitch
 
 from ._common import (
     EVENT_END_OVERRIDE,
@@ -122,7 +123,7 @@ class Zevent(
         """
         try:
             twitch = global_config().get("twitch") or {}
-            self.twitch = await Twitch(twitch["twitchClientId"], twitch["twitchClientSecret"])
+            self.twitch = await BotTwitch(twitch["twitchClientId"], twitch["twitchClientSecret"])
             # Resolve the tracked edition up front so the embed title is right
             # on the very first render, even if zevent.fr is unreachable.
             await self._ensure_stats_event()

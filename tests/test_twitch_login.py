@@ -1,5 +1,6 @@
 """The bot's Twitch login, through the real twitchAPI client against a local server."""
 
+import asyncio
 import json
 import stat
 
@@ -7,7 +8,6 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from discord_fakes import FakeBot, FakeUser
-from twitchAPI.twitch import Twitch
 
 from src.core.dashboard_links import dashboard_link
 from src.discord_ext.twitch_login import tell_twitch_login_ended
@@ -62,7 +62,7 @@ async def twitch(token_file):
     app.router.add_post("/token", auth.token)
     server = TestServer(app)
     await server.start_server()
-    client = await Twitch(
+    client = await twitch_auth.BotTwitch(
         "app", "x", authenticate_app=False, auth_base_url=str(server.make_url("/"))
     )
     yield client, auth
@@ -141,6 +141,64 @@ async def test_a_login_replaced_meanwhile_is_used(twitch, token_file):
     await twitch_auth.bind_account(client)
     assert client.get_user_auth_token() == "tok"
     assert json.loads(token_file.read_text()) == {"token": "tok", "refresh": "ref2"}
+
+
+# --- While the bot runs ---------------------------------------------------------------
+
+
+async def logged_in(client, auth):
+    twitch_auth.save_tokens("tok", "ref")
+    await twitch_auth.bind_account(client)
+    auth.good = set()  # the access token ends, as it does every few hours
+
+
+async def test_an_outage_during_a_refresh_doesnt_hang_the_next_one(twitch, token_file):
+    """twitchAPI kept its lock when a refresh failed: every later call waited for ever."""
+    client, auth = twitch
+    await logged_in(client, auth)
+    auth.refresh = (503, {"status": 503, "message": "down"})
+    with pytest.raises(KeyError):  # what the library makes of it
+        await client.refresh_used_token()
+    assert "ended_at" not in json.loads(token_file.read_text())
+
+    auth.refresh = (200, {"access_token": "new", "refresh_token": "ref2"})
+    await asyncio.wait_for(client.refresh_used_token(), timeout=2)
+    assert client.get_user_auth_token() == "new"
+    assert json.loads(token_file.read_text()) == {"token": "new", "refresh": "ref2"}
+
+
+async def test_a_login_ended_while_running_is_noticed(twitch, token_file):
+    client, auth = twitch
+    await logged_in(client, auth)
+    auth.refresh = DEAD
+    for _ in range(2):
+        with pytest.raises(twitch_auth.TwitchNotConnected) as caught:
+            await asyncio.wait_for(client.get_refreshed_user_auth_token(), timeout=2)
+        assert caught.value.ended
+    assert json.loads(token_file.read_text())["ended_at"]
+
+
+async def test_a_login_replaced_while_running_is_taken_over(twitch, token_file):
+    client, auth = twitch
+    await logged_in(client, auth)
+    auth.refresh = DEAD
+    twitch_auth.save_tokens("theirs", "ref2")
+    assert await client.get_refreshed_user_auth_token() == "theirs"
+    assert json.loads(token_file.read_text()) == {"token": "theirs", "refresh": "ref2"}
+
+
+async def test_an_app_token_refresh_that_failed_can_be_tried_again(twitch, monkeypatch):
+    client, _ = twitch
+    failures = [ConnectionError("down")]
+
+    async def generate():
+        if failures:
+            raise failures.pop()
+
+    monkeypatch.setattr(client, "_generate_app_token", generate)
+    with pytest.raises(ConnectionError):
+        await client._refresh_app_token()
+    await asyncio.wait_for(client._refresh_app_token(), timeout=2)
 
 
 # --- The private message ---------------------------------------------------------------

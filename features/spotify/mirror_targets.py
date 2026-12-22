@@ -8,7 +8,7 @@ Each adapter turns its client's errors into the mirror's (``PlaylistGone``,
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -108,13 +108,18 @@ def search_query(track: MirrorTrack) -> str:
 
 
 class SpotifyTarget:
-    """The server's Spotify playlist, on its own account (``src/integrations/spotify.py``)."""
+    """The server's Spotify playlist, on its own account (``src/integrations/spotify.py``).
+
+    *known* are the songs of the bot's playlist: the only ones whose second
+    copies are cleaned up (:func:`plan_duplicate_removal`).
+    """
 
     service = SPOTIFY
     max_writes = SPOTIFY_WRITES_PER_RUN
 
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, known: Collection[str]) -> None:
         self._client = client
+        self._known = known
 
     async def version(self, playlist_id: str) -> str | None:
         data = await self._client.playlist(playlist_id, fields="snapshot_id")
@@ -140,7 +145,7 @@ class SpotifyTarget:
             page = await self._client.next(page)
             rows.extend(page["items"])
         ids = [(row.get("track") or {}).get("id") for row in rows]
-        for twice, position in plan_duplicate_removal(ids):
+        for twice, position in plan_duplicate_removal(ids, self._known):
             await self._client.playlist_remove_all_occurrences_of_items(playlist_id, [twice])
             await self._client.playlist_add_items(playlist_id, [twice], position=position)
         items: dict[str, PresentItem] = {}
