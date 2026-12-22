@@ -181,6 +181,7 @@ def daily_harness(
     unpin_fails=False,
     votes=None,
     embeds=(),
+    message_gone=False,
 ):
     """A DailyVoteMixin stand-in around one guild whose daily vote is due (B07)."""
     events: list = []
@@ -202,7 +203,7 @@ def daily_harness(
         _guild_id = "1"  # the server's
 
         async def fetch_message(self, message_id):
-            return Message()
+            return None if message_gone else Message()
 
     class Repo:
         async def get_votes_doc(self, track_id):
@@ -274,6 +275,15 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
         await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
 
     assert events == ["unpin", "close", ("saved", CLOSED), "start"]
+
+
+async def test_a_deleted_poll_gives_way_to_the_next_vote(votes_mod):
+    """Every later run failed on the missing message: no daily vote any more."""
+    harness, server, events = daily_harness(
+        votes_mod, song={"_id": "t", "added_by": "1"}, message_gone=True
+    )
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
+    assert events == [("saved", CLOSED), "start"]
 
 
 async def test_a_failed_unpin_still_closes_the_vote(votes_mod):

@@ -404,6 +404,8 @@ class ReviewMixin(ConfrerieBase):
             if channel is None:
                 raise LookupError(f"review channel {draft.review_channel_id} is gone")
             message = await channel.fetch_message(draft.review_message_id)
+            if message is None:  # deleted: nothing left to show the decision on
+                return
             await edit_message_if_changed(
                 message,
                 embeds=[review_embed(draft, status_line)],

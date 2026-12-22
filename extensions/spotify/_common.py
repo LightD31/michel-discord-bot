@@ -403,7 +403,8 @@ class VoteManager:
         doc = await self.repo.get_addwithvote_doc(song_id)
         if doc is None:
             return True
-        return float(doc["deadline"]) <= clock.now().timestamp()
+        # The hourly sweep can wake a moment before the hour the vote closes at.
+        return float(doc["deadline"]) <= clock.fired_for().timestamp()
 
     async def save_vote(self, author_id, vote, song):
         """Record (``vote=None``: withdraw) a vote; the updated poll, ``None`` once closed."""

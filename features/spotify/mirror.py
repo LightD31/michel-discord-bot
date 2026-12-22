@@ -161,6 +161,9 @@ class MirrorReport:
     complete: bool = False
     # Entries to add to the playlist (the extension does, and announces them).
     new: list[PresentItem] = field(default_factory=list)
+    # The copy wasn't in line with this service's playlist even once: what is new
+    # was there before, it isn't someone adding a song.
+    first_sync: bool = False
     # Songs put back after someone deleted them on the service.
     put_back: list[str] = field(default_factory=list)
     # What the copy held, when it was read.
@@ -475,6 +478,7 @@ async def sync_mirror(
     if playlist_id and state.get("playlist_id") != playlist_id:
         await store.set_mirror_playlist(service, "", "", playlist_id)
         state = {"playlist_id": playlist_id}
+    report.first_sync = not state.get("checked_at")
 
     try:
         playlist = [t.spotify_id for t in tracks]
@@ -563,7 +567,6 @@ async def sync_mirror(
         lost = len(before - in_place)
         if lost > max(MAX_SUDDEN_LOSS, len(before) // 5) and state.get("suspect") != len(in_place):
             await store.suspect_mirror_loss(service, len(in_place))
-            report.new = []
             report.skipped = f"{lost} titres disparus d'un coup, à confirmer"
             return report
 
