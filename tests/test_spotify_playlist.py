@@ -194,6 +194,32 @@ async def test_a_song_added_on_spotify_joins_the_playlist(world):
     assert len(world.channel.sent) == 1
 
 
+class RefusesAdds(Spotify):
+    """Spotify accepts the removals, then limits the bot before it adds anything."""
+
+    refusing = True
+
+    async def playlist_add_items(self, playlist_id, ids, position=None):
+        if self.refusing:
+            raise SpotifyLimited(datetime(2026, 1, 1, tzinfo=UTC))
+        await super().playlist_add_items(playlist_id, ids, position)
+
+
+async def test_a_new_song_added_twice_survives_a_failure_of_the_clean_up(world):
+    """Only Spotify knew it: removed there before it joined the playlist, it was lost."""
+    spotify = RefusesAdds("a", "b", "b")
+    repo = world.setup(song("a"), spotify=spotify)
+    check = world.ext._check_playlist_changes_for_server
+    for _ in range(3):
+        await check(world.server)
+    assert set(repo.songs) == {"a", "b"}
+
+    spotify.refusing = False
+    for _ in range(3):
+        await check(world.server)
+    assert sorted(spotify.ids) == ["a", "b"] and set(repo.songs) == {"a", "b"}
+
+
 async def test_a_new_server_takes_its_spotify_playlist_in_one_line(world):
     repo = world.setup(spotify=Spotify("a", "b"))
     await sync(world)

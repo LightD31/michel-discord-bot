@@ -328,7 +328,7 @@ async def test_spotify_lists_tracks_once_and_leaves_out_what_isnt_one():
     api = SpotifyApi(
         row("a"), row("b"), row("a"), row(None), row("ep", type="episode"), {"track": None}
     )
-    target = SpotifyTarget(api)
+    target = SpotifyTarget(api, {"a", "b"})
     assert await target.version("p") == "s1"
     listed = await target.list_items("p")
     assert [i.target_id for i in listed] == ["a", "b"]
@@ -339,7 +339,7 @@ async def test_spotify_lists_tracks_once_and_leaves_out_what_isnt_one():
 
 async def test_one_track_spotify_doesnt_know_refuses_only_itself():
     api = SpotifyApi(unknown={"bad"})
-    assert await SpotifyTarget(api).add("p", ["a", "bad", "b"]) == ["bad"]
+    assert await SpotifyTarget(api, ()).add("p", ["a", "bad", "b"]) == ["bad"]
     assert [c[1] for c in api.calls] == [["a"], ["b"]]
-    await SpotifyTarget(api).remove("p", [PresentItem("a", "a"), PresentItem("a", "a")])
+    await SpotifyTarget(api, ()).remove("p", [PresentItem("a", "a"), PresentItem("a", "a")])
     assert api.calls[-1] == ("remove", ["a"])
