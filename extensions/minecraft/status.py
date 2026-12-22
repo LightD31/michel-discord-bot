@@ -16,9 +16,8 @@ from interactions import (
     Task,
     Timestamp,
 )
-from mcstatus import JavaServer
 
-from features.minecraft import MinecraftSettings
+from features.minecraft import MinecraftSettings, find_java_server
 from src.core import clock, log_context
 from src.core.logging import log_failure
 from src.discord_ext.look import card, embeds_to_v2
@@ -58,14 +57,6 @@ class StatusMixin:
                         e,
                     )
 
-    async def _server(self, settings: MinecraftSettings) -> JavaServer:
-        # mcstatus' lookup and status are blocking socket calls: off the loop.
-        try:
-            return await asyncio.to_thread(JavaServer.lookup, settings.address)
-        except Exception:
-            logger.info("Could not find Minecraft server at %s using lookup", settings.address)
-            return JavaServer(settings.ip, settings.port)
-
     async def _update_status(self, guild_id: str, config: dict, settings: MinecraftSettings):
         message = await self.status_messages.get(guild_id, config)
         if message is None:
@@ -82,7 +73,7 @@ class StatusMixin:
 
         embed2 = build_stats_embed(embed2_timestamp)
 
-        server = await self._server(settings)
+        server = await find_java_server(guild_id, settings)
         players_online = 0
         try:
             coloc_status = await asyncio.to_thread(server.status)

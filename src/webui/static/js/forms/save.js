@@ -7,7 +7,7 @@ import { render } from '../core/render.js';
 import { state } from '../core/state.js';
 import { askConfirm } from '../ui/confirm.js';
 import { toast } from '../ui/toast.js';
-import { collectFormValues } from './schema-form.js';
+import { collectFormValues, mergeFormValues } from './schema-form.js';
 
 // ── Module save/reload ────────────────────────────
 // Commands are pushed to Discord right after a save/reload/toggle; report it.
@@ -20,22 +20,14 @@ export function commandSyncSuffix(result) {
 
 export async function saveModuleForm(serverId, moduleName, formId) {
     try {
-        const values = collectFormValues(formId);
         const schema = state.moduleSchemas[moduleName];
         const server = state.servers?.[serverId];
         let config;
         if (schema?.directValue) {
             // For directValue modules (e.g. discord2name), the field value IS the config
-            config = values[moduleName] ?? {};
+            config = collectFormValues(formId)[moduleName] ?? {};
         } else {
-            const existing = server?.config?.[moduleName] || {};
-            config = { ...existing, ...values };
-            // A field of the form left empty is removed, not kept from
-            // the stored copy: emptying it is how an admin clears it.
-            const form = document.querySelector(`[data-form-id="${formId}"]`);
-            for (const el of form ? form.querySelectorAll('[data-field]') : []) {
-                if (!(el.dataset.field in values)) delete config[el.dataset.field];
-            }
+            config = mergeFormValues(formId, server?.config?.[moduleName]);
         }
         const result = await api(`/api/servers/${serverId}/modules/${moduleName}`, {
             method: 'PUT',

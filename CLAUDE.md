@@ -104,7 +104,7 @@ Config and dashboard (`config.md`, `dashboard-security.md`, `dashboard-frontend.
 
 Async and I/O (`async-io.md`)
 - Never block the loop: blocking SDKs and CPU work go through a thread, with a timeout — `tests/test_spotify_async.py`, `async-io.md`
-- URLs someone else chose go through `fetch_untrusted()`; credentials never in a URL — `async-io.md`
+- URLs someone else chose go through `fetch_untrusted()`, a server's own service through `guild_request()` / `connect_host()`; credentials never in a URL — `tests/test_private_network.py`, `async-io.md`
 - Background work goes through `spawn()`, never a bare `create_task` — `async-io.md`
 - No URL literals; config fields instead, a public API's default in `src/core/default_urls.py` — `tests/test_no_hardcoded_urls.py`
 

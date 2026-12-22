@@ -22,12 +22,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from features.minecraft import MinecraftSettings
+from features.minecraft import MinecraftSettings, find_java_server
 from features.rss.network import fetch_feed
 from features.rss.render import render_text
 from src.core import logging as logutil
 from src.core.errors import IntegrationError
 from src.core.http import BlockedUrlError
+from src.core.private_network import PrivateAddressError
 from src.core.urls import redact_url
 from src.integrations import satisfactory, youtube
 from src.integrations.uptime_kuma import UptimeKumaError, UptimeKumaSettings, fetch_monitor_states
@@ -65,7 +66,7 @@ def _unreachable(what: str) -> HTTPException:
     return HTTPException(status_code=502, detail=f"❌ {what}")
 
 
-async def check_satisfactory(settings: dict[str, Any]) -> str:
+async def check_satisfactory(settings: dict[str, Any], guild_id: str) -> str:
     """Reach the saved server through its pinned certificate and read its state (P16)."""
     connection = satisfactory.connection_of(settings)
     if connection is None:
@@ -74,8 +75,11 @@ async def check_satisfactory(settings: dict[str, Any]) -> str:
     if fingerprint is None:
         raise _incomplete("l'empreinte SHA-256 du certificat (le jeton n'est envoyé qu'à elle)")
     try:
+        address = await satisfactory.reachable_address(guild_id, address)
         api = await satisfactory.call(satisfactory.build_api, address, token, fingerprint)
         state = (await satisfactory.call(api.query_server_state))["serverGameState"]
+    except PrivateAddressError:
+        raise  # said as it is by the route
     except Exception as e:  # noqa: BLE001 — what the admin needs is that it failed
         logger.info("Satisfactory check of %s failed: %s", address, e)
         raise _unreachable(
@@ -90,23 +94,20 @@ async def check_satisfactory(settings: dict[str, Any]) -> str:
 MINECRAFT_TIMEOUT_SECONDS = 10.0
 
 
-async def check_minecraft(settings: dict[str, Any]) -> str:
+async def check_minecraft(settings: dict[str, Any], guild_id: str) -> str:
     """Ask the saved Minecraft server for its status, as the status task does (P16)."""
-    from mcstatus import JavaServer
-
     mc = MinecraftSettings.from_config(settings)
     if not mc.address and not mc.ip:
         raise _incomplete("l'adresse du serveur")
 
-    def query():
-        try:
-            server = JavaServer.lookup(mc.address) if mc.address else JavaServer(mc.ip, mc.port)
-        except Exception:  # noqa: BLE001 — the IP and port are the fallback, as in the task
-            server = JavaServer(mc.ip, mc.port)
-        return server.status()
+    async def query():
+        server = await find_java_server(guild_id, mc)
+        return await asyncio.to_thread(server.status)
 
     try:
-        status = await asyncio.wait_for(asyncio.to_thread(query), MINECRAFT_TIMEOUT_SECONDS)
+        status = await asyncio.wait_for(query(), MINECRAFT_TIMEOUT_SECONDS)
+    except PrivateAddressError:
+        raise
     except Exception as e:  # noqa: BLE001
         logger.info("Minecraft check of %s failed: %s", mc.address or mc.ip, e)
         raise _unreachable("Le serveur ne répond pas à cette adresse.") from e
@@ -116,13 +117,13 @@ async def check_minecraft(settings: dict[str, Any]) -> str:
     )
 
 
-async def check_uptime(settings: dict[str, Any]) -> str:
+async def check_uptime(settings: dict[str, Any], guild_id: str) -> str:
     """Read the server's Uptime Kuma monitors with its URL and key (P16, P37)."""
     kuma = UptimeKumaSettings.from_section(settings)
     if not kuma.metrics_configured:
         raise _incomplete("l'URL et la clé API d'Uptime Kuma")
     try:
-        states = await fetch_monitor_states(kuma)
+        states = await fetch_monitor_states(kuma, guild_id)
     except UptimeKumaError as e:
         logger.info("Uptime Kuma check failed: %s", e)
         raise _unreachable("Uptime Kuma ne répond pas ou refuse la clé d'API.") from e
@@ -132,10 +133,10 @@ async def check_uptime(settings: dict[str, Any]) -> str:
 YOUTUBE_CHECKED_CHANNELS = 5
 
 
-async def check_youtube(settings: dict[str, Any]) -> str:
+async def check_youtube(settings: dict[str, Any], guild_id: str) -> str:  # noqa: ARG001
     """The API key, and the latest video of the first followed channels (P16)."""
     if not youtube.configured(settings):
-        raise _incomplete("la clé et l'URL de l'API YouTube")
+        raise _incomplete("la clé de l'API YouTube")
     handles = list(settings.get("youtubeChannelList") or {})[:YOUTUBE_CHECKED_CHANNELS]
     if not handles:
         raise _incomplete("au moins une chaîne à suivre")
@@ -152,8 +153,8 @@ async def check_youtube(settings: dict[str, Any]) -> str:
     return "Dernière vidéo de chaque chaîne : " + " · ".join(lines)
 
 
-# module → the check of its saved settings, which returns what to tell the admin.
-CHECKS: dict[str, Callable[[dict[str, Any]], Awaitable[str]]] = {
+# module → the check of its saved settings for a server, which returns what to tell the admin.
+CHECKS: dict[str, Callable[[dict[str, Any], str], Awaitable[str]]] = {
     "moduleMinecraft": check_minecraft,
     "moduleSatisfactory": check_satisfactory,
     "moduleUptime": check_uptime,
@@ -208,6 +209,10 @@ def create_router(ctx: WebUIContext) -> APIRouter:
             raise HTTPException(
                 status_code=422, detail="Enregistre d'abord les réglages du module."
             )
-        return JSONResponse({"status": "ok", "message": await check(settings)})
+        try:
+            message = await check(settings, server_id)
+        except PrivateAddressError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        return JSONResponse({"status": "ok", "message": message})
 
     return router

@@ -132,6 +132,18 @@ export function collectFormValues(formId) {
     return result;
 }
 
+// *stored* with the form's values over it. A field of the form left empty is
+// removed, not kept from the stored copy: emptying it is how one clears it.
+export function mergeFormValues(formId, stored) {
+    const values = collectFormValues(formId);
+    const merged = { ...stored, ...values };
+    const form = document.querySelector(`[data-form-id="${formId}"]`);
+    for (const el of form ? form.querySelectorAll('[data-field]') : []) {
+        if (!(el.dataset.field in values)) delete merged[el.dataset.field];
+    }
+    return merged;
+}
+
 export function togglePasswordVisibility(btn) {
     const input = btn.previousElementSibling;
     input.type = input.type === 'password' ? 'text' : 'password';

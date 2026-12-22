@@ -20,7 +20,7 @@ def monitors(ctx, guild="1"):
 
 
 def test_the_servers_own_kuma_lists_its_monitors_by_name(monkeypatch):
-    async def states(settings):
+    async def states(settings, guild_id):
         assert (settings.base_url, settings.api_key) == ("https://kuma.ici", "k")
         return {
             2: MonitorState(2, "Proxy", None, MonitorStatus.UP),
@@ -44,7 +44,7 @@ def test_no_kuma_or_a_kuma_down_says_so(monkeypatch):
         monitors(FakeWebUI.with_server("1", {"moduleUptime": {}}))
     assert unset.value.status_code == 422
 
-    async def down(settings):
+    async def down(settings, guild_id):
         raise UptimeKumaError("401")
 
     monkeypatch.setattr(uptime_routes, "fetch_monitor_states", down)

@@ -4,11 +4,11 @@ Not the YouTube notifications (``youtube.py``, an API key that only reads):
 this writes a playlist, so it acts as a Google account the server's admins
 connect from the Spotify module page (``src/webui/routes/spotify_mirror.py``),
 with the server's own Google app (``moduleSpotify.youtubeClientId`` /
-``youtubeClientSecret``) and OAuth endpoints (``googleAuthUrl``,
-``googleTokenUrl``). The account's token is kept in
-``data/youtube_mirror/<guild>.json``, ``0600``.
+``youtubeClientSecret``). Google's addresses are the bot's (global section
+``youtube``), so no server can send the login elsewhere. The account's token is
+kept in ``data/youtube_mirror/<guild>.json``, ``0600``.
 
-A playlist made with the YouTube Data API (``youtubeApiUrl``) is the same in
+A playlist made with the YouTube Data API is the same in
 YouTube Music. Each change costs 50 of the app's 10,000 daily units, a read 1:
 the API's quota caps a copy at about 200 changes a day. Finding a track goes
 through YouTube Music's own search instead (the ``ytmusicapi`` library, no
@@ -34,9 +34,10 @@ from aiohttp import ClientError
 from src.core import logging as logutil
 from src.core.backup_format import make_private_dir, open_private
 from src.core.config import ModuleConfig
-from src.core.default_urls import GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API, url_or_default
+from src.core.default_urls import GOOGLE_AUTH, GOOGLE_TOKEN, global_url
 from src.core.errors import IntegrationError, NotConnected, register_expected_failure
 from src.core.http import http_client
+from src.integrations.youtube import api_url
 
 logger = logutil.init_logger(__name__)
 
@@ -151,7 +152,7 @@ def authorize_url(settings: Settings, redirect_uri: str, state: str) -> str:
         "include_granted_scopes": "true",
         "state": state,
     }
-    return f"{url_or_default(settings, 'googleAuthUrl', GOOGLE_AUTH)}?{urlencode(params)}"
+    return f"{global_url('youtube', 'googleAuthUrl', GOOGLE_AUTH)}?{urlencode(params)}"
 
 
 async def _token_request(settings: Settings, form: dict[str, str]) -> dict[str, Any]:
@@ -162,7 +163,7 @@ async def _token_request(settings: Settings, form: dict[str, str]) -> dict[str, 
         "client_id": _setting(settings, "youtubeClientId"),
         "client_secret": _setting(settings, "youtubeClientSecret"),
     }
-    token_url = url_or_default(settings, "googleTokenUrl", GOOGLE_TOKEN)
+    token_url = global_url("youtube", "googleTokenUrl", GOOGLE_TOKEN)
     try:
         async with session.post(token_url, data=form) as response:
             data = await response.json(content_type=None)
@@ -233,8 +234,7 @@ class YoutubeAccount:
         params: dict[str, str | int],
         body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        base = url_or_default(self.settings, "youtubeApiUrl", YOUTUBE_API).rstrip("/")
-        url = f"{base}/{endpoint}"
+        url = f"{api_url()}/{endpoint}"
         session = await http_client.session()
         for attempt in range(2):
             headers = {"Authorization": f"Bearer {await self._access_token(force=attempt > 0)}"}

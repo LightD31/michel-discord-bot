@@ -15,6 +15,8 @@ import requests
 from pyfactorybridge import API
 from requests.adapters import HTTPAdapter
 
+from src.core.private_network import connect_host
+
 # pyfactorybridge's requests carry no timeout: a server that accepts the
 # connection and then never answers held a worker thread for good, every later
 # refresh was skipped (the task was "still running") and the process couldn't
@@ -56,10 +58,15 @@ class _PinnedAdapter(HTTPAdapter):
 
 
 class _TimeoutSession(requests.Session):
-    """A ``requests`` session whose requests give up after :data:`REQUEST_TIMEOUT`."""
+    """A ``requests`` session whose requests give up after :data:`REQUEST_TIMEOUT`.
+
+    It follows no redirect: the server's address is a guild's setting, and an
+    answer must not send the bot (or its token) anywhere else.
+    """
 
     def request(self, method, url, *args, **kwargs):
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
+        kwargs["allow_redirects"] = False
         return super().request(method, url, *args, **kwargs)
 
 
@@ -97,6 +104,18 @@ def connection_of(settings: dict) -> tuple[str, str, str | None] | None:
     return f"{ip}:{port}", token, fingerprint
 
 
+async def reachable_address(guild_id: object, address: str) -> str:
+    """*address* (``host:port``) as the bot may connect to it for *guild_id*.
+
+    Raises ``PrivateAddressError`` (see :func:`src.core.private_network.connect_host`),
+    and ``ValueError`` for a port that isn't a number.
+    """
+    name, _, port = address.rpartition(":")
+    host = await connect_host(guild_id, name, int(port))
+    bare = host.strip("[]")
+    return f"[{bare}]:{int(port)}" if ":" in bare else f"{bare}:{int(port)}"
+
+
 __all__ = [
     "CALL_TIMEOUT_SECONDS",
     "REQUEST_TIMEOUT",
@@ -104,4 +123,5 @@ __all__ = [
     "call",
     "connection_of",
     "normalize_fingerprint",
+    "reachable_address",
 ]

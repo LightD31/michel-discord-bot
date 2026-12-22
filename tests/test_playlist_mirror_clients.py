@@ -152,28 +152,42 @@ async def test_an_unreachable_gateway_is_a_deezer_error():
             pass
 
 
-def test_the_settings_say_whether_deezer_is_configured():
-    settings = {
-        "deezerArl": f" {GOOD_ARL} ",
-        "deezerGatewayUrl": "https://gw",
-        "deezerApiUrl": "https://api/",
-    }
-    assert deezer.configured(settings) and deezer.api_url(settings) == "https://api"
+def test_the_settings_say_whether_deezer_is_configured(store_config):
+    settings = {"deezerArl": f" {GOOD_ARL} "}
+    store_config(
+        {"config": {"deezer": {"deezerGatewayUrl": "https://gw", "deezerApiUrl": "https://api/"}}}
+    )
+    assert deezer.configured(settings) and deezer.api_url() == "https://api"
+    assert deezer.gateway_url() == "https://gw"
     assert deezer.arl(settings) == GOOD_ARL
     assert not deezer.configured({**settings, "deezerArl": ""})
 
 
-def test_the_public_addresses_are_used_while_the_settings_are_empty():
-    blank = {"deezerArl": GOOD_ARL, "deezerGatewayUrl": "", "deezerApiUrl": None}
-    assert deezer.configured(blank)
-    assert deezer.gateway_url(blank) == default_urls.DEEZER_GATEWAY
-    assert deezer.api_url(blank) == default_urls.DEEZER_API
+@pytest.mark.parametrize(
+    "config", [{}, {"deezer": {"deezerGatewayUrl": "", "deezerApiUrl": None}, "youtube": None}]
+)
+def test_the_public_addresses_are_used_while_the_settings_are_empty(store_config, config):
+    store_config({"config": config})
+    assert deezer.gateway_url() == default_urls.DEEZER_GATEWAY
+    assert deezer.api_url() == default_urls.DEEZER_API
 
     app = {"youtubeClientId": "id", "youtubeClientSecret": "s"}  # pragma: allowlist secret
     assert youtube_playlists.app_configured(app)
     assert not youtube_playlists.app_configured({"youtubeClientId": "id"})
     url = youtube_playlists.authorize_url(app, "https://bot/cb", "st")
     assert url.startswith(f"{default_urls.GOOGLE_AUTH}?client_id=id&")
+
+
+def test_a_servers_settings_no_longer_name_the_addresses(store_config):
+    """They are the bot's: what a server still has under those names is ignored."""
+    own = {
+        "youtubeClientId": "id",
+        "youtubeClientSecret": "s",  # pragma: allowlist secret
+        "googleAuthUrl": "https://elsewhere.example",
+    }
+    store_config({"config": {}, "servers": {"1": {"moduleSpotify": own}}})
+    url = youtube_playlists.authorize_url(own, "https://bot/cb", "st")
+    assert url.startswith(default_urls.GOOGLE_AUTH)
 
 
 # --- Deezer's public API --------------------------------------------------------------
@@ -287,17 +301,31 @@ def google(log: list, *, refresh_error: str = "", quota_on: str = ""):
     return app
 
 
-def app_settings(base: str) -> dict:
-    return {
-        "youtubeClientId": "cid",
-        "youtubeClientSecret": "s3cret",  # pragma: allowlist secret
-        "googleAuthUrl": f"{base}/auth",
-        "googleTokenUrl": f"{base}/token",
-        "youtubeApiUrl": f"{base}/yt/",
-    }
+@pytest.fixture
+def app_settings(store_config):
+    """A server's Google app, with Google (the bot's global addresses) answering at *base*."""
+
+    def settings(base: str) -> dict:
+        store_config(
+            {
+                "config": {
+                    "youtube": {
+                        "googleAuthUrl": f"{base}/auth",
+                        "googleTokenUrl": f"{base}/token",
+                        "youtubeApiUrl": f"{base}/yt/",
+                    }
+                }
+            }
+        )
+        return {
+            "youtubeClientId": "cid",
+            "youtubeClientSecret": "s3cret",  # pragma: allowlist secret
+        }
+
+    return settings
 
 
-def test_the_consent_page_asks_for_a_refresh_token():
+def test_the_consent_page_asks_for_a_refresh_token(app_settings):
     url = youtube_playlists.authorize_url(app_settings("https://g"), "https://cb", "1.st")
     query = parse_qs(urlsplit(url).query)
     assert url.startswith("https://g/auth?")
@@ -307,7 +335,7 @@ def test_the_consent_page_asks_for_a_refresh_token():
     assert "s3cret" not in url
 
 
-async def test_the_code_is_exchanged_with_the_secret_in_the_body(serve, token_dir):
+async def test_the_code_is_exchanged_with_the_secret_in_the_body(serve, token_dir, app_settings):
     log: list = []
     base = await serve(google(log))
     token = await youtube_playlists.exchange_code(app_settings(base), "c0de", "https://cb")
@@ -337,7 +365,7 @@ async def test_the_token_file_is_private_and_needs_a_refresh_token(token_dir):
     assert youtube_playlists.stored_token("456") is None
 
 
-def test_an_account_needs_the_app_and_a_token(store_config, token_dir):
+def test_an_account_needs_the_app_and_a_token(store_config, token_dir, app_settings):
     store_config({"config": {}, "servers": {"123": {"moduleSpotify": app_settings("https://g")}}})
     assert not youtube_playlists.is_connected("123")
     youtube_playlists.save_token("123", {"refresh_token": "r"})
@@ -346,7 +374,7 @@ def test_an_account_needs_the_app_and_a_token(store_config, token_dir):
         YoutubeAccount("123", {})
 
 
-async def test_an_expired_token_is_refreshed_and_kept(serve, token_dir):
+async def test_an_expired_token_is_refreshed_and_kept(serve, token_dir, app_settings):
     log: list = []
     base = await serve(google(log))
     youtube_playlists.save_token(
@@ -361,7 +389,7 @@ async def test_an_expired_token_is_refreshed_and_kept(serve, token_dir):
     assert [entry[0] for entry in log].count("token") == 1
 
 
-async def test_a_refused_access_token_is_renewed_once(serve, token_dir):
+async def test_a_refused_access_token_is_renewed_once(serve, token_dir, app_settings):
     log: list = []
     base = await serve(google(log))
     future = int(time.time()) + 3600
@@ -373,7 +401,7 @@ async def test_a_refused_access_token_is_renewed_once(serve, token_dir):
 
 
 @pytest.mark.parametrize(("error", "ended"), [("invalid_grant", True), ("invalid_client", False)])
-async def test_a_revoked_account_is_not_connected(serve, token_dir, error, ended):
+async def test_a_revoked_account_is_not_connected(serve, token_dir, error, ended, app_settings):
     """Only ``invalid_grant`` is about the account: the other is the app's wrong secret."""
     base = await serve(google([], refresh_error=error))
     youtube_playlists.save_token("123", {"refresh_token": "r", "expires_at": 0})
@@ -386,7 +414,7 @@ async def test_a_revoked_account_is_not_connected(serve, token_dir, error, ended
     assert not caught.value.ended
 
 
-async def test_the_playlist_calls(serve, token_dir):
+async def test_the_playlist_calls(serve, token_dir, app_settings):
     log: list = []
     base = await serve(google(log))
     youtube_playlists.save_token("123", {"refresh_token": "r", "expires_at": 0})
@@ -403,7 +431,7 @@ async def test_the_playlist_calls(serve, token_dir):
     assert gone.value.not_found and gone.value.reason == "videoNotFound"
 
 
-async def test_a_spent_quota_and_an_html_error_are_youtube_errors(serve, token_dir):
+async def test_a_spent_quota_and_an_html_error_are_youtube_errors(serve, token_dir, app_settings):
     base = await serve(google([], quota_on="channels"))
     youtube_playlists.save_token("123", {"refresh_token": "r", "expires_at": 0})
     account = YoutubeAccount("123", app_settings(base))
@@ -415,7 +443,7 @@ async def test_a_spent_quota_and_an_html_error_are_youtube_errors(serve, token_d
     assert html.value.status == 502 and not html.value.quota
 
 
-async def test_an_account_without_a_channel_says_so(serve, token_dir, monkeypatch):
+async def test_an_account_without_a_channel_says_so(serve, token_dir, monkeypatch, app_settings):
     base = await serve(google([]))
     youtube_playlists.save_token("123", {"refresh_token": "r", "expires_at": 0})
     account = YoutubeAccount("123", app_settings(base))

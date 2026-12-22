@@ -27,7 +27,7 @@ from features.spotify.votes import tally_add_votes
 from src.core import clock
 from src.core import logging as logutil
 from src.core.config import ModuleConfig, config_store, global_config, load_discord2name
-from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API
+from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY
 from src.core.errors import ConfigError, is_expected_failure
 from src.core.http import http_client
 from src.discord_ext.look import Kind, card, card_v2, sign
@@ -52,6 +52,7 @@ from src.webui.schemas import (
     SchemaBase,
     enabled_field,
     register_module,
+    register_section,
     secret_field,
     ui,
 )
@@ -68,6 +69,27 @@ YOUTUBE_PRIVACY = {
     "unlisted": "Non répertoriée (avec le lien)",
     "private": "Privée",
 }
+
+
+@register_section("deezer")
+class DeezerSection(SchemaBase):
+    """Deezer's addresses, the same for every server."""
+
+    __label__ = "Deezer (adresses)"
+    __icon__ = "🎧"
+
+    deezerGatewayUrl: str | None = ui(
+        "Passerelle Deezer",
+        "url",
+        default=DEEZER_GATEWAY,
+        description="Vide = l'adresse officielle.",
+    )
+    deezerApiUrl: str | None = ui(
+        "API publique Deezer",
+        "url",
+        default=DEEZER_API,
+        description="Pour trouver les titres, sans compte. Vide = l'adresse officielle.",
+    )
 
 
 @register_module("moduleSpotify")
@@ -190,25 +212,8 @@ class SpotifyConfig(SchemaBase):
     )
     youtubeClientSecret: str | None = secret_field(
         "Code secret du client Google",
-        sent_to=("youtubeClientId", "googleTokenUrl"),
-    )
-    googleAuthUrl: str | None = ui(
-        "Page d'autorisation Google",
-        "url",
-        default=GOOGLE_AUTH,
-        description="Vide = l'adresse officielle.",
-    )
-    googleTokenUrl: str | None = ui(
-        "Point d'accès des jetons Google",
-        "url",
-        default=GOOGLE_TOKEN,
-        description="Vide = l'adresse officielle.",
-    )
-    youtubeApiUrl: str | None = ui(
-        "URL de l'API YouTube",
-        "url",
-        default=YOUTUBE_API,
-        description="Base de l'API YouTube Data v3. Vide = l'adresse officielle.",
+        # Google's address is the bot's (global): no admin of this server can re-point it.
+        sent_to=("youtubeClientId", "youtube.googleTokenUrl"),
     )
     youtubePrivacy: Literal["public", "unlisted", "private"] = ui(
         "Visibilité de la copie YouTube",
@@ -239,19 +244,7 @@ class SpotifyConfig(SchemaBase):
             "copie (outils de développement du navigateur, onglet Stockage). Il donne accès "
             "à tout le compte : utilise un compte dédié. Il expire au bout de quelques mois."
         ),
-        sent_to=("deezerGatewayUrl",),
-    )
-    deezerGatewayUrl: str | None = ui(
-        "Passerelle Deezer",
-        "url",
-        default=DEEZER_GATEWAY,
-        description="Vide = l'adresse officielle.",
-    )
-    deezerApiUrl: str | None = ui(
-        "API publique Deezer",
-        "url",
-        default=DEEZER_API,
-        description="Pour trouver les titres, sans compte. Vide = l'adresse officielle.",
+        sent_to=("deezer.deezerGatewayUrl",),
     )
     deezerPublic: bool = ui(
         "Copie Deezer publique",

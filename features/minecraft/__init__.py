@@ -5,6 +5,7 @@ from features.minecraft.config import (
     apply_optimization_config,
     get_config,
 )
+from features.minecraft.java_server import find_java_server
 from features.minecraft.settings import MinecraftSettings
 from features.minecraft.stats_sftp import (
     MinecraftStatsCache,
@@ -29,6 +30,7 @@ __all__ = [
     "apply_optimization_config",
     "clear_stats_caches",
     "create_optimized_sftp_connection",
+    "find_java_server",
     "get_all_player_stats_optimized",
     "get_config",
     "get_minecraft_stats_with_retry",

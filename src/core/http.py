@@ -22,6 +22,8 @@ import json
 import random
 import socket
 import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from typing import Any, ClassVar
 from urllib.parse import urljoin, urlsplit
 
@@ -38,10 +40,12 @@ from aiohttp import (
 )
 from aiohttp.abc import AbstractResolver, ResolveResult
 from aiohttp.resolver import DefaultResolver
+from yarl import URL
 
 from src.core import logging as _logging
 from src.core.errors import HttpError
 from src.core.health import health
+from src.core.private_network import PrivateAddressError, private_network_allowed
 from src.core.urls import host_is_ip_literal, is_public_address, redact_url
 
 logger = _logging.init_logger(__name__)
@@ -375,6 +379,36 @@ async def fetch_untrusted(
     raise HttpError(f"Trop de redirections : {redact_url(url)}", url=url)
 
 
+@asynccontextmanager
+async def guild_request(
+    guild_id: object, method: str, url: str, **kwargs: Any
+) -> AsyncIterator[ClientResponse]:
+    """Call *url*, an address of *guild_id*'s settings (its Shlink, its Uptime Kuma).
+
+    Public addresses only, unless a developer listed the server
+    (:mod:`src.core.private_network`): a private one raises
+    :class:`PrivateAddressError`. Redirects are never followed, whoever the
+    server is: a credential goes where it was entered for, and nowhere else.
+    aiohttp's own errors come through.
+    """
+    if private_network_allowed(guild_id):
+        session = await http_client.session()
+    else:
+        # An IP written in the URL never reaches the resolver, which checks every name.
+        with suppress(ValueError):  # not a URL: aiohttp says so
+            host = URL(url).host or ""
+            if host_is_ip_literal(host) and not is_public_address(host):
+                raise PrivateAddressError()
+        session = await http_client.untrusted_session()
+    try:
+        async with session.request(method, url, allow_redirects=False, **kwargs) as response:
+            yield response
+    except ClientConnectorError as e:
+        if isinstance(e.os_error, _BlockedAddress):
+            raise PrivateAddressError() from e
+        raise
+
+
 __all__ = [
     "UNTRUSTED_MAX_BYTES",
     "BlockedUrlError",
@@ -382,5 +416,6 @@ __all__ = [
     "check_untrusted_url",
     "fetch",
     "fetch_untrusted",
+    "guild_request",
     "http_client",
 ]

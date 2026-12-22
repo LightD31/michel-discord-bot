@@ -16,9 +16,6 @@ UNTIL = datetime(2026, 12, 18, 8, 0, tzinfo=UTC)
 YOUTUBE_APP = {
     "youtubeClientId": "cid",
     "youtubeClientSecret": "s",  # pragma: allowlist secret
-    "googleAuthUrl": "https://g/auth",
-    "googleTokenUrl": "https://g/token",
-    "youtubeApiUrl": "https://g/yt",
 }
 
 
@@ -192,7 +189,8 @@ async def test_youtube_runs_on_the_servers_account(load, monkeypatch):
 
 
 async def test_deezer_runs_in_its_own_session_and_fills_isrcs(load, monkeypatch):
-    module = load({"mirrorDeezer": True})
+    addresses = {"deezer": {"deezerGatewayUrl": "https://gw", "deezerApiUrl": "https://api"}}
+    module = load({"mirrorDeezer": True}, config=addresses)
     repo = Repo()
     server = server_of(monkeypatch, module, repo, spotify=Spotify())
     opened = []
@@ -214,12 +212,7 @@ async def test_deezer_runs_in_its_own_session_and_fills_isrcs(load, monkeypatch)
 
     monkeypatch.setattr(module.deezer, "DeezerSession", Session)
     monkeypatch.setattr(module, "sync_mirror", sync_mirror)
-    settings = {
-        "deezerArl": "arl",
-        "deezerGatewayUrl": "https://gw",
-        "deezerApiUrl": "https://api",
-        "deezerPublic": False,
-    }
+    settings = {"deezerArl": "arl", "deezerPublic": False}
     await extension(module).mirror_once(server, settings, "deezer")
     assert opened == [("https://gw", "arl"), "closed"]
     assert repo.isrcs == {"a": "FRUM70902424"}
@@ -254,7 +247,7 @@ async def test_spotify_down_leaves_a_default_title_and_no_isrc(load, monkeypatch
 
     monkeypatch.setattr(module.deezer, "DeezerSession", Session)
     monkeypatch.setattr(module, "sync_mirror", sync_mirror)
-    settings = {"deezerArl": "a", "deezerGatewayUrl": "https://gw", "deezerApiUrl": "https://api"}
+    settings = {"deezerArl": "a"}
     await extension(module).mirror_once(server, settings, "deezer")
     assert repo.isrcs == {}
 
