@@ -38,6 +38,7 @@ from src.integrations.spotify import (
     SpotifyNotConnected,
     cover_url,
     is_connected,
+    is_spotify_outage,
     spotify_for,
     spotifymongoformat,
 )
@@ -360,7 +361,9 @@ async def find_song(
     """``(song, track)`` for what a member picked; ``None`` when there is no such song."""
     try:
         track = await server.spotify.track(picked, market="FR")
-    except spotipy.SpotifyException:
+    except spotipy.SpotifyException as e:
+        if is_spotify_outage(e):  # it didn't say the song doesn't exist
+            raise
         return None
     return spotifymongoformat(track, added_by, spotify2discord=server.spotify2discord), track
 
