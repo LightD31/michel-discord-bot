@@ -8,9 +8,8 @@
 - "Vérifier la connexion" (``POST …/modules/{module}/check``): the module's
   *saved* settings tried against their service, so the stored secrets never
   leave the server. Only modules whose client lives outside their extension
-  are listed in :data:`CHECKS` (a route never imports an extension): LLDAP,
-  and since P16 Satisfactory, Minecraft, Uptime Kuma and YouTube, whose
-  clients moved to ``src/integrations`` or ``features`` for it.
+  are listed in :data:`CHECKS` (a route never imports an extension):
+  Satisfactory, Minecraft, Uptime Kuma and YouTube (P16).
 
 Neither stores nor posts anything; neither is recorded in the audit log.
 """
@@ -31,7 +30,6 @@ from src.core.errors import IntegrationError
 from src.core.http import BlockedUrlError
 from src.core.urls import redact_url
 from src.integrations import satisfactory, youtube
-from src.integrations.lldap import LldapClient, LldapError, LldapSettings
 from src.integrations.uptime_kuma import UptimeKumaError, UptimeKumaSettings, fetch_monitor_states
 from src.webui.context import WebUIContext
 
@@ -57,22 +55,6 @@ def entry_json(entry: Any, label: str, template: str) -> dict[str, Any]:
         "summary": (entry.summary or "")[:300],
         "text": render_text(label or "Flux", feed_cfg, entry),
     }
-
-
-async def check_lldap(settings: dict[str, Any]) -> str:
-    """Log in to LLDAP with the saved account and list its groups."""
-    lldap = LldapSettings.from_section(settings)
-    if not lldap.configured:
-        raise HTTPException(
-            status_code=422,
-            detail="Réglages incomplets : enregistre l'URL, le Base DN, le compte et son mot de passe.",
-        )
-    try:
-        groups = await LldapClient().list_groups(lldap)
-    except LldapError as e:
-        # Our own French message, never a password (LldapError's contract).
-        raise HTTPException(status_code=502, detail=f"❌ {e}") from e
-    return f"Connexion à LLDAP réussie : {len(groups)} groupe(s) trouvé(s)."
 
 
 def _incomplete(what: str) -> HTTPException:
@@ -172,7 +154,6 @@ async def check_youtube(settings: dict[str, Any]) -> str:
 
 # module → the check of its saved settings, which returns what to tell the admin.
 CHECKS: dict[str, Callable[[dict[str, Any]], Awaitable[str]]] = {
-    "moduleLldap": check_lldap,
     "moduleMinecraft": check_minecraft,
     "moduleSatisfactory": check_satisfactory,
     "moduleUptime": check_uptime,

@@ -3508,10 +3508,6 @@ body.has-save-bar .toast-container { bottom: 88px; }
 .sanction-reason { flex: 1 1 220px; min-width: 0; }
 .sanction-ban { padding-top: 10px; border-top: 1px solid var(--border); justify-content: flex-end; }
 .backups-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.lldap-report { margin: 8px 0 0; padding: 12px; border-radius: 8px; background: var(--bg-tertiary); white-space: pre-wrap; font-size: 13px; }
-.me-lldap-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.me-credentials { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; }
-.me-credentials dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Reported messages on the Modération page (P15). */
 .report-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }

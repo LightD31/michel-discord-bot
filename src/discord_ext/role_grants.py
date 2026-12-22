@@ -2,8 +2,8 @@
 
 The dashboard lets ``MANAGE_GUILD`` in, but the bot acts on its settings with
 its own permissions (an administrator on most servers): it hands out the XP
-rewards and the birthday role, pings the roles it is told to, links roles to
-LLDAP groups and posts templates as written. Without these checks, a member
+rewards and the birthday role, pings the roles it is told to and posts
+templates as written. Without these checks, a member
 who may only manage the server's settings could make the bot give them an
 administrator role, or ping every member, which they could not do by hand.
 
@@ -24,7 +24,6 @@ from typing import Any
 from features.reactionroles.permissions import (
     MenuAuthor,
     RoleInfo,
-    access_refusal,
     grant_refusal,
     mention_refusal,
     self_assign_refusal,
@@ -58,8 +57,6 @@ def role_refusal(use: str, role: RoleInfo, *, author: MenuAuthor, bot_position: 
         )
     if use == "mention":
         return mention_refusal(role, author=author)
-    if use == "access":
-        return access_refusal(role, author=author, purpose="relier un rôle à un groupe LLDAP")
     return None  # "staff": the dashboard bar is the rule
 
 
@@ -100,7 +97,7 @@ async def settings_refusal(
     return None
 
 
-CHECKED_USES = ("grant", "mention", "access")
+CHECKED_USES = ("grant", "mention")
 
 
 def _color(role: Any) -> str | None:

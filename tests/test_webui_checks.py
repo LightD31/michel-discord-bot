@@ -12,17 +12,7 @@ import src.webui.routes.checks as checks
 from features.rss.models import RssEntry
 from src.core.errors import IntegrationError
 from src.core.http import BlockedUrlError
-from src.integrations.lldap import LldapClient, LldapError
 from src.webui.context import ConfigViews
-
-LLDAP = {
-    "enabled": True,
-    "lldapUrl": "https://lldap.example.com",
-    "lldapLdapUrl": "ldaps://lldap.example.com:6360",
-    "lldapBaseDn": "dc=example,dc=com",
-    "lldapAdminUsername": "admin",
-    "lldapAdminPassword": "hunter2",  # pragma: allowlist secret
-}
 
 
 class Ctx(ConfigViews):
@@ -98,33 +88,11 @@ def check(ctx, module):
     return json.loads(asyncio.run(post(None, "1", module)).body)
 
 
-def test_lldap_is_tried_with_the_saved_settings(monkeypatch):
-    seen = []
-
-    async def list_groups(self, settings):  # noqa: ARG001
-        seen.append(settings)
-        return {1: "a", 2: "b"}
-
-    monkeypatch.setattr(LldapClient, "list_groups", list_groups)
-    out = check(Ctx({"moduleLldap": LLDAP}), "moduleLldap")
-    assert "2 groupe(s)" in out["message"]
-    assert seen[0].admin_password == "hunter2"  # pragma: allowlist secret
-
-
-def test_lldap_says_what_went_wrong(monkeypatch):
-    async def list_groups(self, settings):  # noqa: ARG001
-        raise LldapError("LLDAP a refusé les identifiants administrateur.")
-
-    monkeypatch.setattr(LldapClient, "list_groups", list_groups)
+@pytest.mark.parametrize("server", [{}, {"moduleUptime": {"enabled": True}}])
+def test_a_module_with_nothing_saved_says_what_is_missing(server):
     with pytest.raises(HTTPException) as refused:
-        check(Ctx({"moduleLldap": LLDAP}), "moduleLldap")
-    assert refused.value.status_code == 502 and "identifiants" in refused.value.detail
-    with pytest.raises(HTTPException) as incomplete:
-        check(Ctx({"moduleLldap": {"enabled": True, "lldapUrl": "https://x"}}), "moduleLldap")
-    assert incomplete.value.status_code == 422
-    with pytest.raises(HTTPException) as unsaved:
-        check(Ctx(), "moduleLldap")
-    assert unsaved.value.status_code == 422
+        check(Ctx(server), "moduleUptime")
+    assert refused.value.status_code == 422
 
 
 def test_only_listed_modules_are_checked():
@@ -133,7 +101,6 @@ def test_only_listed_modules_are_checked():
     assert missing.value.status_code == 404
     get = endpoint(Ctx(), "GET", "/api/connection-checks")
     assert json.loads(asyncio.run(get(None)).body) == [
-        "moduleLldap",
         "moduleMinecraft",
         "moduleSatisfactory",
         "moduleUptime",

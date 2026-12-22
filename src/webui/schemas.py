@@ -42,10 +42,9 @@ _UNSET = object()
 # dashboard save adds it (``src/discord_ext/role_grants.py``):
 #   grant    the bot hands the role out (XP rewards, birthday): grant_refusal
 #   mention  the bot pings it: mention_refusal
-#   access   its holders get something outside Discord (LLDAP groups): access_refusal
 #   staff    its holders get a say in the bot's own features (approve
 #            suggestions, skip the automod): no check beyond the dashboard bar
-ROLE_USES = ("grant", "mention", "access", "staff")
+ROLE_USES = ("grant", "mention", "staff")
 
 
 # ── DSL ──────────────────────────────────────────────────────────────
@@ -67,7 +66,6 @@ def ui(
     ge: float | None = None,
     le: float | None = None,
     role_use: str = "",
-    role_keys: bool = False,
     member_keys: bool = False,
     choices: dict[str, str] | None = None,
     linked_only: bool = False,
@@ -86,8 +84,8 @@ def ui(
     dashboard's input carries them as ``min`` / ``max``.
 
     ``role_use`` says what the bot does with the role a ``role`` field (or a
-    ``keyvaluemap``'s values, its keys with ``role_keys=True``) names, which
-    decides who may choose it (see :data:`ROLE_USES`).
+    ``keyvaluemap``'s values) names, which decides who may choose it (see
+    :data:`ROLE_USES`).
 
     ``member_keys`` marks a ``keyvaluemap`` whose keys are members, picked by
     name in the dashboard.
@@ -125,8 +123,6 @@ def ui(
         meta["max"] = le
     if role_use:
         meta["roleUse"] = role_use
-    if role_keys:
-        meta["roleKeys"] = True
     if member_keys:
         meta["memberKeys"] = True
     if choices:
@@ -375,7 +371,7 @@ def role_refs(model: type[SchemaBase], value: Any) -> set[tuple[str, str]]:
         raw = value.get(name)
         if meta.get("type") == "keyvaluemap":
             items = raw if isinstance(raw, dict) else {}
-            candidates = list(items) if meta.get("roleKeys") else list(items.values())
+            candidates = list(items.values())
         elif meta.get("type") == "rolelist":
             candidates = list(raw) if isinstance(raw, list) else []
         else:

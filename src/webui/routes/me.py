@@ -114,7 +114,6 @@ async def server_overview(server_id: str, user_id: str) -> dict[str, Any]:
         "santa": member_space.santa,
         "badges": member_space.badges,
         "agenda": member_space.agenda,
-        "lldap": member_space.lldap,
         "zunivers": member_space.on_the_bot,
         "spotify": member_space.on_the_bot,
         "suggestions": member_space.suggestions,

@@ -40,8 +40,6 @@ SECTIONS: dict[str, str] = {
     "santa": "moduleSecretSanta",
     "badges": "moduleAchievements",
     "agenda": "moduleAgenda",
-    # Read by its own route (routes/lldap.py, P45): the account lives on the LLDAP server.
-    "lldap": "moduleLldap",
     # P47. ZUnivers and Spotify keep their reminders in the extension's memory:
     # read by their own routes (routes/me_modules.py), on the bot loop.
     "zunivers": "moduleZunivers",
@@ -53,11 +51,6 @@ SECTIONS: dict[str, str] = {
 MY_SUGGESTIONS = 20
 MY_GIVEAWAYS = 20
 DEFAULT_CURRENCY = "€"
-
-
-async def lldap(guild_id: str, user_id: str) -> dict[str, Any]:  # noqa: ARG001
-    """Nothing here: the card reads ``GET /api/me/servers/{id}/lldap`` once shown."""
-    return {}
 
 
 async def on_the_bot(guild_id: str, user_id: str) -> dict[str, Any]:  # noqa: ARG001

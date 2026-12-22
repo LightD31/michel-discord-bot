@@ -76,7 +76,6 @@ A modular, multi-guild Discord bot built with **interactions.py**. Michel·le sh
 | **Shlink** | Shortens the external links the bot posts (RSS entries, YouTube uploads, Embed manager links, MDI, Streamlabs, recap messages) through each server's own self-hosted [Shlink](https://shlink.io) instance, and manages its short links from the module's dashboard page. |
 | **My data** | `/mes-donnees exporter` sends a member a JSON file (ephemeral) of everything the bot stores about them; `/mes-donnees supprimer` deletes what is theirs alone and anonymises what they share, on every server. The same happens on one server 30 days after a member leaves it, unless they come back. |
 | **Uptime** | Mirrors Uptime Kuma status changes (down, back up, maintenance) into channels by polling Kuma's `/metrics` with a read-only API key, and reports the bot's own liveness to a Kuma push monitor. |
-| **LLDAP** | Self-service [LLDAP](https://github.com/lldap/lldap) accounts for members holding a mapped role: `/inscription <email> [username]` creates the account with a temporary password, and group membership follows the Discord roles (synced every 10 min, or `/lldap synchroniser` for admins). Each server configures its own LLDAP instance; needs a custom string user attribute (`discordid` by default) and an `lldap_admin` account. The bot never adds anyone to LLDAP's built-in groups (`lldap_admin`, `lldap_password_manager`, `lldap_strict_readonly`), whatever a role maps to. Ported from [LLDAP-Discord](https://github.com/JaidenW/LLDAP-Discord). |
 | **Minecraft** | Server status monitoring and player stats via SFTP. *(disabled by default)* |
 | **Satisfactory** | Game server status via pyfactorybridge. |
 
@@ -134,8 +133,7 @@ src/                    # Shared infrastructure
 ├── integrations/       # Pure external-API clients (no Discord imports)
 │   ├── spotify.py      #   One Spotify account per server, calls on a worker thread
 │   ├── notion.py       #   Notion API client
-│   ├── shlink.py       #   Shlink URL shortener (CRUD + shortening cache)
-│   └── lldap.py        #   LLDAP GraphQL client + LDAP password reset
+│   └── shlink.py       #   Shlink URL shortener (CRUD + shortening cache)
 ├── webui/              # FastAPI dashboard
 │   ├── app.py          #   router assembly + session restore on startup
 │   ├── auth.py         #   Discord OAuth2, CSRF state, session persistence

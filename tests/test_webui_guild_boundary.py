@@ -15,9 +15,9 @@ from discord_fakes import two_guilds_bot
 from fastapi import HTTPException
 from webui_fakes import FakeWebUI
 
-import extensions.lldap._common  # noqa: F401 — registers moduleLldap
 import extensions.moderation._common  # noqa: F401 — registers moduleModeration
 import extensions.rss._common  # noqa: F401 — registers moduleRss
+import extensions.shlink  # noqa: F401 — registers moduleShlink
 import extensions.welcome._common  # noqa: F401 — registers moduleWelcome
 import extensions.xp._common  # noqa: F401 — registers moduleXp
 import src.webui.routes.rolemenus as rolemenu_routes
@@ -26,7 +26,7 @@ from src.webui import schemas
 from src.webui.secrets import SECRET_PLACEHOLDER
 
 GUILD = "1"
-STORED_PASSWORD = "stored-admin-password"  # pragma: allowlist secret
+STORED_KEY = "stored-api-key"  # pragma: allowlist secret
 
 
 def fake_ctx(stored: dict | None = None) -> FakeWebUI:
@@ -131,28 +131,21 @@ def test_a_role_menu_is_only_posted_in_the_guilds_own_channels():
 # ── secrets ─────────────────────────────────────────────────────────────
 
 
-def _lldap(url: str, password: str) -> dict:
-    return {
-        "enabled": True,
-        "lldapUrl": url,
-        "lldapLdapUrl": "ldaps://lldap.example:6360",
-        "lldapBaseDn": "dc=example,dc=com",
-        "lldapAdminUsername": "admin",
-        "lldapAdminPassword": password,
-    }
+def _shlink(url: str, key: str) -> dict:
+    return {"enabled": True, "shlinkBaseUrl": url, "shlinkApiKey": key}
 
 
 def test_a_masked_secret_is_kept_while_its_host_stays():
-    ctx = fake_ctx({"moduleLldap": _lldap("https://lldap.example", STORED_PASSWORD)})
-    edited = {**_lldap("https://lldap.example", SECRET_PLACEHOLDER), "lldapBaseDn": "dc=other"}
-    save(ctx, "moduleLldap", edited)
-    assert ctx.data["servers"][GUILD]["moduleLldap"]["lldapAdminPassword"] == STORED_PASSWORD
+    ctx = fake_ctx({"moduleShlink": _shlink("https://links.example", STORED_KEY)})
+    edited = {**_shlink("https://links.example", SECRET_PLACEHOLDER), "shlinkDomain": "s.example"}
+    save(ctx, "moduleShlink", edited)
+    assert ctx.data["servers"][GUILD]["moduleShlink"]["shlinkApiKey"] == STORED_KEY
 
 
 def test_a_masked_secret_does_not_follow_a_new_host():
-    ctx = fake_ctx({"moduleLldap": _lldap("https://lldap.example", STORED_PASSWORD)})
+    ctx = fake_ctx({"moduleShlink": _shlink("https://links.example", STORED_KEY)})
     with pytest.raises(HTTPException) as exc:
-        save(ctx, "moduleLldap", _lldap("https://attacker.example", SECRET_PLACEHOLDER))
-    assert exc.value.status_code == 422 and "Mot de passe administrateur" in exc.value.detail
-    assert STORED_PASSWORD not in exc.value.detail
+        save(ctx, "moduleShlink", _shlink("https://attacker.example", SECRET_PLACEHOLDER))
+    assert exc.value.status_code == 422 and "Clé API" in exc.value.detail
+    assert STORED_KEY not in exc.value.detail
     assert ctx.writes == 0

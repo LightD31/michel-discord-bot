@@ -11,7 +11,6 @@ import './core/state.js';
 import './core/util.js';
 import './features/gazette.js';
 import './features/giveaways.js';
-import './features/lldap.js';
 import './features/moderation.js';
 import './features/module-pages.js';
 import './features/rolemenus.js';

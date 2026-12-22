@@ -32,7 +32,6 @@ dependencies = [
     "asyncssh",
     "nbtlib==2.0.4",
     "pyfactorybridge",
-    "ldap3>=2.9.1",
     # Utilities
     # IANA time zone database for zoneinfo (src/core/clock.py): the slim image has none.
     "tzdata",

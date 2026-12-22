@@ -93,7 +93,6 @@ LOOKS: dict[str, Look] = {
     "moduleGazette": Look("📰", "La Gazette", Palette.BLUE),
     "moduleGiveaway": Look("🎁", "Giveaways", Palette.TEAL),
     "moduleIA": Look("🤖", "Intelligence Artificielle", Palette.BLURPLE),
-    "moduleLldap": Look("🔐", "LLDAP", Palette.GREY),
     "moduleMDI": Look("🐉", "MDI Tracker (Raider.IO)", Palette.ORANGE),
     "moduleMinecraft": Look("⛏️", "Minecraft", Palette.LIME),
     "moduleModeration": Look("🛡️", "Modération", Palette.RED),

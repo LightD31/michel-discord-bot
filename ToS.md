@@ -1,6 +1,6 @@
 # Terms of Service
 
-**Effective date: 2026-11-06**
+**Effective date: 2026-12-22**
 
 These terms apply to the use of **Michel·le** (the "Bot"), a Discord bot, and of its web dashboard. They cover the instance run by **LightD31** (the "Operator"). Contact: **michel.f40ls@wholeakedmyemail.fr**.
 
@@ -49,7 +49,7 @@ If you add the Bot to a server or manage it there, you are responsible for how i
 - the modules you enable and the settings you choose. That includes what is published automatically: feeds, notifications, embeds, custom commands, role menus, public statistics pages;
 - informing your members when features you enable process their data. For example, AI answers send recent channel messages to third-party providers (see the [Privacy Policy](Privacy.md));
 - the moderation actions taken in your server, whether by moderators or by the automatic filters you configure;
-- any data you enter in the configuration, such as members' first names, and any external account or service you connect to the Bot (an account directory, a Notion workspace, a game server…).
+- any data you enter in the configuration, such as members' first names, and any external account or service you connect to the Bot (a Notion workspace, a game server…).
 
 ## 6. Your content
 
