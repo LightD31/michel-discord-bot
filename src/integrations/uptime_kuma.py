@@ -7,8 +7,9 @@ and ``/metrics`` can stay reachable while an authenticating reverse proxy
 guards the dashboard. The other endpoint is ``/api/push/<token>``, the push
 monitor that tracks the bot's own liveness.
 
-Settings live in the global ``uptimeKuma`` config section and are read on
-every call, so a dashboard edit takes effect without a restart.
+Each server's settings are its own (``moduleUptime``), except the push: the bot's
+own heartbeat, in the global ``uptimeKuma`` section. They are read on every call,
+so a dashboard edit takes effect without a restart.
 ``uptimeKumaUrl`` may be a full URL or a bare host, which is assumed to speak
 HTTPS.
 """

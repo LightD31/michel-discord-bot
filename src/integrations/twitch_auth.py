@@ -20,7 +20,6 @@ secret only travels in a POST body, never in a URL.
 from __future__ import annotations
 
 import json
-import os
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -36,7 +35,7 @@ from twitchAPI.type import (
 )
 
 from src.core import logging as logutil
-from src.core.backup_format import make_private_dir, open_private
+from src.core.backup_format import write_private_json
 from src.core.config import global_config
 from src.core.errors import IntegrationError
 from src.core.http import http_client
@@ -111,15 +110,7 @@ async def exchange_code(
 
 def save_tokens(token: str, refresh: str, path: Path | None = None) -> None:
     """Write the tokens :func:`bind_account` reads, ``0600``."""
-    _write({"token": token, "refresh": refresh}, path or TOKEN_PATH)
-
-
-def _write(data: dict[str, Any], path: Path) -> None:
-    make_private_dir(path.parent)
-    tmp = path.with_suffix(".tmp")
-    with open_private(tmp, "w") as f:
-        json.dump(data, f)
-    os.replace(tmp, path)
+    write_private_json(path or TOKEN_PATH, {"token": token, "refresh": refresh})
 
 
 def _read(path: Path | None = None) -> dict[str, Any] | None:
@@ -169,7 +160,7 @@ async def bind_account(twitch: Twitch) -> None:
             ):
                 raise TwitchNotConnected() from e  # the application's credentials, not the login
             if latest is not None:
-                _write({**latest, "ended_at": int(time.time())}, TOKEN_PATH)
+                write_private_json(TOKEN_PATH, {**latest, "ended_at": int(time.time())})
             logger.warning("Twitch ended the bot's login: %s", e)
             raise TwitchNotConnected(ended=True) from e
     raise TwitchNotConnected()
@@ -180,7 +171,7 @@ def claim_end_notice() -> bool:
     data = _read()
     if data is None or not data.get("ended_at") or data.get("told"):
         return False
-    _write({**data, "told": True}, TOKEN_PATH)
+    write_private_json(TOKEN_PATH, {**data, "told": True})
     return True
 
 
@@ -188,7 +179,7 @@ def release_end_notice() -> None:
     """The notice couldn't be sent: the next :func:`claim_end_notice` gets it."""
     data = _read()
     if data is not None and data.get("ended_at"):
-        _write({**data, "told": False}, TOKEN_PATH)
+        write_private_json(TOKEN_PATH, {**data, "told": False})
 
 
 async def account_status(path: Path | None = None) -> dict[str, Any]:

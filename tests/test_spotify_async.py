@@ -402,3 +402,18 @@ def test_a_member_is_told_when_to_try_again(monkeypatch):
     message = user_message(limited, "ref")
     assert "Spotify" in message and "réessaie <t:" in message and "ref" not in message
     assert "try again <t:" in user_message(limited, "ref", french=False)
+
+
+# ── What is stored of a song ────────────────────────────────────────────
+
+
+def test_a_song_is_stored_the_same_from_a_listing_and_from_a_search():
+    track = {**item("Song"), "id": "t", "duration_ms": 1000, "external_ids": {"isrc": "fr1"}}
+    row = {"track": track, "added_by": {"id": "sp"}, "added_at": "2026-12-01T00:00:00Z"}
+    listed = spotify_module.spotifymongoformat(row, spotify2discord={"sp": 7})
+    assert listed["added_by"] == "7" and listed["added_at"] == "2026-12-01T00:00:00Z"
+    assert spotify_module.spotifymongoformat(row, spotify2discord={})["added_by"] == "sp"
+    found = spotify_module.spotifymongoformat(track, "9", spotify2discord={"sp": 7})
+    assert found["added_by"] == "9" and found["isrc"] == "FR1"
+    both = {k: v for k, v in listed.items() if k not in ("added_by", "added_at")}
+    assert both.items() <= found.items()

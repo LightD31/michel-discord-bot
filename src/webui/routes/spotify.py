@@ -20,8 +20,10 @@ module page: the playlist mirror and vote archive, aggregated by
 call and nothing dispatched to the bot loop.
 """
 
+from functools import partial
+
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 
 from features.spotify import PlaylistStats, SpotifyRepository, aggregate
 from src.core import logging as logutil
@@ -36,34 +38,24 @@ from src.integrations.spotify import (
 )
 from src.webui import audit
 from src.webui.context import WebUIContext
-from src.webui.guild_access import is_guild_id
 from src.webui.oauth_flow import (
     callback_url,
     error_word,
+    guild_result_page,
     redirect_with_state,
-    result_page,
+    state_guild,
     state_matches,
 )
 
 logger = logutil.init_logger("webui.routes.spotify")
 
 STATE_COOKIE = "spotify_oauth_state"
+_result_page = partial(guild_result_page, service="Spotify", outcome="spotify_auth")
 
 
 def _callback_url() -> str:
     """The OAuth callback, from ``webui.baseUrl``: what Spotify's app must list."""
     return callback_url(CALLBACK_PATH)
-
-
-def _result_page(guild_id: str | None, *, ok: bool, message: str) -> HTMLResponse:
-    page = f"module/{guild_id}/moduleSpotify?" if guild_id else "?"
-    return result_page(service="Spotify", ok=ok, message=message, back=page + "spotify_auth")
-
-
-def _state_guild(state: str) -> str | None:
-    """The guild the flow's state names (``<guild>.<token>``), when it is one."""
-    guild, _, token = state.partition(".")
-    return guild if token and is_guild_id(guild) else None
 
 
 async def collect_spotify_stats(server_id: str) -> PlaylistStats:
@@ -131,7 +123,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         error: str = "",
     ):
         """Receive Spotify's redirect and exchange the code for the server's token."""
-        guild = _state_guild(state)
+        guild = state_guild(state)
         if error:
             # Spotify's error codes are short snake_case words (access_denied);
             # anything else in the query string isn't echoed onto our page.

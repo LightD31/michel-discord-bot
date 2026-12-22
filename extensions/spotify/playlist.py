@@ -53,18 +53,16 @@ from ._base import SpotifyBase
 from ._common import (
     SPOTIFY,
     SPOTIFY_ERRORS,
-    EmbedType,
     ServerData,
     active_servers,
     autocomplete_track_choices,
-    embed_message_vote,
-    embed_song,
     find_song,
     recap_buttons,
     recap_card,
     song_url,
     track_of,
 )
+from ._embeds import EmbedType, embed_message_vote, embed_song
 
 logger = logutil.init_logger(__name__)
 

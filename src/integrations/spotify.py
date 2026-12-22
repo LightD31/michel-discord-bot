@@ -28,7 +28,6 @@ over; the others go on.
 
 import asyncio
 import json
-import os
 import threading
 import time
 from collections.abc import Callable
@@ -43,7 +42,7 @@ import spotipy
 from spotipy.exceptions import SpotifyOauthError
 
 from src.core import logging as logutil
-from src.core.backup_format import make_private_dir, open_private
+from src.core.backup_format import write_private_json
 from src.core.config import ModuleConfig, config_store
 from src.core.errors import NotConnected, RateLimited, register_expected_failure
 
@@ -134,21 +133,13 @@ class _AccountFile(spotipy.CacheHandler):
         else:
             known = self.stored() or {}
             login = {name: known[name] for name in _LOGIN_FIELDS if name in known}
-        self._write({**token_info, **login})
+        write_private_json(self.path, {**token_info, **login})
 
     def update(self, **fields: Any) -> None:
         """Change *fields* of the stored login; nothing while there is none."""
         token = self.stored()
         if token is not None:
-            self._write({**token, **fields})
-
-    def _write(self, token: dict[str, Any]) -> None:
-        # Replaced in one go: the bot and the dashboard read it at any time.
-        make_private_dir(self.path.parent)
-        tmp = self.path.with_suffix(".tmp")
-        with open_private(tmp, "w") as f:
-            json.dump(token, f)
-        os.replace(tmp, self.path)
+            write_private_json(self.path, {**token, **fields})
 
 
 def callback_uri() -> str:
@@ -410,35 +401,19 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
     otherwise ``spotify2discord`` is used to map the Spotify uploader to a
     Discord user id.
     """
-    now_iso = datetime.now(UTC)
-    if track.get("track", None):
-        inner = track["track"]
-        return {
-            "_id": str(inner.get("id", None)),
-            "added_by": str(
-                user
-                if user
-                else spotify2discord.get(track["added_by"]["id"], track["added_by"]["id"])
-            ),
-            "added_at": track.get("added_at", now_iso),
-            "duration_ms": inner["duration_ms"],
-            "name": inner["name"],
-            "artists": [artist.get("name") for artist in inner["artists"]],
-            "album": inner["album"].get("name"),
-            **_details(inner),
-        }
-
+    inner = track.get("track") or track
+    if not user:
+        uploader = track["added_by"]["id"]
+        user = spotify2discord.get(uploader, uploader)
     return {
-        "_id": str(track.get("id", None)),
-        "added_by": str(
-            user if user else spotify2discord.get(track["added_by"]["id"], track["added_by"]["id"])
-        ),
-        "added_at": track.get("added_at", now_iso),
-        "duration_ms": track["duration_ms"],
-        "name": track["name"],
-        "artists": [artist.get("name") for artist in track["artists"]],
-        "album": track["album"].get("name"),
-        **_details(track),
+        "_id": str(inner.get("id")),
+        "added_by": str(user),
+        "added_at": track.get("added_at", datetime.now(UTC)),
+        "duration_ms": inner["duration_ms"],
+        "name": inner["name"],
+        "artists": [artist.get("name") for artist in inner["artists"]],
+        "album": inner["album"].get("name"),
+        **_details(inner),
     }
 
 

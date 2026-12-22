@@ -389,6 +389,22 @@ async def test_an_expired_token_is_refreshed_and_kept(serve, token_dir, app_sett
     assert [entry[0] for entry in log].count("token") == 1
 
 
+async def test_an_account_connected_during_a_refresh_is_kept(token_dir, app_settings, monkeypatch):
+    """The refresh wrote the old account back over the one an admin had just connected."""
+    old = {"access_token": "old", "refresh_token": "old-r", "expires_at": 0}
+    new = {"access_token": "new", "refresh_token": "new-r", "expires_at": 4102444800}
+    youtube_playlists.save_token("123", old)
+
+    async def slow_google(settings, form):
+        youtube_playlists.save_token("123", new)
+        return {"access_token": "old-again", "expires_in": 3599}
+
+    monkeypatch.setattr(youtube_playlists, "_token_request", slow_google)
+    account = YoutubeAccount("123", app_settings("https://g"))
+    assert await account._access_token() == "new"
+    assert youtube_playlists.stored_token("123") == new
+
+
 async def test_a_refused_access_token_is_renewed_once(serve, token_dir, app_settings):
     log: list = []
     base = await serve(google(log))
