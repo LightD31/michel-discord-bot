@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date: 2026-12-19**
+**Effective date: 2026-12-22**
 
 This policy explains what personal data **Michel·le** (the "Bot"), a Discord bot, processes, why, with whom it is shared, and how long it is kept. It also covers the Bot's web dashboard.
 
@@ -49,7 +49,6 @@ Data is stored in the Bot's own database, separately for each server. Data from 
 | Badges (succès, where enabled) | The badges you won (a starboard post, voice time, playlist tracks, a suggestion implemented, a year on the server, "feur" answers) and the day you won each. They are worked out every hour from what the modules above already keep and from the date you joined the server, given by Discord; nothing else is counted. They show in `/succes`, on `/profil`, in your dashboard space and next to your name in the server's XP leaderboard (including its public page, where the server publishes one). A new badge may be announced in a channel chosen by the server's administrators, naming you without a notification. |
 | Profile (`/profil`), weekly Gazette and agenda (`/agenda`) | Nothing new: they show what the modules above already keep and the server already shows (level, season XP, starboard posts, playlist tracks, suggestions, giveaways won, the day and month of a birthday, never the year). The Gazette also names the members who joined the server that week, from Discord. The Bot keeps only the date and message of each Gazette it posted. The agenda lists the coming days (Discord's scheduled events, birthdays by day and month, giveaways and polls closing, the Secret Santa exchange), never anyone's personal reminders; where the server's administrators chose a channel, it keeps one message there up to date. Members see the same days in their dashboard space. |
 | ZUnivers | The ZUnivers username you provide and your reminder settings. |
-| Account registration (`/inscription`, where enabled) | On the server's own account directory (LLDAP), managed by that server's administrators: an account with your email, a username derived from your Discord name, your display name and your Discord ID. Your roles are kept in sync with your directory groups. The temporary password is shown only to you and is not stored by the Bot. |
 | Other modules | Notifications (RSS, YouTube, Twitch, game servers, esports, events…) store only their own state, such as the last item posted. This is not personal data. The "🔔 M'avertir" button under a Twitch or YouTube notification gives you a Discord role, or takes it back; the Bot stores nothing for it, Discord keeps your roles. |
 
 Server administrators can also enter configuration that contains personal data, such as members' first names. That configuration is stored in the Bot's configuration file.
@@ -87,7 +86,6 @@ The Operator does not sell personal data. Data is sent to third parties only whe
 - **Notion**, for the book club: drafts and works are kept in a Notion workspace chosen by the server's administrators.
 - **A link-shortening service** chosen by the Operator: links in the Bot's posts are replaced by short links.
 - **ZUnivers / ZUnivers Ninja:** the ZUnivers username you provide, to fetch your public game data.
-- **The server's own account directory**, for `/inscription` (see section 3).
 
 ### Google user data (YouTube)
 
@@ -132,14 +130,14 @@ The Bot also fetches public information (RSS feeds, YouTube, Twitch, game server
 
 ## 8. Why the data is processed
 
-The data is processed to provide the features that you, or the administrators of a server you are in, chose to use. That covers the Operator's and the server administrators' legitimate interest in running the server and its tools, and the requests you make yourself, such as a reminder, a birthday or an account registration. Moderation records are kept to keep servers safe. Logs and backups are kept to run the Bot reliably and to recover from failures.
+The data is processed to provide the features that you, or the administrators of a server you are in, chose to use. That covers the Operator's and the server administrators' legitimate interest in running the server and its tools, and the requests you make yourself, such as a reminder or a birthday. Moderation records are kept to keep servers safe. Logs and backups are kept to run the Bot reliably and to recover from failures.
 
 ## 9. Your rights
 
 You can do two of these yourself, on every server at once, with the commands below or from your space in the dashboard ("Mes données"), which do the same:
 
 - `/mes-donnees exporter` sends you a file, visible to you alone, with everything the Bot stores about you.
-- `/mes-donnees supprimer` deletes what is yours alone (XP and its log, birthday, reminders, ZUnivers reminders, "feur" counters and their dates, badges, AI usage counters, Secret Santa wish lists and gift marks, giveaway entries, who wished you welcome and the welcomes you gave, member directory entry…) and anonymises what you share with others: your votes still count, but no longer under your name, and the polls, suggestions, playlist tracks, AI questions, giveaways, starboard posts, role menus, book club drafts and season podiums you are in no longer name you. It keeps your moderation records (including the reports of your messages; if you reported a message, the report no longer names you, but your reason stays), the Secret Santa draws already made, and your Tricount groups while you still owe or are owed money there. Configuration written by a server's administrators (a first name, a linked Spotify account) and an LLDAP account made with `/inscription` are handled by that server's administrators.
+- `/mes-donnees supprimer` deletes what is yours alone (XP and its log, birthday, reminders, ZUnivers reminders, "feur" counters and their dates, badges, AI usage counters, Secret Santa wish lists and gift marks, giveaway entries, who wished you welcome and the welcomes you gave, member directory entry…) and anonymises what you share with others: your votes still count, but no longer under your name, and the polls, suggestions, playlist tracks, AI questions, giveaways, starboard posts, role menus, book club drafts and season podiums you are in no longer name you. It keeps your moderation records (including the reports of your messages; if you reported a message, the report no longer names you, but your reason stays), the Secret Santa draws already made, and your Tricount groups while you still owe or are owed money there. Configuration written by a server's administrators (a first name, a linked Spotify account) is handled by that server's administrators.
 
 You can also ask the Operator, at the address in section 1, to:
 

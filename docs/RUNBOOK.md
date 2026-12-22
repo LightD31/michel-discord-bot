@@ -171,7 +171,7 @@ out at once, empty `global.webui_sessions` in MongoDB and restart the bot.
 Secrets live in `config/config.json` and are masked in the dashboard. A global
 secret is pasted into its field in the dashboard (global config); a module's
 secret is per server, on that server's module page. A secret tied to an
-address (`sent_to`: LLDAP, Minecraft SFTP, Satisfactory) must be typed again
+address (`sent_to`: Shlink, Minecraft SFTP, Satisfactory) must be typed again
 whenever that address changes, or the save is refused. Editing the file works
 too, followed by a restart so every extension picks it up.
 
@@ -187,7 +187,6 @@ too, followed by a restart so every extension picks it up.
 | Shlink | Shlink server: `shlink api-key:generate` | each server's `moduleShlink.shlinkApiKey` |
 | Uptime Kuma | Uptime Kuma → Settings → API Keys / the push monitor | each server's `moduleUptime.uptimeKumaApiKey`; the bot's `uptimeKuma.uptimeKumaToken` |
 | Sentry / GlitchTip DSN | Project → Settings → Client Keys | `errorReporting.dsn` |
-| LLDAP admin password (per server) | LLDAP web UI → the admin user | `moduleLldap.lldapAdminPassword` |
 | Minecraft SFTP password (per server) | Your host's panel | `moduleMinecraft.minecraftSftpsPassword` |
 | Satisfactory password and API token (per server) | Server console: `server.GenerateAPIToken` | `moduleSatisfactory.satisfactoryServerPassword`, `…ServerToken` |
 | Google app of the YouTube playlist copy | Google Cloud console → APIs & Services → Credentials | each server's `moduleSpotify` (`youtubeClientId` / `youtubeClientSecret`) |

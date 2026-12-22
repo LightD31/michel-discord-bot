@@ -18,10 +18,8 @@ building a menu is a privilege escalation: the dashboard only asks for
    toggle at click time.
 
 The same rules hold wherever the bot hands out a role a guild's admins chose
-(an XP level reward, the birthday role: :func:`grant_refusal`), where a role
-opens a service outside Discord (LLDAP groups: :func:`access_refusal`, rule 2
-alone), and a role the bot pings must be one the admin could ping
-(:func:`mention_refusal`). The dashboard applies them to the roles a module
+(an XP level reward, the birthday role: :func:`grant_refusal`), and a role the
+bot pings must be one the admin could ping (:func:`mention_refusal`). The dashboard applies them to the roles a module
 save adds (``src/discord_ext/role_grants.py``); the bot re-applies rule 1 each
 time it grants a role.
 
@@ -105,18 +103,6 @@ def role_menu_refusal(role: RoleInfo, *, author: MenuAuthor, bot_top_position: i
     )
 
 
-def access_refusal(role: RoleInfo, *, author: MenuAuthor, purpose: str) -> str | None:
-    """Rule 2 alone, for a role that unlocks something outside Discord (an LLDAP group).
-
-    The bot gives the role nothing, so a staff role may be named; but whoever
-    names it must be able to hand it out themselves, or they could open the
-    outside service to a role they can't control. @everyone is refused too.
-    """
-    if role.is_default:
-        return "@everyone ne peut pas être utilisé ici."
-    return _hierarchy_refusal(role, author, purpose)
-
-
 def mention_refusal(role: RoleInfo, *, author: MenuAuthor) -> str | None:
     """Why the bot may not ping *role* for *author*, or ``None`` if it may.
 
@@ -145,7 +131,6 @@ def self_assign_refusal(role: RoleInfo) -> str | None:
 __all__ = [
     "MenuAuthor",
     "RoleInfo",
-    "access_refusal",
     "grant_refusal",
     "mention_refusal",
     "role_menu_refusal",

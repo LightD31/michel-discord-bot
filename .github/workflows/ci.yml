@@ -309,9 +309,13 @@ jobs:
         # pip-audit can't read uv.lock, so audit its export: every runtime pin
         # (the image's contents), checked as-is with --no-deps. pip-audit
         # itself comes from the locked dev group.
+        # CVE-2026-137940 (Pillow, a crash in ImageMath) has no fixed version
+        # yet, and the bot never imports ImageMath: drop the exception once a
+        # fixed Pillow is locked.
         run: |
           uv export --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
-          uv run --only-dev pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+          uv run --only-dev pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip \
+            --ignore-vuln CVE-2026-137940
 
   secrets:
     if: github.event_name != 'schedule'

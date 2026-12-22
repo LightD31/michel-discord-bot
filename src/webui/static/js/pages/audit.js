@@ -23,7 +23,6 @@ export const AUDIT_ACTIONS = {
     'suggestion.decide': 'a tranché une suggestion',
     'zevent.final_recap': 'a publié le récapitulatif final du Zevent',
     'rss.reset': 'a réinitialisé un flux RSS',
-    'lldap.sync': 'a synchronisé LLDAP',
     'backup.run': 'a lancé une sauvegarde',
     'moderation.warn': 'a averti un membre',
     'moderation.timeout': 'a exclu temporairement un membre',

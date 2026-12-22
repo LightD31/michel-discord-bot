@@ -138,6 +138,22 @@ def test_mask_server_config_masks_registered_module():
     assert masked["moduleSecretMaskTest"]["channelId"] == "1"
 
 
+def test_a_module_without_a_schema_is_hidden_whole():
+    """A module removed from the bot may still have its password in the config."""
+    left = {"enabled": True, "url": "https://a.example", "password": FAKE_SECRET, "empty": ""}
+    server = {"moduleRemoved": left, "someToken": "kept", "other": {"a": "b"}}
+    hidden = {
+        "enabled": True,
+        "url": SECRET_PLACEHOLDER,
+        "password": SECRET_PLACEHOLDER,
+        "empty": "",
+    }
+    expected = {"moduleRemoved": hidden, "someToken": "kept", "other": {"a": "b"}}
+    assert mask_server_config(server) == expected
+    assert mask_full_config({"servers": {"1": server}})["servers"]["1"] == expected
+    assert server["moduleRemoved"]["password"] == FAKE_SECRET
+
+
 BOUND_SCHEMA = {
     "label": "Test",
     "fields": {
@@ -155,10 +171,10 @@ BOUND_SCHEMA = {
 
 
 def test_restore_section_keeps_a_bound_secret_when_its_destination_is_unchanged():
-    current = {"url": "https://lldap.example", "port": 17170, "password": FAKE_SECRET}
+    current = {"url": "https://service.example", "port": 17170, "password": FAKE_SECRET}
     # Another field changes; the port comes back as a string from a form.
     incoming = {
-        "url": " https://lldap.example ",
+        "url": " https://service.example ",
         "port": "17170",
         "password": SECRET_PLACEHOLDER,
         "channel": "9",
@@ -167,27 +183,27 @@ def test_restore_section_keeps_a_bound_secret_when_its_destination_is_unchanged(
 
 
 def test_restore_section_refuses_the_placeholder_once_the_destination_moved():
-    current = {"url": "https://lldap.example", "password": FAKE_SECRET}
+    current = {"url": "https://service.example", "password": FAKE_SECRET}
     incoming = {"url": "https://attacker.example", "password": SECRET_PLACEHOLDER}
     with pytest.raises(SecretRebindError, match="Mot de passe"):
         restore_section(incoming, current, BOUND_SCHEMA)
 
 
 def test_restore_section_refuses_the_placeholder_when_a_destination_is_added():
-    current = {"url": "https://lldap.example", "password": FAKE_SECRET}
-    incoming = {"url": "https://lldap.example", "port": 1, "password": SECRET_PLACEHOLDER}
+    current = {"url": "https://service.example", "password": FAKE_SECRET}
+    incoming = {"url": "https://service.example", "port": 1, "password": SECRET_PLACEHOLDER}
     with pytest.raises(SecretRebindError):
         restore_section(incoming, current, BOUND_SCHEMA)
 
 
 def test_restore_section_accepts_a_moved_secret_typed_again():
-    current = {"url": "https://lldap.example", "password": OLD_SECRET}
+    current = {"url": "https://service.example", "password": OLD_SECRET}
     incoming = {"url": "https://new.example", "password": NEW_SECRET}
     assert restore_section(incoming, current, BOUND_SCHEMA)["password"] == NEW_SECRET
 
 
 def test_restore_section_lets_a_moved_secret_be_cleared():
-    current = {"url": "https://lldap.example", "password": OLD_SECRET}
+    current = {"url": "https://service.example", "password": OLD_SECRET}
     incoming = {"url": "https://new.example", "password": ""}
     assert restore_section(incoming, current, BOUND_SCHEMA)["password"] == ""
 

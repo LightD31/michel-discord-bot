@@ -14,8 +14,8 @@ KEPT_REASONS = {
 }
 NOT_COVERED = (
     "Hors de portée : ce que les admins d'un serveur ont écrit dans sa "
-    "configuration (un prénom, un compte Spotify lié) et un compte LLDAP créé avec /inscription. "
-    "Demande-les aux admins du serveur."
+    "configuration (un prénom, un compte Spotify lié). "
+    "Demande-le aux admins du serveur."
 )
 
 
