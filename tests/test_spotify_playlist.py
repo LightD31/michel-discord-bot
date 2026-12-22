@@ -14,6 +14,7 @@ from spotify_fakes import MemoryPlaylist
 
 from features.spotify.songs import added_time, credit, in_order, targets_on
 from src.discord_ext.mentions import NO_PINGS
+from src.integrations.spotify import SpotifyLimited
 
 ADDER, OTHER = 108967780224614401, 108967780224614402
 OLD = datetime(2026, 1, 1, tzinfo=UTC)
@@ -253,6 +254,37 @@ async def test_spotify_down_changes_nothing_else(world):
     repo = world.setup(song("a"), spotify=spotify)
     await sync(world)
     assert repo.errors[0][0] == "spotify" and world.server.snapshot["length"] == 1
+
+
+async def test_a_limit_is_kept_for_the_dashboard_without_an_error_each_minute(world, caplog):
+    spotify = Spotify("a")
+    repo = world.setup(song("a"), spotify=spotify)
+
+    async def limited(playlist_id, fields):
+        raise SpotifyLimited(120)
+
+    spotify.playlist = limited
+    await sync(world)
+    await sync(world)
+    assert "Spotify limite" in repo.errors[0][1]
+    assert [r for r in caplog.records if r.levelname == "ERROR"] == []
+
+
+@pytest.mark.parametrize(
+    "error", [SpotifyLimited(120), spotipy.SpotifyException(503, -1, "unavailable")]
+)
+async def test_a_song_spotify_cant_look_up_isnt_said_not_to_exist(world, error):
+    spotify = Spotify()
+
+    async def failing(track_id, market=None):
+        raise error
+
+    spotify.track = failing
+    world.setup(spotify=spotify)
+    context = ctx(world)
+    with pytest.raises(type(error)):  # answered by extensions/errors.py
+        await run(world.ext.addsong, world.ext, context, song="spotify:track:new")
+    assert context.replies == []
 
 
 async def test_the_decouvertes_come_from_the_playlist(world, monkeypatch):

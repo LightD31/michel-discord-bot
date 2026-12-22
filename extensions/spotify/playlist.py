@@ -1,5 +1,6 @@
 """Playlist-centric slash commands, autocompletes, and periodic sync tasks."""
 
+import logging
 import random
 import re
 from datetime import datetime
@@ -32,6 +33,7 @@ from features.spotify.songs import added_time, credit, in_order
 from features.spotify.votes import tally_daily_votes
 from src.core import clock, log_context
 from src.core import logging as logutil
+from src.core.errors import RateLimited
 from src.core.logging import log_failure
 from src.core.text import milliseconds_to_string
 from src.discord_ext.channels import fetch_guild_channel
@@ -169,8 +171,10 @@ class PlaylistMixin(SpotifyBase):
                 async with server.sync_lock:
                     await self._sync_spotify(server, channel)
             except SPOTIFY_UNAVAILABLE as e:
-                # The playlist and the votes go on: Spotify catches up later.
-                logger.error("Spotify API Error : %s", e)
+                # The playlist and the votes go on: Spotify catches up later. A limit is
+                # logged when it starts, not at each run until it ends.
+                level = logging.DEBUG if isinstance(e, RateLimited) else logging.ERROR
+                logger.log(level, "Spotify API Error : %s", e)
                 await server.repo.record_mirror_error(ON_SPOTIFY, str(e), clock.now())
 
         length, duration = await server.repo.playlist_totals()
