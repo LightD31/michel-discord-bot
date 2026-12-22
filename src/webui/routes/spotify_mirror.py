@@ -28,10 +28,11 @@ as an authorized redirect URI; the card shows it. Deezer has no flow: its
 
 import re
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from features.spotify import SpotifyRepository
@@ -68,18 +69,19 @@ from src.integrations.youtube_playlists import (
 )
 from src.webui import audit
 from src.webui.context import WebUIContext
-from src.webui.guild_access import is_guild_id
 from src.webui.oauth_flow import (
     callback_url,
     error_word,
+    guild_result_page,
     redirect_with_state,
-    result_page,
+    state_guild,
     state_matches,
 )
 
 logger = logutil.init_logger("webui.routes.spotify_mirror")
 
 STATE_COOKIE = "youtube_oauth_state"
+_result_page = partial(guild_result_page, service="YouTube", outcome="youtube_auth")
 MODULE = "moduleSpotify"
 # Tracks not found, listed on the card.
 MAX_UNMATCHED_SHOWN = 30
@@ -97,16 +99,6 @@ class MatchRequest(BaseModel):
 
 def _callback_url() -> str:
     return callback_url(CALLBACK_PATH)
-
-
-def _result_page(guild_id: str | None, *, ok: bool, message: str) -> HTMLResponse:
-    page = f"module/{guild_id}/{MODULE}?" if guild_id else "?"
-    return result_page(service="YouTube", ok=ok, message=message, back=page + "youtube_auth")
-
-
-def _state_guild(state: str) -> str | None:
-    guild, _, token = state.partition(".")
-    return guild if token and is_guild_id(guild) else None
 
 
 def _service(service: str) -> str:
@@ -337,7 +329,7 @@ def create_router(ctx: WebUIContext) -> APIRouter:
         error: str = "",
     ):
         """Receive Google's redirect and exchange the code for the server's token."""
-        guild = _state_guild(state)
+        guild = state_guild(state)
         if error:
             return _result_page(
                 guild, ok=False, message=f"Google a refusé l'autorisation ({error_word(error)})."

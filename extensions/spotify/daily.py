@@ -46,17 +46,14 @@ from ._base import SpotifyBase
 from ._common import (
     DEV_GUILD,
     TOO_FAST,
-    EmbedType,
     ServerData,
     active_servers,
-    add_missing_preview,
-    embed_message_vote,
-    embed_song,
     has_legacy_ids,
     is_active,
     track_of,
     vote_cooldown,
 )
+from ._embeds import EmbedType, add_missing_preview, embed_message_vote, embed_song
 
 logger = logutil.init_logger(__name__)
 

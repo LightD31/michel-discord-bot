@@ -7,6 +7,11 @@ directory that holds `config/` and `data/`). The bot logs to stdout only:
 `docker compose logs discord_bot`, rotated by Docker (5 files of 20 MB, see the
 compose file's `logging:`).
 
+**The container runs on Paris time**, `TZ: Europe/Paris` in the compose file. The
+daily tasks follow the system's clock, while the bot reads the hours it is given in
+Paris time: on another clock, the daily vote doesn't open at 20:00 and the backup
+isn't made at the hour the dashboard shows. Outside Docker, set `TZ` the same way.
+
 ## Backups
 
 **What is backed up.** Every database the bot owns (`global` and each

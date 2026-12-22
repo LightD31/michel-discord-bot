@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from src.core.config import config_store
 from src.webui.context import WebUIContext
+from src.webui.guild_access import is_guild_id
 from src.webui.ratelimit import request_is_https
 
 
@@ -121,10 +122,26 @@ body {{
     return HTMLResponse(content=body, status_code=200 if ok else 400)
 
 
+def state_guild(state: str) -> str | None:
+    """The guild a flow's state names (``<guild>.<token>``), when it is one."""
+    guild, _, token = state.partition(".")
+    return guild if token and is_guild_id(guild) else None
+
+
+def guild_result_page(
+    guild_id: str | None, *, service: str, outcome: str, ok: bool, message: str
+) -> HTMLResponse:
+    """:func:`result_page` back to *guild_id*'s Spotify module page, *outcome* its parameter."""
+    page = f"module/{guild_id}/moduleSpotify?" if guild_id else "?"
+    return result_page(service=service, ok=ok, message=message, back=page + outcome)
+
+
 __all__ = [
     "callback_url",
     "error_word",
+    "guild_result_page",
     "redirect_with_state",
     "result_page",
+    "state_guild",
     "state_matches",
 ]

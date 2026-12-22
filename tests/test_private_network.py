@@ -326,7 +326,7 @@ async def test_the_dashboards_check_says_the_address_is_private(module, settings
 # Who may use the shared session, which reaches the private network: each calls an
 # address of the bot's (a constant or a global section), never one of a server's settings.
 SHARED_SESSION = {
-    "extensions/spotify/_common.py",
+    "extensions/spotify/_embeds.py",
     "extensions/zevent/discord_event.py",
     "features/coloc/api_client.py",
     "src/core/http.py",

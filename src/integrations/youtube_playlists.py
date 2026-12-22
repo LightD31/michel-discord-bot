@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -32,7 +31,7 @@ from urllib.parse import urlencode
 from aiohttp import ClientError
 
 from src.core import logging as logutil
-from src.core.backup_format import make_private_dir, open_private
+from src.core.backup_format import write_private_json
 from src.core.config import ModuleConfig
 from src.core.default_urls import GOOGLE_AUTH, GOOGLE_TOKEN, global_url
 from src.core.errors import IntegrationError, NotConnected, register_expected_failure
@@ -120,12 +119,7 @@ def stored_token(guild_id: object) -> dict[str, Any] | None:
 
 
 def save_token(guild_id: object, token: dict[str, Any]) -> None:
-    path = token_path(guild_id)
-    make_private_dir(path.parent)
-    tmp = path.with_suffix(".tmp")
-    with open_private(tmp, "w") as f:
-        json.dump(token, f)
-    os.replace(tmp, path)
+    write_private_json(token_path(guild_id), token)
 
 
 def is_connected(guild_id: object) -> bool:
@@ -222,6 +216,10 @@ class YoutubeAccount:
             self.settings,
             {"grant_type": "refresh_token", "refresh_token": str(token["refresh_token"])},
         )
+        now = stored_token(self.guild_id)
+        if now is None or now["refresh_token"] != token["refresh_token"]:
+            # Another account was connected meanwhile, or the login removed: that stands.
+            return await self._access_token()
         # Google keeps the refresh token; it only sends a new one when it changes it.
         token = {**token, **_with_expiry(data)}
         save_token(self.guild_id, token)

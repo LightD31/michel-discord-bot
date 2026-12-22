@@ -482,7 +482,7 @@ async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
     votes_mod, monkeypatch, title, fetched, sent_file
 ):
     """A vote opened right after an outage went out without its extract, for good."""
-    import extensions.spotify._common as common
+    import extensions.spotify._embeds as embeds
 
     fetches: list = []
     edits: list = []
@@ -497,7 +497,7 @@ async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
     async def track(track_id, market):
         return {}
 
-    monkeypatch.setattr(common, "fetch_audio_preview", fetch_audio_preview)
+    monkeypatch.setattr(embeds, "fetch_audio_preview", fetch_audio_preview)
     monkeypatch.setattr(votes_mod, "edit_message_if_changed", fake_edit)
     harness, server, events = daily_harness(
         votes_mod,

@@ -108,7 +108,8 @@ def world(store_config, monkeypatch):
     async def no_preview(track_id):
         return None, None
 
-    monkeypatch.setattr(common, "fetch_audio_preview", no_preview)
+    embeds = importlib.import_module("extensions.spotify._embeds")
+    monkeypatch.setattr(embeds, "fetch_audio_preview", no_preview)
     guild = FakeGuild()
     channel = guild.add_channel(FakeChannel(10))
     ext = object.__new__(package.SpotifyExtension)
