@@ -52,6 +52,10 @@ class MemoryVotes:
     def __init__(self):
         self.daily: dict[str, dict] = {"t": {"votes": {}}}
         self.proposals: dict[str, dict] = {}
+        self.in_a_row = 1
+
+    async def votes_in_a_row(self, user_id):
+        return self.in_a_row
 
     async def record_vote(self, track_id, user_id, vote):
         doc = self.daily.get(track_id)
@@ -136,6 +140,15 @@ async def test_a_change_of_vote_replaces_the_first(daily):
     await daily.click("menfou", member=8)
     assert daily.repo.daily["t"]["votes"] == {"7": "supprimer", "8": "menfou"}
     assert daily.poll.embeds[0].fields[4].value.startswith("2 votes")
+
+
+async def test_a_voter_alone_sees_their_streak(daily):
+    daily.repo.in_a_row = 12
+    ctx = await daily.click("conserver")
+    assert "Ta série : **12 votes d'affilée**" in ctx.replies[0]["content"]
+    assert ctx.replies[0]["ephemeral"]
+    ctx = await daily.click("annuler")
+    assert "série" not in ctx.replies[0]["content"]
 
 
 async def test_annuler_takes_the_vote_back(daily):

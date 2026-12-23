@@ -46,3 +46,37 @@ async def test_a_voter_id_must_be_a_discord_id(mongo):
     repo = SpotifyRepository(mongo.guild_id)
     with pytest.raises(ValueError):
         await repo.save_addwithvote_vote("$where", "yes", "t1")
+
+
+async def daily_votes(repo, *votes):
+    """Store daily votes, oldest first: (voters, state)."""
+    for day, (voters, state) in enumerate(votes, start=1):
+        doc = {"date": f"2026-12-{day:02}", "votes": dict.fromkeys(voters, "conserver")}
+        await repo.init_vote_doc(f"t{day}", doc | ({"state": state} if state else {}))
+
+
+async def test_a_members_streak_stops_at_the_vote_they_missed(mongo):
+    repo = SpotifyRepository(mongo.guild_id)
+    await daily_votes(
+        repo,
+        ("12", "conservée"),
+        ("2", "supprimée"),
+        ("12", "conservée"),
+        ("1", "supprimée"),
+        ("12", None),  # tonight's, still open
+    )
+    assert await repo.votes_in_a_row("1") == 3
+    assert await repo.votes_in_a_row("2") == 1
+    assert await repo.votes_in_a_row("3") == 0
+
+
+async def test_a_vote_that_never_closed_breaks_no_streak(mongo):
+    """Its song left the playlist that evening: nobody had the time to vote."""
+    repo = SpotifyRepository(mongo.guild_id)
+    await daily_votes(repo, ("1", "conservée"), ("", None), ("1", "conservée"), ("1", None))
+    assert await repo.votes_in_a_row("1") == 3
+
+
+async def test_a_streak_is_asked_for_a_discord_id(mongo):
+    with pytest.raises(ValueError):
+        await SpotifyRepository(mongo.guild_id).votes_in_a_row("$where")
