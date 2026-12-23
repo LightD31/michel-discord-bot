@@ -18,6 +18,7 @@ from typing import Any
 from interactions import Client, Extension, listen
 
 from features.spotify import reattribution_map, unmapped_contributors
+from features.spotify.streak import with_past_votes
 from features.userdata import register_forget_hook, unregister_forget_hook
 from src.core import clock
 from src.core import logging as logutil
@@ -155,6 +156,12 @@ class SpotifyExtension(
             server.vote_infos = {k: v for k, v in doc.items() if k != "_id"}
         else:
             server.vote_infos = {}
+        # Once per server; kept with the next save of the vote.
+        if not server.vote_infos.get("past_votes_counted"):
+            streak = with_past_votes(
+                server.vote_infos, (await server.repo.find_vote_docs({})).values()
+            )
+            server.vote_infos.update({**streak.fields(), "past_votes_counted": True})
 
     async def save_voteinfos(self, server: ServerData) -> None:
         await server.repo.save_vote_infos(server.vote_infos)

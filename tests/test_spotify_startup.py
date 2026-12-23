@@ -31,11 +31,19 @@ class FakeTask:
 class Repo:
     def __init__(self):
         self.down = True
+        self.kept: dict = {}  # what a former run saved with the vote
+        self.votes_read = 0
 
     async def get_vote_infos(self):
         if self.down:
             raise DatabaseError("mongo down")
-        return {"_id": "x", "message_id": "5", "track_id": "t"}
+        return {"_id": "x", "message_id": "5", "track_id": "t"} | self.kept
+
+    async def find_vote_docs(self, query):
+        self.votes_read += 1
+        days = {"a": "2026-12-01", "b": "2026-12-02", "t": "2026-12-03"}
+        closed = {"state": "conservée"}
+        return {k: {"_id": k, "date": d} | (closed if k != "t" else {}) for k, d in days.items()}
 
     async def get_snapshot(self):
         return None
@@ -106,8 +114,20 @@ async def test_the_state_is_loaded_on_first_use_once_mongodb_is_back(spotify):
     await ext.ensure_state(server)
 
     assert server.loaded is True
-    assert server.vote_infos == {"message_id": "5", "track_id": "t"}
+    assert server.vote_infos.items() >= {"message_id": "5", "track_id": "t"}.items()
     assert len(server.reminders) == 1
+
+
+async def test_past_votes_give_the_streak_its_start_once(spotify):
+    ext, server = make_extension(spotify)
+    server.repo.down = False
+    await ext.load_voteinfos(server)
+    assert server.vote_infos["streak"] == 2
+
+    server.repo.kept = {"past_votes_counted": True, "streak": 0, "best_streak": 9}
+    await ext.load_voteinfos(server)
+    assert (server.vote_infos["streak"], server.vote_infos["best_streak"]) == (0, 9)
+    assert server.repo.votes_read == 1
 
 
 async def test_a_second_startup_doesnt_restart_running_tasks(spotify):
