@@ -7,9 +7,10 @@ Commands in **bold** don't exist yet; commands in `code` do. The French names ar
 1. [What I saw](#what-i-saw)
 2. [The ten ideas at a glance](#the-ten-ideas-at-a-glance)
 3. [The ideas](#the-ideas)
-4. [First reserves](#first-reserves)
-5. [Discarded](#discarded)
-6. [How they feed each other](#how-they-feed-each-other)
+4. [What other bots do](#what-other-bots-do), with three new candidates
+5. [First reserves](#first-reserves)
+6. [Discarded](#discarded)
+7. [How they feed each other](#how-they-feed-each-other)
 
 **How this was produced.** I read the docs, the previous round and its backlog, and the member-facing code of about fifteen modules. I ran the dashboard demo as a developer, an admin and a member; member and admin pages also at phone width. The demo has invented members, and I had no usage figures from a real server. So "where it goes quiet" comes from what the code posts and when, not from watching people.
 
@@ -89,7 +90,7 @@ A wrong guess costs one of his three accusations: « ❌ Raté. Rose parle toujo
 
 **Why after a month.** The words and the players change, and people learn each other's tells. Even in a week without a mission, you read a strange sentence differently.
 
-**Smallest version.** One card a week, one kind of mission (place a word), a list of about 200 words, accusations by name and word, results on the card and in the Gazette. **Later:** words taken from Le Petit Michel, two-agent missions (make someone *else* say it), a yearly "agent of the year".
+**Smallest version.** One card a week, one kind of mission (place a word), a list of about 200 words, accusations by name and word, results on the card and in the Gazette. **Then:** words taken from Le Petit Michel. **Later:** two-agent missions (make someone *else* say it), a yearly "agent of the year".
 
 **Reuses.** The message listener and `MESSAGE_CONTENT` intent, `bot_messages`, the Gazette. No AI. **Effort: L**, mostly the fairness rules and their tests.
 
@@ -120,14 +121,14 @@ Léa listens to both extracts, votes, and complains in the channel. Two weeks la
 
 **Why after a month.** The 20:00 habit already exists. A cup lasts 15 evenings, then makes way for the normal vote until the next season: rare enough to be awaited, and each evening has a before and an after.
 
-**Smallest version.** 16 songs among those a vote kept, best keep scores first, two per member at most. One duel an evening *instead of* the daily vote, a bracket image, a winner's card. **Later:** themed cups (the '90s, « les plus détestées »), predicting the bracket, a "guess who added it" evening.
+**Smallest version.** 16 songs among those a vote kept, best keep scores first, two per member at most. One duel an evening *instead of* the daily vote, a bracket image, a winner's card, the list of past winners. **Later:** themed cups (the '90s, « les plus détestées »), predicting the bracket, a "guess who added it" evening.
 
 **Reuses.** The daily vote's schedule, buttons and retries; the extracts; the vote archive for the seeding; the VLR.gg bracket renderer, which already fits 8 matches per round, exactly 16 songs. **Effort: M.** The renderer has to be lifted out of the VLR feature, and the daily vote must learn to step aside.
 
 **New data.** One document per cup, with the votes by member. Personal in the same way as today's votes: anonymised on deletion, kept as history. *Privacy cost: low.*
 
 **How it could fail.**
-- *Friends voting for friends:* the card doesn't say who added the songs until the duel closes.
+- *Friends voting for friends:* the card doesn't say who added the songs until the duel closes, and nobody can vote in a duel that includes a song they added.
 - *Too few votes:* no extension, or the calendar slips. The higher seed goes through: « Personne n'a voté. Je tranche : Desireless passe. »
 - *A song's fan feels hurt:* losing a duel never removes a song.
 - *More noise:* none, it replaces a post.
@@ -253,7 +254,7 @@ On the 24th the bar is full: « D'accord, j'ai perdu. Je regrette déjà. » Fro
 **New data.** One document per month: goal, progress, forfeit. No member. The number of helpers is recounted from existing data. *Privacy cost: none.*
 
 **How it could fail.**
-- *Farming:* voice already counts only with two people or more outside the AFK channel. Raw message counts are deliberately not a goal.
+- *Farming:* voice already counts only with two people or more outside the AFK channel, and a goal also needs a minimum number of different helpers. Raw message counts are deliberately not a goal.
 - *Goals out of reach:* set from the server's own past; a missed one lowers the next. « J'ai gagné. Personne n'en parle. On recommence. »
 - *AI cost:* none of its own. The persona changes, not the number of answers.
 - *A forfeit that annoys:* a weekend at most, and never applied to moderation, reminders or serious messages.
@@ -354,9 +355,9 @@ She picks the 16th. The card changes:
 
 The day before, those coming get one DM: « Demain, 19 h 30, chez Inès. Tu apportes : les patates. » On Sunday the card asks who paid what; Tom enters 34 €, and the balances are already in Mon espace. The best-starred photo ends up in the Gazette, and a year later: « Il y a un an, la raclette chez Inès. Rose avait fait des patates pour quinze. »
 
-**Why after a month.** It's a tool, not a game: every outing needs one. No other bot I know of holds the poll, the calendar, the reminders and the accounts in one place. Michel·le already has all four; they just don't know each other.
+**Why after a month.** It's a tool, not a game: every outing needs one. Other bots find the date, and at least one also splits expenses, but I found none that handles who brings what. Michel·le already has the poll, the calendar, the reminders and the accounts; they just don't know each other.
 
-**Smallest version (L).** The card with dates and availability, then the chosen date as a Discord event (already picked up by the agenda), and one reminder. **Then:** the "who brings what" list, the Tricount group, the souvenir, evenings that repeat.
+**Smallest version (L).** The card with dates and availability, then the chosen date as a Discord event (already picked up by the agenda), and one reminder. **Then:** the "who brings what" list, the Tricount group, the souvenir, evenings that repeat, whose turn it is to host.
 
 **Reuses.** Polls, Discord events, `/agenda`, reminders, Tricount, the starboard, Mon espace. **Effort: XL** in all: five modules, a long-lived state, dashboard included.
 
@@ -367,6 +368,117 @@ The day before, those coming get one DM: « Demain, 19 h 30, chez Inès. Tu appo
 - *Not used:* friends already have a group chat for this. That is the real risk, so ship the L version and look before building the rest.
 - *Pings:* one the day before, one if the date changes, only to those coming.
 - *Someone is left out:* the card is visible where it is posted, and never lists who hasn't answered.
+
+---
+
+## What other bots do
+
+*Added 23 December.* Two questions: what are we missing, and is what we call new really new? I read the pages of about a dozen bots and saw others only in search results; those are marked †. All of it is what the bots promise, not whether people still use them after a month.
+
+### What it changes in the ten ideas
+
+| Idea | Who already does something close | What I change or keep |
+|---|---|---|
+| 1. Missions secrètes | mosus† (open source, up to 15 players, last updated in 2022): sneak a random word into your messages. UnderCover†: a hidden-word game with word packs per server | **Not a new mechanic, and I had said nothing about it.** What stays ours: it lasts a week inside normal chat, bystanders can accuse, and the Gazette reveals. Words from Le Petit Michel move up to the second step |
+| 2. La Coupe | [Alto](https://discordbotlist.com/bots/alto): song contests, a hall of fame, and no voting for your own song | **Two borrowings.** You can't vote for a song you added (« C'est ta chanson. Ce soir, tu regardes. », seen by you alone), and past winners stay listed |
+| 3. Le Petit Michel | Dictionary†: a custom dictionary per server, for inside jokes among other things | Nobody seems to have the vote, or the bot *using* the words. Those two are the idea; without them it's a glossary |
+| 4. Qui est chaud ? | Ordinary group finders show names from the start. SwipeCord† reveals two people who like each other | I found no bot that hides names until a group is big enough. **The most original of the ten** |
+| 5. Le Greffe | Bettor† and PerfectOddsBot†: bets with points | They all need a currency. A forfeit and a date months away still look like ours |
+| 6. Chiche ! | [rigytoni](https://discordbotlist.com/bots/rigytoni): one pet for the whole server; big feeds need several people | **Borrowed:** a goal also needs a minimum number of different helpers, so two people in voice all month can't win it alone |
+| 9. Te revoilà | [Catch Me Up](https://discordbotlist.com/bots/catch-me-up): AI summaries of unread messages | `/rattrapage` already covers that. The hello at the right moment is the part nobody has |
+| 10. La Soirée | [Assemble](https://discordbotlist.com/bots/assemble) and [Slotify](https://discordbotlist.com/bots/slotify): find the date. PartyGoblin†: events, polls and shared expenses | **I had written that no bot joins these up; at least one claims to.** "Who brings what" I found nowhere. From [Movie Night](https://discordbotlist.com/bots/movie-night), a later step: remember whose turn it is to host |
+
+I found nothing close to ideas 7 and 8, which only make sense with a Gazette and a feur.
+
+### Three new candidates
+
+They are challengers, not additions: ten ideas are already too many to build. Each says what it would replace.
+
+#### A. 🔎 Qui a dit ça ?
+
+**Seen elsewhere.** [Channelguessr](https://www.lesswrong.com/posts/ffbTgGCMrz7goMa5L/channelguessr-a-discord-game) picks an old message from the server and asks who wrote it, where and when. **Our version** draws only from the starboard: messages people already chose to celebrate, never a random sentence someone would rather forget.
+
+**A scene.** Wednesday, 19:00, the emptiest evening of the week:
+
+> 🔎 **Qui a dit ça ?**
+> « Je ne suis pas en retard, je prends de l'élan. »
+> 11 étoiles, un soir de mai.
+> [Rose]  [Tom]  [Hugo]  [Inès]
+
+The next day:
+
+> C'était **Tom**. 3 bonnes réponses sur 8. Quatre personnes ont dit Hugo, qui aimerait savoir pourquoi. [Revoir le message]
+
+**Why after a month.** It uses up one message a week and people keep adding new ones. The link at the end sends everyone back to the old conversation, which is half the pleasure.
+
+**Smallest version.** One message a week, at least a month old, four names, results the next day. **Later:** "which year?", and a special edition on the server's birthday.
+
+**Reuses.** The starboard already keeps each message's link, author, date and stars. Vote buttons, a scheduled card. **Effort: M** (small end). **New data:** who answered what, deleted after a week. The text is read from Discord when needed, never stored. *Privacy cost: low.*
+
+**How it could fail.**
+- *Embarrassing its author:* a **🙈 Pas celui-là** button for them alone withdraws the message for good. Only authors still on the server are drawn.
+- *A private channel:* only messages from channels everyone can see.
+- *Cheating:* Discord's search finds it in ten seconds. « Chercher, c'est tricher. Je ne verrai rien, mais toi, tu sauras. »
+- *A small starboard:* it needs about 20 messages, or it doesn't start.
+
+**It would replace** Te revoilà, if you want a weekly meeting rather than a rare surprise. It also takes the place of « Il y a un an » in the reserves: same nostalgia, with something to do.
+
+#### B. 🔥 La série
+
+**Seen elsewhere.** The Wordle app on Discord† posts the group's results each day and counts a streak for the *group*. It isn't yours to lose, it's everyone's to keep. **Our version** is one line on the evening vote:
+
+> 🔥 **23 soirs d'affilée** à 3 votes ou plus. Le record est à 41.
+
+An evening short of votes: « La série s'arrête à 23. On repart de zéro, sans rancune. »
+
+**Why after a month.** By then the number is worth protecting, and the third voter of the evening is a small hero. **Smallest version:** that line. **Reuses:** the vote is already extended when it has fewer than 3 votes, so the rule exists. **Effort: S. New data:** two numbers per server, no member. *Privacy cost: none.*
+
+**How it could fail.** *Guilt:* never a ping about it, never who was missing. *A running-dry playlist:* evenings without a vote don't count either way, and the Coupe's evenings do. *A quiet server:* the line only appears from 3 evenings on.
+
+**It would replace** nothing. It is an afternoon's work on a card that already exists, and it's a good first step towards the Coupe.
+
+#### C. 🖼️ L'album (a second ambitious bet)
+
+**Seen elsewhere.** Collecting is what the biggest game bots share: Pokétwo, Mudae, Karuta. [Glimbo](https://discordbotlist.com/bots/glimbo) makes AI cards out of a server's own members and jokes. **Our version** is a football-sticker album: thirty stickers drawn from the server's real life, no AI, no shop, and an end.
+
+**A scene.** Monday, Rose opens her weekly packet, the only one she gets:
+
+> 📦 **Ta pochette de la semaine**
+> N° 7 · Hugo, « légende du vocal »
+> N° 19 · « Voyage voyage », gardée 6 voix contre 1
+> N° 23 · Lacanau (loc. verbale). **En double !**
+
+She types **/echange**. Tom has number 12, she has two 23s. « Marché conclu. Il te manque la 4, la 9 et la 28. Inès a la 9 en trois exemplaires. »
+
+**Why after a month.** Alone, twelve packets of three give you about 21 of the 30 stickers. The rest are in other people's hands, so you have to *talk to them*. When the album closes, everyone keeps a picture of that season.
+
+**Smallest version (L).** Twelve weeks, 30 stickers from members who agreed, kept songs and starred messages, one packet a week, swaps between two people, the album in Mon espace. **Then:** words from Le Petit Michel, a printed-page image at the end, a golden sticker for the Coupe's winner. **Effort: XL** in all.
+
+**New data.** Who owns which stickers, who agreed to be one. Personal; stickers of a member who leaves become « Joueur transféré ». *Privacy cost: medium*: members' faces are used, so each one says yes first.
+
+**How it could fail.**
+- *It turns into a slot machine:* everyone gets the same packet, once a week. Nothing earns more: no messages, no money, no streak. No rare stickers either.
+- *Too few swappers:* it needs about eight people. Below that, it isn't offered.
+- *Trades that feel unfair:* one for one only, and both confirm.
+- *Work each season:* the bot proposes the thirty, an admin removes what they like.
+
+**It would replace** La Soirée as the ambitious bet if your members don't meet in real life.
+
+### What they have and Michel·le doesn't
+
+| Feature | Found in | My opinion |
+|---|---|---|
+| Voice channels created on demand | [TempVoice](https://discordbotlist.com/bots/tempvoice), [Astro](https://discordbotlist.com/bots/astro-6712) | **The one real gap.** Useful, not original. Worth an M if your voice channels fill up; otherwise skip |
+| Film nights: shared list, vote, ratings | [Movie Night](https://discordbotlist.com/bots/movie-night), [WatchList](https://discordbotlist.com/bots/watchlist) | They do it very well. If you want one, invite one |
+| "Which game do we all own?" | [Let's Play Something](https://discordbotlist.com/bots/lets-play-something) | Everyone must link a Steam account. Perhaps a later step of Qui est chaud ? |
+| Year in review | [Server Wrapped](https://discordbotlist.com/bots/server-wrapped), and [Discord's own Checkpoint](https://discord.com/blog/checkpoint-2025-discord-year-in-review) | Confirms the discard: even Discord does it now |
+| A pet raised by the server | [rigytoni](https://discordbotlist.com/bots/rigytoni) | I had discarded it as "cute for three days". That one is well rated, so I was too quick. Still not ours: Chiche ! takes its best rule |
+| Money, shop, casino | Many | No. XP is enough, and gambling mechanics are the part of these bots I would not copy |
+| Anonymous confessions | [Bunky](https://discordbotlist.com/bots/bunky) and others | No. Someone has to moderate them, and it goes wrong in small groups |
+| Support tickets | Most all-in-one bots | Made for big public servers. `🚩 Signaler` covers the need here |
+| Counting channel, daily quiz | Many | Nothing of this server in it |
+
+**The overall picture.** Most of these bots give a server something to *consume*: cards, points, quizzes, the same everywhere. Very few use what a server has lived through, and those that do (Channelguessr, Glimbo) are the interesting ones. Michel·le already holds that memory. That is where to look for ideas nobody else can offer.
 
 ---
 
@@ -388,7 +500,7 @@ Good ideas that lost to a neighbour. I'd bring them back before inventing new on
 | Question of the day | Generic; ignored by the second week |
 | Daily quiz or word puzzle | Better elsewhere, nothing of this server in it |
 | Virtual currency and shop | Generic, and XP already plays that part |
-| A Michel·le to feed and look after | Cute for three days |
+| A Michel·le to feed and look after | Cute for three days, I thought; [one bot does it well](#what-they-have-and-michelle-doesnt). Still generic |
 | Badge tiers (bronze, silver, gold) | More of the same, not a new reason to come |
 | Weekly photo challenge | Works on servers that already do it; no need for a bot |
 | Cemetery of deleted songs | A good joke, once. Better as a line in the Coupe |
