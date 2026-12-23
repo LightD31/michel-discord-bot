@@ -74,9 +74,6 @@ from src.webui.routes import (
     incidents as incidents_routes,
 )
 from src.webui.routes import (
-    lldap as lldap_routes,
-)
-from src.webui.routes import (
     me as me_routes,
 )
 from src.webui.routes import (
@@ -252,7 +249,6 @@ def create_app(bot=None, bot_loop=None) -> FastAPI:
     app.include_router(giveaways_routes.create_router(ctx))
     app.include_router(suggestions_routes.create_router(ctx))
     app.include_router(module_pages_routes.create_router(ctx))
-    app.include_router(lldap_routes.create_router(ctx))
     app.include_router(backups_routes.create_router(ctx))
     app.include_router(agenda_routes.create_router(ctx))
     app.include_router(achievements_routes.create_router(ctx))

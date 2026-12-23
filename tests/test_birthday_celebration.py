@@ -1,6 +1,6 @@
 """A birthday is marked celebrated once the wish is sent, not before (B13)."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -8,6 +8,7 @@ from discord_fakes import FakeBot, FakeChannel, FakeGuild, FakeMember, bare_exte
 
 from extensions.birthday import BirthdayExtension
 from features.birthday import NO_YEAR, BirthdayEntry, parse_birth_date
+from src.core import clock
 
 GUILD = 1
 NOW = datetime(2026, 7, 14, 10, tzinfo=ZoneInfo("Europe/Paris"))
@@ -121,3 +122,23 @@ async def test_the_command_takes_paris_and_a_day_without_its_year(store_config):
     assert ctx.last == "✅ Anniversaire ajouté : 1er mars."
     await run(BirthdayExtension.anniversaire, ext, ctx, "31/02")
     assert ctx.last.startswith("📅 Je n'ai pas compris « 31/02 »")
+
+
+@pytest.mark.parametrize(
+    ("early", "wished"), [(timedelta(milliseconds=1), True), (timedelta(minutes=1), False)]
+)
+async def test_the_wish_comes_at_midnight_when_the_timer_wakes_early(
+    setup, monkeypatch, early, wished
+):
+    """Woken at 23:59:59.999, the run still read the day before: wished at 1:00."""
+    ext, guild, repo = setup
+    channel = guild.add_channel(FakeChannel(10))
+
+    async def nothing(entry, guild_id):
+        return None
+
+    monkeypatch.setattr(ext, "_handle_birthday_end", nothing)
+    midnight = datetime(2026, 7, 14, tzinfo=ZoneInfo("Europe/Paris"))
+    monkeypatch.setattr(clock, "now", lambda: midnight.astimezone(UTC) - early)
+    await ext._process_birthday(entry(), GUILD)
+    assert bool(channel.sent) is wished

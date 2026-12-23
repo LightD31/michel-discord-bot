@@ -10,9 +10,11 @@ import stat
 import sys
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 import requests
+import spotipy
 
 import src.integrations.spotify as spotify_module
 from features.spotify.search import (
@@ -23,11 +25,13 @@ from features.spotify.search import (
     UNAVAILABLE,
     track_choices,
 )
-from src.discord_ext.errors import user_message
+from src.discord_ext.errors import is_expected, user_message
 from src.integrations.spotify import (
+    SpotifyLimited,
     SpotifyNotConnected,
     blocking_client,
     is_connected,
+    is_spotify_outage,
     run_spotify,
     spotify_for,
 )
@@ -297,3 +301,119 @@ def test_autocomplete_says_the_server_isnt_connected(spotify_common, monkeypatch
     monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: Api())
     choices = asyncio.run(spotify_common.autocomplete_track_choices("2", "x"))
     assert choices == [{"name": NOT_CONNECTED, "value": NO_TRACK}]
+
+
+# ── A limit is one server's (P55) ───────────────────────────────────────
+
+
+@pytest.fixture
+def api(two_servers, monkeypatch):
+    """Spotify on a local port, servers 1 and 2 connected; ``answers`` maps an app to its reply."""
+    monkeypatch.setattr(spotify_module, "_limited_until", {})
+    scope = spotify_module.SPOTIFY_SCOPE
+    token = {"refresh_token": "r", "expires_at": 4102444800, "scope": scope}
+
+    class Api:
+        # By access token: (status, headers), else the track asked for.
+        answers: dict[str, tuple[int, dict[str, str]]] = {}
+        asked: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 — the library's name
+            server = self.headers["Authorization"].removeprefix("Bearer ")
+            Api.asked.append(server)
+            status, headers = Api.answers.get(server, (200, {}))
+            body = json.dumps({"id": "t"} if status == 200 else {"error": {}}).encode()
+            self.send_response(status)
+            for name, value in {**headers, "Content-Length": str(len(body))}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for guild in ("1", "2"):
+        spotify_module._AccountFile(spotify_module.token_path(guild)).save_token_to_cache(
+            {**token, "access_token": f"server-{guild}"}
+        )
+        client = blocking_client(guild)
+        client.prefix = f"http://127.0.0.1:{server.server_port}/"
+        client._session.trust_env = False  # no proxy from the environment
+    yield Api
+    server.shutdown()
+    server.server_close()
+
+
+async def test_a_limited_server_doesnt_hold_the_others_back(api):
+    """spotipy slept on the thread every server shares, for as long as Spotify asked."""
+    api.answers["server-1"] = (429, {"Retry-After": "20"})
+    started = time.monotonic()
+    limited, track = await asyncio.gather(
+        spotify_for("1").track("t"), spotify_for("2").track("t"), return_exceptions=True
+    )
+    assert time.monotonic() - started < 5
+    assert isinstance(limited, SpotifyLimited) and limited.retry_in == 20
+    assert track == {"id": "t"}
+
+
+async def test_nothing_is_sent_until_the_limit_ends(api, monkeypatch):
+    api.answers["server-1"] = (429, {"Retry-After": "20"})
+    with pytest.raises(SpotifyLimited):
+        await spotify_for("1").track("t")
+    api.answers.clear()
+    with pytest.raises(SpotifyLimited) as refused:
+        await spotify_for("1").track("t")
+    assert 0 < refused.value.retry_in <= 20 and api.asked == ["server-1"]
+    ends = time.monotonic() + 21
+    monkeypatch.setattr(spotify_module.time, "monotonic", lambda: ends)
+    assert await spotify_for("1").track("t") == {"id": "t"}
+
+
+@pytest.mark.parametrize("headers", [{}, {"Retry-After": "soon"}])
+async def test_a_limit_without_its_length_lasts_half_a_minute(api, headers):
+    api.answers["server-1"] = (429, headers)
+    with pytest.raises(SpotifyLimited) as limited:
+        await spotify_for("1").track("t")
+    assert limited.value.retry_in == spotify_module.DEFAULT_PAUSE
+
+
+async def test_a_spotify_failure_is_raised_at_once_as_what_it_is(api):
+    """With its retries only counted down to 0, spotipy called every 5xx a 429."""
+    api.answers["server-1"] = (503, {"Retry-After": "20"})
+    with pytest.raises(spotipy.SpotifyException) as failure:
+        await spotify_for("1").track("t")
+    assert failure.value.http_status == 503 and is_spotify_outage(failure.value)
+    api.answers.clear()
+    assert await spotify_for("1").track("t") == {"id": "t"}  # no pause for that
+    assert api.asked == ["server-1"] * 2
+
+
+def test_a_token_refresh_has_a_timeout(two_servers):
+    """It had none: Spotify's accounts service not answering held the worker for good."""
+    assert blocking_client("1").auth_manager.requests_timeout == spotify_module.REQUEST_TIMEOUT
+
+
+def test_a_member_is_told_when_to_try_again(monkeypatch):
+    limited = SpotifyLimited(180)
+    assert is_expected(limited) and is_spotify_outage(limited)
+    message = user_message(limited, "ref")
+    assert "Spotify" in message and "réessaie <t:" in message and "ref" not in message
+    assert "try again <t:" in user_message(limited, "ref", french=False)
+
+
+# ── What is stored of a song ────────────────────────────────────────────
+
+
+def test_a_song_is_stored_the_same_from_a_listing_and_from_a_search():
+    track = {**item("Song"), "id": "t", "duration_ms": 1000, "external_ids": {"isrc": "fr1"}}
+    row = {"track": track, "added_by": {"id": "sp"}, "added_at": "2026-12-01T00:00:00Z"}
+    listed = spotify_module.spotifymongoformat(row, spotify2discord={"sp": 7})
+    assert listed["added_by"] == "7" and listed["added_at"] == "2026-12-01T00:00:00Z"
+    assert spotify_module.spotifymongoformat(row, spotify2discord={})["added_by"] == "sp"
+    found = spotify_module.spotifymongoformat(track, "9", spotify2discord={"sp": 7})
+    assert found["added_by"] == "9" and found["isrc"] == "FR1"
+    both = {k: v for k, v in listed.items() if k not in ("added_by", "added_at")}
+    assert both.items() <= found.items()

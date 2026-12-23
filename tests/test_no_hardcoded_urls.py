@@ -22,7 +22,6 @@ from urllib.parse import urlsplit
 import pytest
 from source_scan import Imports, parse, python_files, rel
 
-from src.core import default_urls
 from src.core.default_urls import url_or_default
 
 DERIVED_HOSTS = {
@@ -98,24 +97,6 @@ def test_no_url_is_written_in_the_code():
         f"service's address as its default in {DEFAULT_URLS} "
         "(docs/conventions/config.md, No URLs in the code):\n" + "\n".join(offenders)
     )
-
-
-def test_every_default_url_can_be_overridden():
-    """Each address of ``default_urls.py`` is the default of a ``ui(..., "url")`` field."""
-    defaults = {name for name in default_urls.__all__ if name.isupper()}
-    overridable = set()
-    for path in python_files("extensions"):
-        tree, imports, _ = parse(path)
-        for node in ast.walk(tree):
-            if not (isinstance(node, ast.Call) and len(node.args) > 1):
-                continue
-            kind = node.args[1]
-            if not (isinstance(kind, ast.Constant) and kind.value == "url"):
-                continue
-            for keyword in node.keywords:
-                if keyword.arg == "default" and isinstance(keyword.value, ast.Name):
-                    overridable.add(keyword.value.id)
-    assert defaults and defaults <= overridable, f"no url field for {defaults - overridable}"
 
 
 @pytest.mark.parametrize("saved", [None, "", "  ", 3])

@@ -435,6 +435,23 @@ async def test_another_spotify_playlist_gets_every_song_and_gives_its_own():
     assert store.state["playlist_id"] == "fixed" and service.content("fixed") == ["z", "a"]
 
 
+async def test_a_song_removed_while_spotify_gets_it_doesnt_come_back():
+    """Its own addition, dated after the removal, was taken for a member's."""
+    store = CopyStore()
+
+    class Leaving(Fixed):
+        async def add(self, playlist_id, target_ids):
+            store.removed["a"] = NOW - timedelta(minutes=10)  # /musique retirer, meanwhile
+            entries = self.playlists[playlist_id]
+            entries += [PresentItem(t, t, NOW + timedelta(seconds=1)) for t in target_ids]
+            return []
+
+    service = Leaving()
+    await fixed_run(store, service, ["a", "b"])
+    report = await fixed_run(store, service, ["b"])
+    assert report.new == [] and report.removed == 1 and service.content("fixed") == ["b"]
+
+
 async def test_a_track_not_found_is_searched_again_a_week_later():
     store, service = CopyStore(), Service(missing={"b"})
     report = await run(store, service, ["a", "b"])

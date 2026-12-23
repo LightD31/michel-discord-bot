@@ -17,7 +17,6 @@ from interactions import (
     listen,
     slash_command,
 )
-from twitchAPI.twitch import Twitch
 
 from src.core import clock, log_context
 from src.core import logging as logutil
@@ -36,7 +35,7 @@ from src.discord_ext.messages import (
 )
 from src.discord_ext.scopes import guild_scopes
 from src.discord_ext.twitch_login import tell_twitch_login_ended
-from src.integrations.twitch_auth import TwitchNotConnected, bind_account
+from src.integrations.twitch_auth import BotTwitch, TwitchNotConnected, bind_account
 from src.webui.schemas import (
     ModuleHelp,
     SchemaBase,
@@ -151,7 +150,7 @@ class StreamlabsCharityExtension(Extension):
     async def run(self):
         twitch_settings = global_config().get("twitch") or {}
         try:
-            self.twitch = await Twitch(
+            self.twitch = await BotTwitch(
                 twitch_settings["twitchClientId"], twitch_settings["twitchClientSecret"]
             )
             await bind_account(self.twitch)
@@ -196,7 +195,14 @@ class StreamlabsCharityExtension(Extension):
         """The team's campaign and its members, with their live status."""
         campaign_data = await self.fetch_campaign_data(url)
         members_dict = await self.fetch_members_data(url, campaign_data["id"])
-        await self.update_live_status(members_dict)
+        try:
+            await self.update_live_status(members_dict)
+        except TwitchNotConnected as e:
+            # Connecting the account again reloads this extension.
+            logger.warning("Live status disabled: %s", e)
+            await self.async_drop()
+            if e.ended:
+                await tell_twitch_login_ended(self.bot)
         return campaign_data, members_dict
 
     async def fetch_campaign_data(self, url: str):

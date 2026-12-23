@@ -36,10 +36,8 @@ def _guild_bound(meta: dict[str, Any]) -> bool:
     kind = meta.get("type")
     if kind in GUILD_BOUND_TYPES:
         return True
-    # A map whose keys or values are roles or members (XP rewards, LLDAP groups).
-    return kind == "keyvaluemap" and bool(
-        meta.get("roleUse") or meta.get("roleKeys") or meta.get("memberKeys")
-    )
+    # A map whose keys or values are roles or members (XP rewards).
+    return kind == "keyvaluemap" and bool(meta.get("roleUse") or meta.get("memberKeys"))
 
 
 def _nested_keys(kind: str) -> tuple[str, ...]:

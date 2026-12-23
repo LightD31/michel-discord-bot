@@ -3508,10 +3508,6 @@ body.has-save-bar .toast-container { bottom: 88px; }
 .sanction-reason { flex: 1 1 220px; min-width: 0; }
 .sanction-ban { padding-top: 10px; border-top: 1px solid var(--border); justify-content: flex-end; }
 .backups-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.lldap-report { margin: 8px 0 0; padding: 12px; border-radius: 8px; background: var(--bg-tertiary); white-space: pre-wrap; font-size: 13px; }
-.me-lldap-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.me-credentials { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; }
-.me-credentials dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Reported messages on the Modération page (P15). */
 .report-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -3545,6 +3541,8 @@ body.has-save-bar .toast-container { bottom: 88px; }
 .kv-section { grid-column: 1 / -1; color: var(--accent); margin-top: 8px; }
 
 /* Discord accounts named by id (P17). */
+.guild-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.guild-choice { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
 .account-names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .account-chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg-secondary); border: 1px solid var(--border); }
 .account-unknown { color: var(--warning); }

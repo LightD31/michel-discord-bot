@@ -43,8 +43,8 @@ class UptimeExtension(Extension, CommandsMixin, NotificationsMixin, TasksMixin):
         self.kuma_ok: set[str] = set()
         # Polls, commands and the startup load all await while touching the alerts.
         self._state_lock = asyncio.Lock()
-        # Instances (base URLs) whose last read failed: logged once per outage.
-        self._poll_failing: set[str] = set()
+        # Instances (base URL, private network allowed) whose last read failed: logged once per outage.
+        self._poll_failing: set[tuple[str, bool]] = set()
         self._push_failing = False
 
     @listen()

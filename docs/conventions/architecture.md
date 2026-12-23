@@ -13,7 +13,7 @@ Three-layer split. Respect the boundaries (`tests/test_layering.py` checks the i
 - **`src/`** — Shared infrastructure.
   - `src/core/` is framework-free (config, db, http, logging, errors, images, text) and the bottom layer: what another layer adds to it registers itself (the dashboard's log stream goes through `logging.add_shared_handler()`). Strictly typed under mypy. Pure formatters used by several layers live here (`text.format_discord_timestamp`).
   - `src/discord_ext/` holds interactions.py-dependent UI helpers (embeds, paginator, autocomplete, persistent messages, the staff check shared by moderation and suggestions in `staff.py`). Renderers shared between an extension and a WebUI route also live here (e.g. `rolemenus.py`, `embedmanager.py`): a WebUI route never imports an extension module.
-  - `src/integrations/` holds external-API clients with **no Discord imports** (Spotify, Notion, LLDAP, Shlink…).
+  - `src/integrations/` holds external-API clients with **no Discord imports** (Spotify, Notion, Shlink…).
   - `src/webui/` is the optional FastAPI dashboard (run in a daemon thread alongside the bot).
 
 ## Per-guild data isolation

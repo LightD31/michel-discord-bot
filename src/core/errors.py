@@ -11,6 +11,8 @@ Tree
     - :class:`ConfigError`                — ``config/config.json`` problems
     - :class:`DatabaseError`              — MongoDB operation failed unrecoverably
     - :class:`IntegrationError`           — third-party integration failed
+        - :class:`NotConnected`           — the server's account isn't connected
+        - :class:`RateLimited`            — the service asks the server to wait
         - :class:`HttpError`              — HTTP request failed after retries
     - :class:`ValidationError`            — user-supplied input is invalid
 """
@@ -60,6 +62,21 @@ class NotConnected(IntegrationError):
         super().__init__(f"{service} n'est pas connecté sur ce serveur")
         self.service = service
         self.ended = ended
+
+
+class RateLimited(IntegrationError):
+    """*service* takes no more calls from this server for *retry_in* seconds.
+
+    Members are told when to try again (``src/discord_ext/errors.py``), and a
+    task leaves the server until then.
+    """
+
+    def __init__(self, service: str, retry_in: float) -> None:
+        self.service = service
+        self.retry_in = retry_in
+
+    def __str__(self) -> str:
+        return f"{self.service} limite les appels de ce serveur, encore {self.retry_in:.0f} s"
 
 
 class HttpError(IntegrationError):

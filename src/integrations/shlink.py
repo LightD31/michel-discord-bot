@@ -30,7 +30,8 @@ from aiohttp import ClientError
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
 from src.core.errors import IntegrationError
-from src.core.http import http_client
+from src.core.http import guild_request
+from src.core.private_network import PrivateAddressError
 
 logger = logutil.init_logger(__name__)
 
@@ -167,9 +168,9 @@ class ShlinkClient:
             )
 
         url = f"{settings.base_url}/rest/{API_VERSION}/{path.lstrip('/')}"
-        session = await http_client.session()
         try:
-            async with session.request(
+            async with guild_request(
+                self.guild_id,
                 method,
                 url,
                 params=_encode_params(params),
@@ -178,6 +179,12 @@ class ShlinkClient:
             ) as response:
                 if response.status == 204:
                     return None
+                if 300 <= response.status < 400:
+                    raise ShlinkError(
+                        "L'instance Shlink redirige ailleurs : enregistre son adresse finale "
+                        "(souvent la même, en https).",
+                        status=response.status,
+                    )
                 try:
                     body = await response.json(content_type=None)
                 except ValueError:
@@ -187,6 +194,8 @@ class ShlinkClient:
                 return body
         except ShlinkError:
             raise
+        except PrivateAddressError as e:
+            raise ShlinkError(str(e)) from e
         except (TimeoutError, ClientError) as e:
             raise ShlinkError(f"Shlink injoignable : {e}") from e
 

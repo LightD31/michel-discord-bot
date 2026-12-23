@@ -105,8 +105,7 @@ jobs:
         run: uv sync
 
       - name: Mypy (src/core strict; bodies checked in src and features)
-        # extensions/ too, except the modules pyproject.toml still lists as
-        # skipped (a list that only shrinks).
+        # extensions/ too, every module: tests/test_mypy_exclusions.py.
         run: uv run mypy src features extensions
 
   test:
@@ -154,8 +153,8 @@ jobs:
 
       - name: Coverage floor of src and features
         # The total floor counts the extensions too; this keeps the
-        # unit-testable layers at their own floor (82%).
-        run: uv run coverage report --include='src/*,features/*' --fail-under=82 --format=total
+        # unit-testable layers at their own floor (84%).
+        run: uv run coverage report --include='src/*,features/*' --fail-under=84 --format=total
 
       - name: Coverage summary
         # Render the per-file table into the run's summary page so coverage is
@@ -309,9 +308,13 @@ jobs:
         # pip-audit can't read uv.lock, so audit its export: every runtime pin
         # (the image's contents), checked as-is with --no-deps. pip-audit
         # itself comes from the locked dev group.
+        # CVE-2026-137940 (Pillow, a crash in ImageMath) has no fixed version
+        # yet, and the bot never imports ImageMath: drop the exception once a
+        # fixed Pillow is locked.
         run: |
           uv export --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
-          uv run --only-dev pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+          uv run --only-dev pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip \
+            --ignore-vuln CVE-2026-137940
 
   secrets:
     if: github.event_name != 'schedule'

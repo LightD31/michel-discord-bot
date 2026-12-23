@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from src.core import logging as logutil
+from src.core.private_network import PrivateAddressError
 from src.integrations.uptime_kuma import UptimeKumaError, UptimeKumaSettings, fetch_monitor_states
 from src.webui.context import WebUIContext
 
@@ -28,7 +29,9 @@ def create_router(ctx: WebUIContext) -> APIRouter:
                 detail="Enregistre d'abord l'URL et la clé API d'Uptime Kuma du serveur.",
             )
         try:
-            states = await fetch_monitor_states(kuma)
+            states = await fetch_monitor_states(kuma, server_id)
+        except PrivateAddressError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
         except UptimeKumaError as e:
             logger.info("Uptime Kuma monitors of %s unreadable: %s", server_id, e)
             raise HTTPException(

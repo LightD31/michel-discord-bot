@@ -79,7 +79,7 @@ def test_the_add_poll_closes_on_the_first_full_hour_a_day_later(now, deadline):
 @pytest.fixture
 def votes_mod(store_config):
     """The extension's daily vote module, imported against a minimal config."""
-    store_config({"config": {}, "servers": {}})
+    store_config({"config": {}, "servers": {"1": {"moduleSpotify": {"enabled": True}}}})
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
     yield importlib.import_module("extensions.spotify.daily")
@@ -181,6 +181,7 @@ def daily_harness(
     unpin_fails=False,
     votes=None,
     embeds=(),
+    message_gone=False,
 ):
     """A DailyVoteMixin stand-in around one guild whose daily vote is due (B07)."""
     events: list = []
@@ -202,7 +203,7 @@ def daily_harness(
         _guild_id = "1"  # the server's
 
         async def fetch_message(self, message_id):
-            return Message()
+            return None if message_gone else Message()
 
     class Repo:
         async def get_votes_doc(self, track_id):
@@ -276,6 +277,15 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
     assert events == ["unpin", "close", ("saved", CLOSED), "start"]
 
 
+async def test_a_deleted_poll_gives_way_to_the_next_vote(votes_mod):
+    """Every later run failed on the missing message: no daily vote any more."""
+    harness, server, events = daily_harness(
+        votes_mod, song={"_id": "t", "added_by": "1"}, message_gone=True
+    )
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
+    assert events == [("saved", CLOSED), "start"]
+
+
 async def test_a_failed_unpin_still_closes_the_vote(votes_mod):
     """A retry finds the poll already unpinned; a leftover pin is only cosmetic."""
 
@@ -343,6 +353,18 @@ async def test_the_retry_runs_until_the_vote_goes_through(votes_mod, monkeypatch
     await votes_mod.DailyVoteMixin._retry_daily_vote(harness, server, ("9", "t", 3))
 
     assert len(runs) == 2
+
+
+async def test_a_server_deleted_while_waiting_is_not_run_again(
+    votes_mod, monkeypatch, store_config
+):
+    monkeypatch.setattr(votes_mod, "DAILY_RETRY_DELAYS", (0,))
+    harness, server, runs, _ = retry_harness(votes_mod, outcomes=[{}])
+    store_config({"config": {}, "servers": {}})
+
+    await votes_mod.DailyVoteMixin._retry_daily_vote(harness, server, ("9", "t", 3))
+
+    assert runs == []
 
 
 @pytest.mark.parametrize(
@@ -460,7 +482,7 @@ async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
     votes_mod, monkeypatch, title, fetched, sent_file
 ):
     """A vote opened right after an outage went out without its extract, for good."""
-    import extensions.spotify._common as common
+    import extensions.spotify._embeds as embeds
 
     fetches: list = []
     edits: list = []
@@ -475,7 +497,7 @@ async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
     async def track(track_id, market):
         return {}
 
-    monkeypatch.setattr(common, "fetch_audio_preview", fetch_audio_preview)
+    monkeypatch.setattr(embeds, "fetch_audio_preview", fetch_audio_preview)
     monkeypatch.setattr(votes_mod, "edit_message_if_changed", fake_edit)
     harness, server, events = daily_harness(
         votes_mod,

@@ -12,17 +12,7 @@ import src.webui.routes.checks as checks
 from features.rss.models import RssEntry
 from src.core.errors import IntegrationError
 from src.core.http import BlockedUrlError
-from src.integrations.lldap import LldapClient, LldapError
 from src.webui.context import ConfigViews
-
-LLDAP = {
-    "enabled": True,
-    "lldapUrl": "https://lldap.example.com",
-    "lldapLdapUrl": "ldaps://lldap.example.com:6360",
-    "lldapBaseDn": "dc=example,dc=com",
-    "lldapAdminUsername": "admin",
-    "lldapAdminPassword": "hunter2",  # pragma: allowlist secret
-}
 
 
 class Ctx(ConfigViews):
@@ -93,38 +83,22 @@ def test_a_feed_that_cant_be_read_says_why_without_the_driver_text(monkeypatch, 
     assert says in refused.value.detail and "secret" not in refused.value.detail
 
 
+@pytest.fixture(autouse=True)
+def listed(store_config):
+    """Server 1 may name any address: no name is resolved here (tests/test_private_network.py)."""
+    store_config({"config": {"network": {"privateNetworkServers": ["1"]}}})
+
+
 def check(ctx, module):
     post = endpoint(ctx, "POST", "/api/servers/{server_id}/modules/{module_name}/check")
     return json.loads(asyncio.run(post(None, "1", module)).body)
 
 
-def test_lldap_is_tried_with_the_saved_settings(monkeypatch):
-    seen = []
-
-    async def list_groups(self, settings):  # noqa: ARG001
-        seen.append(settings)
-        return {1: "a", 2: "b"}
-
-    monkeypatch.setattr(LldapClient, "list_groups", list_groups)
-    out = check(Ctx({"moduleLldap": LLDAP}), "moduleLldap")
-    assert "2 groupe(s)" in out["message"]
-    assert seen[0].admin_password == "hunter2"  # pragma: allowlist secret
-
-
-def test_lldap_says_what_went_wrong(monkeypatch):
-    async def list_groups(self, settings):  # noqa: ARG001
-        raise LldapError("LLDAP a refusé les identifiants administrateur.")
-
-    monkeypatch.setattr(LldapClient, "list_groups", list_groups)
+@pytest.mark.parametrize("server", [{}, {"moduleUptime": {"enabled": True}}])
+def test_a_module_with_nothing_saved_says_what_is_missing(server):
     with pytest.raises(HTTPException) as refused:
-        check(Ctx({"moduleLldap": LLDAP}), "moduleLldap")
-    assert refused.value.status_code == 502 and "identifiants" in refused.value.detail
-    with pytest.raises(HTTPException) as incomplete:
-        check(Ctx({"moduleLldap": {"enabled": True, "lldapUrl": "https://x"}}), "moduleLldap")
-    assert incomplete.value.status_code == 422
-    with pytest.raises(HTTPException) as unsaved:
-        check(Ctx(), "moduleLldap")
-    assert unsaved.value.status_code == 422
+        check(Ctx(server), "moduleUptime")
+    assert refused.value.status_code == 422
 
 
 def test_only_listed_modules_are_checked():
@@ -133,7 +107,6 @@ def test_only_listed_modules_are_checked():
     assert missing.value.status_code == 404
     get = endpoint(Ctx(), "GET", "/api/connection-checks")
     assert json.loads(asyncio.run(get(None)).body) == [
-        "moduleLldap",
         "moduleMinecraft",
         "moduleSatisfactory",
         "moduleUptime",
@@ -185,7 +158,7 @@ def test_satisfactory_without_a_fingerprint_never_sends_the_token(monkeypatch):
 
 
 def test_minecraft_answers_with_its_players(monkeypatch):
-    import mcstatus
+    import features.minecraft.java_server as java_server
 
     status = SimpleNamespace(
         players=SimpleNamespace(online=2, max=20), version=SimpleNamespace(name="1.21")
@@ -193,6 +166,8 @@ def test_minecraft_answers_with_its_players(monkeypatch):
     looked_up = []
 
     class Server:
+        address = SimpleNamespace(host="mc.example.com", port=25565)
+
         @staticmethod
         def lookup(address):
             looked_up.append(address)
@@ -201,7 +176,7 @@ def test_minecraft_answers_with_its_players(monkeypatch):
         def status(self):
             return status
 
-    monkeypatch.setattr(mcstatus, "JavaServer", Server)
+    monkeypatch.setattr(java_server, "JavaServer", Server)
     settings = {
         "enabled": True,
         "minecraftUrl": "mc.example.com",
@@ -223,7 +198,7 @@ def test_uptime_kuma_reads_the_servers_own_instance(monkeypatch, store_config):
         check(Ctx({"moduleUptime": {"enabled": True}}), "moduleUptime")
     assert unset.value.status_code == 422
 
-    async def states(settings):
+    async def states(settings, guild_id):
         assert (settings.base_url, settings.api_key) == ("https://kuma.ici", "k")
         return {1: object(), 2: object()}
 
@@ -248,7 +223,6 @@ def test_youtube_names_each_channel_s_latest_video(monkeypatch):
     settings = {
         "enabled": True,
         "youtubeApiKey": "k",
-        "youtubeApiUrl": "https://yt/v3",
         "youtubeChannelList": {"@chaine": {}, "@perdu": {}},
     }
     out = check(Ctx({"moduleYoutube": settings}), "moduleYoutube")

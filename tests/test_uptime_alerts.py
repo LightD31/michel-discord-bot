@@ -272,7 +272,7 @@ async def test_each_server_reads_its_own_kuma(monkeypatch, store_config):
     )
     reads: list[str] = []
 
-    async def fetch(settings):
+    async def fetch(settings, guild_id):
         reads.append(settings.base_url)
         if settings.base_url == "https://b.example":
             raise UptimeKumaError("down")

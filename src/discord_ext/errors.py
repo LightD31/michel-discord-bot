@@ -14,8 +14,8 @@ import logging
 
 from interactions import errors
 
-from src.core import log_context
-from src.core.errors import NotConnected, register_expected_failure
+from src.core import clock, log_context
+from src.core.errors import NotConnected, RateLimited, register_expected_failure
 
 
 def new_reference() -> str:
@@ -35,7 +35,8 @@ def is_expected(error: BaseException) -> bool:
         errors.CommandOnCooldown
         | errors.MaxConcurrencyReached
         | errors.CommandCheckFailure
-        | NotConnected,
+        | NotConnected
+        | RateLimited,
     )
 
 
@@ -86,6 +87,12 @@ def user_message(error: BaseException, reference: str, *, french: bool = True) -
             f"🔌 {error.service} isn't connected on this server: an admin can connect it "
             f"from the {error.service} module page in Michel·le's dashboard."
         )
+    if isinstance(error, RateLimited):
+        # Discord shows the wait in the member's own language ("dans 3 minutes").
+        at = f"<t:{int(clock.now().timestamp() + error.retry_in) + 1}:R>"
+        if french:
+            return f"⏳ {error.service} demande une pause à ce serveur : réessaie {at}."
+        return f"⏳ {error.service} asks this server to slow down: try again {at}."
     if french:
         return (
             "❌ Une erreur inattendue est survenue. Réessaie plus tard ; si ça continue, "

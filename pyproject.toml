@@ -32,7 +32,6 @@ dependencies = [
     "asyncssh",
     "nbtlib==2.0.4",
     "pyfactorybridge",
-    "ldap3>=2.9.1",
     # Utilities
     # IANA time zone database for zoneinfo (src/core/clock.py): the slim image has none.
     "tzdata",
@@ -193,12 +192,12 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-# Floor for `pytest --cov` over src, features, extensions and scripts: 75.0%
-# without MongoDB when this was last raised (P48). CI's test job also holds
-# src + features alone at 82% (83.9% without MongoDB), so tests added for the
+# Floor for `pytest --cov` over src, features, extensions and scripts: 76.7%
+# without MongoDB when this was last raised (P56). CI's test job also holds
+# src + features alone at 84% (84.9% without MongoDB), so tests added for the
 # extensions can't hide a drop there. Keep both below the figures without
 # MongoDB so a local run passes too, and raise them as tests are added.
-fail_under = 71
+fail_under = 75
 
 # ─── detect-secrets ────────────────────────────────────────────────────
 # Baseline lives at .secrets.baseline; configured via .pre-commit-config.yaml.

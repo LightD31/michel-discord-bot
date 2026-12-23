@@ -583,6 +583,7 @@ def test_every_section_an_extension_registers_is_named(probe):
         "discord",
         "errorReporting",
         "mongodb",
+        "network",
         "twitch",
         "webui",
     }

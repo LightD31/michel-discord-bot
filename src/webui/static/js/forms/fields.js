@@ -14,6 +14,7 @@ import { rolePickerHtml } from './pickers/roles.js';
 import { accountFieldHtml } from './widgets/accounts.js';
 import { commandListField } from './widgets/commands.js';
 import { embedListField } from './widgets/embeds.js';
+import { guildListField } from './widgets/guilds.js';
 import { keyValueMapField, nameMapField } from './widgets/maps.js';
 import { messageListField } from './widgets/messages.js';
 import { modelsField } from './widgets/models.js';
@@ -137,6 +138,7 @@ export const FIELDS = {
         render: ({ key, value }) => accountFieldHtml(key, value, { multi: true }),
         collect: listField.collect,
     },
+    guildlist: guildListField,
     list: listField,
     'list:number': {
         render: ({ key, value }) => html`<input type="text" class="form-input" data-field="${key}" data-type="list:number"

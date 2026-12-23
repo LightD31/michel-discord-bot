@@ -28,7 +28,7 @@ from features.youtube import (
 from src.core import log_context
 from src.core import logging as logutil
 from src.core.config import ModuleConfig
-from src.core.default_urls import YOUTUBE_API
+from src.core.default_urls import GOOGLE_AUTH, GOOGLE_TOKEN, YOUTUBE_API
 from src.core.logging import log_failure
 from src.discord_ext.channels import fetch_guild_channel
 from src.discord_ext.live_alerts import (
@@ -47,6 +47,7 @@ from src.webui.schemas import (
     check_template,
     enabled_field,
     register_module,
+    register_section,
     secret_field,
     ui,
 )
@@ -68,6 +69,36 @@ class YoutubeChannelEntry(BaseModel):
     mentionRoleId: str | None = None
 
 
+@register_section("youtube")
+class YoutubeSection(SchemaBase):
+    """Google's addresses, the same for every server.
+
+    The YouTube copy of the Spotify playlist uses them too.
+    """
+
+    __label__ = "YouTube (adresses)"
+    __icon__ = "▶️"
+
+    youtubeApiUrl: str | None = ui(
+        "URL de l'API YouTube",
+        "url",
+        default=YOUTUBE_API,
+        description="Base de l'API YouTube Data v3. Vide = l'adresse officielle.",
+    )
+    googleAuthUrl: str | None = ui(
+        "Page d'autorisation Google",
+        "url",
+        default=GOOGLE_AUTH,
+        description="Vide = l'adresse officielle.",
+    )
+    googleTokenUrl: str | None = ui(
+        "Point d'accès des jetons Google",
+        "url",
+        default=GOOGLE_TOKEN,
+        description="Vide = l'adresse officielle.",
+    )
+
+
 @register_module("moduleYoutube")
 class YoutubeConfig(SchemaBase):
     __label__ = "YouTube"
@@ -82,17 +113,11 @@ class YoutubeConfig(SchemaBase):
     )
 
     enabled: bool = enabled_field()
-    youtubeApiUrl: str = ui(
-        "URL de l'API",
-        "url",
-        default=YOUTUBE_API,
-        description="Base de l'API YouTube Data v3. Vide = l'adresse officielle.",
-    )
     youtubeApiKey: str = secret_field(
         "Clé API",
         required=True,
         description="La clé YouTube Data v3 du serveur : les vérifications usent son quota.",
-        sent_to=("youtubeApiUrl",),
+        sent_to=("youtube.youtubeApiUrl",),
     )
     youtubeChannelId: str = ui(
         "Salon de notification",

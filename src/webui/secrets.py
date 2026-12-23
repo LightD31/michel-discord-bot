@@ -23,13 +23,34 @@ def secret_field_names(schema: dict[str, Any] | None) -> set[str]:
     return {name for name, meta in fields.items() if isinstance(meta, dict) and meta.get("secret")}
 
 
+def _mask_everything(data: dict[str, Any]) -> dict[str, Any]:
+    """*data* with every set value hidden, switches aside: no field is known to be safe."""
+    return {
+        name: SECRET_PLACEHOLDER if value and not isinstance(value, bool) else value
+        for name, value in data.items()
+    }
+
+
+def _mask_module(name: str, data: Any, module_schemas: dict[str, Any]) -> Any:
+    """One entry of a server's config, masked by its module's schema.
+
+    A module without one (removed from the bot, or its extension didn't load)
+    is hidden whole: the config may still hold its password. The other keys of
+    a server's config are no module, and pass through.
+    """
+    schema = module_schemas.get(name)
+    if schema is None and name.startswith("module") and isinstance(data, dict):
+        return _mask_everything(data)
+    return mask_section(data, schema)
+
+
 def mask_section(data: Any, schema: dict[str, Any] | None) -> Any:
     """Return a copy of *data* with non-empty secret fields replaced by the placeholder."""
     if not isinstance(data, dict):
         return data
     if schema and schema.get("unavailable"):
         # Its extension didn't load (P49): no field is known not to be secret.
-        return {name: SECRET_PLACEHOLDER if value else value for name, value in data.items()}
+        return _mask_everything(data)
     secret_names = secret_field_names(schema)
     if not secret_names:
         return dict(data)
@@ -98,8 +119,8 @@ def mask_full_config(data: dict[str, Any]) -> dict[str, Any]:
     """Mask every secret in a full ``{"config": ..., "servers": ...}`` dict.
 
     Global sections are masked per ``GLOBAL_CONFIG_SCHEMAS``; per-guild module
-    configs per ``MODULE_SCHEMAS``. Unknown sections/modules pass through
-    unchanged (their fields are not known to be secret).
+    configs per ``MODULE_SCHEMAS``. A module without a schema is hidden whole;
+    an unknown section passes through unchanged.
     """
     from src.webui import schemas
 
@@ -119,7 +140,7 @@ def mask_full_config(data: dict[str, Any]) -> dict[str, Any]:
     if isinstance(servers, dict):
         masked["servers"] = {
             server_id: {
-                module: mask_section(module_data, module_schemas.get(module))
+                module: _mask_module(module, module_data, module_schemas)
                 for module, module_data in server_config.items()
             }
             if isinstance(server_config, dict)
@@ -138,6 +159,6 @@ def mask_server_config(server_config: Any) -> Any:
 
     module_schemas = schemas.MODULE_SCHEMAS
     return {
-        module: mask_section(module_data, module_schemas.get(module))
+        module: _mask_module(module, module_data, module_schemas)
         for module, module_data in server_config.items()
     }

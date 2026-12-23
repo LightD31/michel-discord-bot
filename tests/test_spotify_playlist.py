@@ -1,5 +1,6 @@
 """The server's playlist is the bot's own: the commands, and what Spotify adds to it."""
 
+import asyncio
 import importlib
 import sys
 from datetime import UTC, datetime
@@ -13,6 +14,8 @@ from interactions import Permissions
 from spotify_fakes import MemoryPlaylist
 
 from features.spotify.songs import added_time, credit, in_order, targets_on
+from src.discord_ext.mentions import NO_PINGS
+from src.integrations.spotify import SpotifyLimited
 
 ADDER, OTHER = 108967780224614401, 108967780224614402
 OLD = datetime(2026, 1, 1, tzinfo=UTC)
@@ -50,6 +53,7 @@ class Spotify:
         self.catalogue = {t["id"]: t for t in catalogue}
         self.rows = [self.row(t) for t in present]
         self.down = False
+        self.french: dict[str, str] = {}  # the ids Spotify replaces for France
 
     def row(self, track_id, added_at="2026-01-01T00:00:00Z", by="spotify-user"):
         track = self.catalogue.setdefault(track_id, spotify_track(track_id, name=track_id))
@@ -67,9 +71,16 @@ class Spotify:
         self._up()
         return {"snapshot_id": ",".join(self.ids)}
 
-    async def playlist_tracks(self, playlist_id, limit, offset):
+    async def playlist_tracks(self, playlist_id, limit, offset, market):
         self._up()
-        return {"items": list(self.rows), "next": None}
+        return {"items": [self.in_france(r) for r in self.rows], "next": None}
+
+    def in_france(self, row):
+        track = row["track"]
+        french = self.french.get(track["id"])
+        if french is None:
+            return row
+        return {**row, "track": {**track, "id": french, "linked_from": {"id": track["id"]}}}
 
     async def playlist_add_items(self, playlist_id, ids, position=None):
         self._up()
@@ -106,7 +117,8 @@ def world(store_config, monkeypatch):
     async def no_preview(track_id):
         return None, None
 
-    monkeypatch.setattr(common, "fetch_audio_preview", no_preview)
+    embeds = importlib.import_module("extensions.spotify._embeds")
+    monkeypatch.setattr(embeds, "fetch_audio_preview", no_preview)
     guild = FakeGuild()
     channel = guild.add_channel(FakeChannel(10))
     ext = object.__new__(package.SpotifyExtension)
@@ -191,11 +203,85 @@ async def test_a_song_added_on_spotify_joins_the_playlist(world):
     assert len(world.channel.sent) == 1
 
 
-async def test_a_new_server_takes_its_spotify_playlist_in_silence(world):
+class RefusesAdds(Spotify):
+    """Spotify accepts the removals, then limits the bot before it adds anything."""
+
+    refusing = True
+
+    async def playlist_add_items(self, playlist_id, ids, position=None):
+        if self.refusing:
+            raise SpotifyLimited(datetime(2026, 1, 1, tzinfo=UTC))
+        await super().playlist_add_items(playlist_id, ids, position)
+
+
+async def test_a_new_song_added_twice_survives_a_failure_of_the_clean_up(world):
+    """Only Spotify knew it: removed there before it joined the playlist, it was lost."""
+    spotify = RefusesAdds("a", "b", "b")
+    repo = world.setup(song("a"), spotify=spotify)
+    check = world.ext._check_playlist_changes_for_server
+    for _ in range(3):
+        await check(world.server)
+    assert set(repo.songs) == {"a", "b"}
+
+    spotify.refusing = False
+    for _ in range(3):
+        await check(world.server)
+    assert sorted(spotify.ids) == ["a", "b"] and set(repo.songs) == {"a", "b"}
+
+
+async def test_a_new_server_takes_its_spotify_playlist_in_one_line(world):
     repo = world.setup(spotify=Spotify("a", "b"))
     await sync(world)
-    assert set(repo.songs) == {"a", "b"} and world.channel.sent == []
+    await sync(world)
+    assert set(repo.songs) == {"a", "b"}
+    assert world.channel.texts == ["📥 2 chansons importées de la playlist Spotify."]
     assert world.server.snapshot == {"length": 2, "duration": 426000}
+
+
+async def test_another_spotify_playlist_is_imported_in_one_line(world):
+    """Each of its songs was announced, with its card and its extract."""
+    spotify = Spotify("a")
+    repo = world.setup(song("a"), spotify=spotify)
+    await sync(world)
+    spotify.rows = [spotify.row(f"n{i}") for i in range(40)]  # another playlist, chosen by an admin
+    repo.on("spotify").state["playlist_id"] = "the one before"
+    await sync(world)
+    assert len(repo.songs) == 41
+    assert world.channel.texts == ["📥 40 chansons importées de la playlist Spotify."]
+    # The day after, a song someone adds there is announced as ever.
+    await sync(world)
+    spotify.rows.append(spotify.row("new"))
+    await sync(world)
+    assert len(world.channel.sent) == 2 and "track/new" in world.channel.texts[1]
+
+
+async def test_an_import_stopped_halfway_ends_in_one_line(world):
+    repo = world.setup(spotify=Spotify(*(f"s{i}" for i in range(30))))
+    add, stopped = repo.add_playlist_item, RuntimeError("the bot restarts")
+
+    async def stops_at_the_eleventh(item):
+        if len(repo.songs) == 10:
+            raise stopped
+        return await add(item)
+
+    repo.add_playlist_item = stops_at_the_eleventh
+    with pytest.raises(RuntimeError):
+        await sync(world)
+    repo.add_playlist_item = add
+    await sync(world)
+    assert len(repo.songs) == 30
+    assert world.channel.texts == ["📥 20 chansons importées de la playlist Spotify."]
+
+
+async def test_a_title_pings_nobody_when_its_song_is_put_back(world):
+    spotify = Spotify("a", "b")
+    world.setup(song("a", "@everyone"), song("b"), spotify=spotify)
+    await sync(world)
+    spotify.rows.pop(0)
+    await sync(world)
+    [message] = world.channel.sent
+    assert "@everyone" in message.content
+    assert message.sent_with["allowed_mentions"] is NO_PINGS
 
 
 async def test_spotify_down_changes_nothing_else(world):
@@ -204,6 +290,37 @@ async def test_spotify_down_changes_nothing_else(world):
     repo = world.setup(song("a"), spotify=spotify)
     await sync(world)
     assert repo.errors[0][0] == "spotify" and world.server.snapshot["length"] == 1
+
+
+async def test_a_limit_is_kept_for_the_dashboard_without_an_error_each_minute(world, caplog):
+    spotify = Spotify("a")
+    repo = world.setup(song("a"), spotify=spotify)
+
+    async def limited(playlist_id, fields):
+        raise SpotifyLimited(120)
+
+    spotify.playlist = limited
+    await sync(world)
+    await sync(world)
+    assert "Spotify limite" in repo.errors[0][1]
+    assert [r for r in caplog.records if r.levelname == "ERROR"] == []
+
+
+@pytest.mark.parametrize(
+    "error", [SpotifyLimited(120), spotipy.SpotifyException(503, -1, "unavailable")]
+)
+async def test_a_song_spotify_cant_look_up_isnt_said_not_to_exist(world, error):
+    spotify = Spotify()
+
+    async def failing(track_id, market=None):
+        raise error
+
+    spotify.track = failing
+    world.setup(spotify=spotify)
+    context = ctx(world)
+    with pytest.raises(type(error)):  # answered by extensions/errors.py
+        await run(world.ext.addsong, world.ext, context, song="spotify:track:new")
+    assert context.replies == []
 
 
 async def test_the_decouvertes_come_from_the_playlist(world, monkeypatch):
@@ -233,6 +350,27 @@ async def test_an_added_song_reaches_spotify_at_the_next_run(world):
     context = ctx(world)
     await run(world.ext.addsong, world.ext, context, song="new")
     assert "déjà" in str(context.replies[0])
+
+
+@pytest.mark.parametrize("command", ["addsong", "addwithvote"])
+async def test_a_song_picked_by_its_french_id_is_already_there(world, command):
+    """Searches give France's id; the playlist holds the one someone added on Spotify."""
+    spotify = Spotify("own", catalogue=[spotify_track("fr")])
+    spotify.french = {"own": "fr"}
+    repo = world.setup(song("own"), spotify=spotify)
+    repo.playlist_track_ids = lambda: asyncio.sleep(0, list(repo.songs))
+    await sync(world)
+    assert repo.songs["own"]["id_fr"] == "fr"
+    if command == "addwithvote":
+        world.server.vote_manager = SimpleNamespace(load_data=lambda: asyncio.sleep(0, {}))
+    context = ctx(world)
+    await run(getattr(world.ext, command), world.ext, context, song="fr")
+    assert "déjà" in str(context.replies[0]) and set(repo.songs) == {"own"}
+
+    spotify.french = {}  # Spotify has the same release everywhere again
+    spotify.rows.append(spotify.row("b", "2026-12-19T10:00:00Z"))
+    await sync(world)
+    assert "id_fr" not in repo.songs["own"]
 
 
 async def test_songs_come_from_spotify_only(world):

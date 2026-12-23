@@ -28,6 +28,10 @@
             "maxBackups": 7,
             "backupHour": 4
         },
+        "deezer": {
+            "deezerGatewayUrl": "",
+            "deezerApiUrl": ""
+        },
         "discord": {
             "botToken": "",
             "ownerId": "",
@@ -46,6 +50,9 @@
         },
         "mongodb": {
             "url": ""
+        },
+        "network": {
+            "privateNetworkServers": []
         },
         "olympics": {
             "apiUrl": "",
@@ -79,6 +86,11 @@
             "clientSecret": "",
             "developerUserIds": [],
             "trustedProxies": []
+        },
+        "youtube": {
+            "youtubeApiUrl": "",
+            "googleAuthUrl": "",
+            "googleTokenUrl": ""
         },
         "zevent": {
             "zeventApiUrl": "",
@@ -211,18 +223,6 @@
                 "catchupChannelIds": [],
                 "catchupThreads": false
             },
-            "moduleLldap": {
-                "enabled": false,
-                "lldapUrl": "",
-                "lldapLdapUrl": "",
-                "lldapBaseDn": "",
-                "lldapAdminUsername": "",
-                "lldapAdminPassword": "",
-                "lldapDiscordAttribute": "discordid",
-                "lldapRoleGroups": {},
-                "lldapServiceName": "",
-                "lldapPublicUrl": ""
-            },
             "moduleMDI": {
                 "enabled": false,
                 "notificationChannelId": "",
@@ -328,14 +328,9 @@
                 "mirrorYoutube": false,
                 "youtubeClientId": "",
                 "youtubeClientSecret": "",
-                "googleAuthUrl": "",
-                "googleTokenUrl": "",
-                "youtubeApiUrl": "",
                 "youtubePrivacy": "unlisted",
                 "mirrorDeezer": false,
                 "deezerArl": "",
-                "deezerGatewayUrl": "",
-                "deezerApiUrl": "",
                 "deezerPublic": true,
                 "spotifyUsers": []
             },
@@ -448,7 +443,6 @@
             },
             "moduleYoutube": {
                 "enabled": false,
-                "youtubeApiUrl": "",
                 "youtubeApiKey": "",
                 "youtubeChannelId": "",
                 "youtubeChannelList": {},

@@ -108,7 +108,7 @@ async def channel_report(
     """
     guild = bot.get_guild(int(guild_id))
     me = getattr(guild, "me", None)
-    report = []
+    report: list[dict[str, Any]] = []
     for channel_id, modules in sorted(wanted.items())[:MAX_CHANNELS]:
         channel = await fetch_guild_channel(bot, guild_id, channel_id)
         entry: dict[str, Any] = {"channelId": channel_id, "modules": sorted(modules)}
@@ -170,7 +170,6 @@ TASK_LABELS: dict[str, str] = {
     "DataPurgeExtension.purge_left_guilds": "Purge des serveurs quittés",
     "GiveawayExtension.check_giveaways": "Tirage des giveaways",
     "WelcomeExtension.close_greetings": "Fin des 👋 de bienvenue",
-    "SyncMixin.sync_roles": "Synchronisation des groupes LLDAP",
     "NotificationsMixin.schedule": "Programme des matchs",
     "NotificationsMixin.live_update": "Matchs en direct",
     "MetricsExtension.refresh_tick": "Métriques",

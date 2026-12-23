@@ -18,11 +18,12 @@ from typing import Any
 from interactions import Client, Extension, listen
 
 from features.spotify import reattribution_map, unmapped_contributors
+from features.userdata import register_forget_hook, unregister_forget_hook
 from src.core import clock
 from src.core import logging as logutil
 from src.core.logging import log_failure
 
-from ._common import SERVERS, ServerData
+from ._common import SERVERS, ServerData, active_servers
 from .account import AccountMixin
 from .daily import DailyVoteMixin
 from .member import MemberMixin
@@ -55,6 +56,7 @@ class SpotifyExtension(
 
     async def async_drop(self) -> None:
         """Cancel the daily runs waiting for a retry: the next instance runs its own."""
+        unregister_forget_hook("reminders")
         for task in self._daily_retries.values():
             task.cancel()
         self._daily_retries.clear()
@@ -65,10 +67,12 @@ class SpotifyExtension(
 
     @listen()
     async def on_startup(self):
+        # Vote reminders live in memory between saves: /mes-donnees goes through them.
+        register_forget_hook("reminders", self.forget_member_reminders)
         # A guild whose state can't be read (MongoDB down) neither stops the
         # other guilds nor the tasks, which used to never start: Startup fires
         # once per process. Its state is loaded on first use instead.
-        for server in SERVERS.values():
+        for server in active_servers():
             try:
                 await self.ensure_state(server)
             except Exception as e:
@@ -167,17 +171,26 @@ class SpotifyExtension(
 
     async def load_reminders(self, server: ServerData):
         server.reminders = {}
+        server.stored_reminders = {}
         for doc in await server.repo.list_reminders():
+            server.stored_reminders[doc["_id"]] = sorted(doc["user_ids"])
             # Stored as text on the community's wall clock.
             wall = datetime.strptime(doc["_id"], "%Y-%m-%d %H:%M:%S")
             server.reminders[wall.replace(tzinfo=clock.LOCAL_TZ)] = set(doc["user_ids"])
 
     async def save_reminders(self, server: ServerData) -> None:
-        docs = [
-            {
-                "_id": clock.to_local(remind_time).strftime("%Y-%m-%d %H:%M:%S"),
-                "user_ids": list(user_ids),
-            }
-            for remind_time, user_ids in server.reminders.items()
-        ]
-        await server.repo.replace_reminders(docs)
+        """Write the reminders that changed since the last save; nothing when none did."""
+        async with server.reminders_lock:
+            holders: dict[str, set[int]] = {}
+            for remind_time, user_ids in server.reminders.items():
+                at = clock.to_local(remind_time).strftime("%Y-%m-%d %H:%M:%S")
+                # Two instants share a wall time the night the clocks go back.
+                holders.setdefault(at, set()).update(user_ids)
+            wanted = {at: sorted(ids) for at, ids in holders.items() if ids}
+            stored = server.stored_reminders
+            changed = {at: ids for at, ids in wanted.items() if stored.get(at) != ids}
+            gone = [at for at in stored if at not in wanted]
+            if not changed and not gone:
+                return
+            await server.repo.save_reminders(changed, gone)
+            server.stored_reminders = wanted

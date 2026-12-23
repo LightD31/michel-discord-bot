@@ -18,7 +18,6 @@ from interactions import Permissions
 
 import extensions.birthday  # noqa: F401 — registers moduleBirthday
 import extensions.customcommands._common  # noqa: F401 — registers moduleCustomCommands
-import extensions.lldap._common  # noqa: F401 — registers moduleLldap
 import extensions.suggestions._common  # noqa: F401 — registers moduleSuggestions
 import extensions.xp._common  # noqa: F401 — registers moduleXp
 import extensions.zunivers._common  # noqa: F401 — registers moduleZunivers
@@ -155,19 +154,7 @@ def test_a_mentionable_ping_role_is_fine():
     assert ctx.writes == 1
 
 
-# ── roles that unlock something outside Discord, staff roles ───────────
-
-
-def test_an_lldap_role_mapping_needs_manage_roles():
-    detail = refused(Ctx(MANAGER), "moduleLldap", {"lldapRoleGroups": {"101": "3"}})
-    assert "LLDAP" in detail
-
-
-def test_an_lldap_mapping_may_name_a_staff_role_below_the_editor():
-    # Rule 2 only: the bot gives the role nothing, only the LLDAP group.
-    ctx = Ctx(ROLE_MANAGER)
-    save(ctx, "moduleLldap", {"lldapRoleGroups": {"106": "3"}})
-    assert ctx.writes == 1
+# ── staff roles ─────────────────────────────────────────────────────────
 
 
 def test_a_staff_role_is_left_to_the_dashboard_bar():
@@ -209,9 +196,7 @@ def test_an_existing_mass_mention_doesnt_block_other_edits():
 
 def test_role_refs_and_mass_mentions_read_the_schema():
     xp = schemas.module_model("moduleXp")
-    lldap = schemas.module_model("moduleLldap")
     assert schemas.role_refs(xp, {"levelRewards": {"5": " 101 ", "6": ""}}) == {("grant", "101")}
-    assert schemas.role_refs(lldap, {"lldapRoleGroups": {"101": "3"}}) == {("access", "101")}
     assert schemas.role_refs(xp, None) == set()
     commands = schemas.module_model("moduleCustomCommands")
     entries = [{"name": "a", "roles": ["101", " "]}, {"name": "b", "roles": "x"}]
@@ -244,7 +229,6 @@ def test_the_pickers_list_every_role_but_everyone_highest_first():
     ("use", "module", "config"),
     [
         ("grant", "moduleXp", lambda rid: {"levelRewards": {"5": rid}}),
-        ("access", "moduleLldap", lambda rid: {"lldapRoleGroups": {rid: "3"}}),
         ("mention", "moduleZunivers", lambda rid: {"journaReminderRoleId": rid}),
     ],
 )

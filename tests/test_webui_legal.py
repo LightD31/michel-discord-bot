@@ -1,11 +1,13 @@
 """The public /terms and /privacy pages, rendered from ToS.md and Privacy.md."""
 
+import ast
 import re
 from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from source_scan import parse, python_files
 from webui_fakes import FakeWebUI
 
 from src.webui import legal
@@ -41,6 +43,25 @@ def test_no_link_points_to_a_markdown_file(client, document):
 def test_the_terms_link_to_the_policy_and_the_table_is_drawn(client):
     assert '<a href="/privacy">Privacy Policy</a>' in client.get("/terms").text
     assert '<div class="legal-table"><table>' in client.get("/privacy").text
+
+
+def test_the_policy_names_every_cookie_the_dashboard_sets():
+    """It named two of the five: each OAuth flow has its own."""
+    cookies = set()
+    for path in python_files("src/webui"):
+        tree = parse(path)[0]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and "COOKIE" in ast.unparse(node.targets[0]):
+                cookies.add(ast.literal_eval(node.value))
+            elif (
+                isinstance(node, ast.Call)
+                and ast.unparse(node.func).endswith(".set_cookie")
+                and isinstance(node.args[0], ast.Constant)
+            ):
+                cookies.add(node.args[0].value)
+    assert len(cookies) >= 5
+    policy = (ROOT / "Privacy.md").read_text(encoding="utf-8")
+    assert {name for name in cookies if f"`{name}`" not in policy} == set()
 
 
 def test_an_unchanged_page_is_revalidated(client):

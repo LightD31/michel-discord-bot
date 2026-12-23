@@ -20,7 +20,7 @@ class CopyStore:
     async def set_mirror_playlist(self, service, account_id, account_name, playlist_id):
         self.state.update(account_id=account_id, account_name=account_name)
         self.state["playlist_id"] = playlist_id
-        for name in ("synced", "version", "placed", "puts", "suspect"):
+        for name in ("synced", "checked_at", "version", "placed", "puts", "suspect"):
             self.state.pop(name, None)
 
     async def set_mirror_account_name(self, service, account_name):
@@ -109,6 +109,16 @@ class MemoryPlaylist:
         for song_id, url in images.items():
             if song_id in self.songs:
                 self.songs[song_id].setdefault("image", url)
+
+    async def set_french_ids(self, french):
+        for song_id, id_fr in french.items():
+            self.songs[song_id].pop("id_fr", None)
+            if id_fr:
+                self.songs[song_id]["id_fr"] = id_fr
+
+    async def song_known_as(self, track_id):
+        found = (s for s in self.songs.values() if track_id in (s["_id"], s.get("id_fr")))
+        return next(found, None)
 
     async def save_snapshot(self, snapshot):
         self.snapshot = dict(snapshot)

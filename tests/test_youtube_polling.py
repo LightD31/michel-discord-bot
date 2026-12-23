@@ -15,13 +15,11 @@ API = "https://yt.example/v3/"
 KEYS = {"A": "SECRET-KEY-A", "B": "SECRET-KEY-B"}  # pragma: allowlist secret
 GUILD_CONFIG = {
     "A": {
-        "youtubeApiUrl": API,
         "youtubeApiKey": KEYS["A"],
         "youtubeChannelId": "100",
         "youtubeChannelList": {"@alpha": {"vod": True}},
     },
     "B": {
-        "youtubeApiUrl": API,
         "youtubeApiKey": KEYS["B"],
         "youtubeChannelId": "200",
         "youtubeChannelList": {"@broken": {"vod": True}, "@bravo": {"vod": True}},
@@ -33,7 +31,7 @@ GUILD_CONFIG = {
 def youtube(store_config):
     store_config(
         {
-            "config": {},
+            "config": {"youtube": {"youtubeApiUrl": API}},
             "servers": {
                 guild: {"moduleYoutube": {"enabled": True, **cfg}}
                 for guild, cfg in GUILD_CONFIG.items()
@@ -211,7 +209,7 @@ def test_a_server_without_its_own_key_is_not_checked(youtube, monkeypatch, store
     no_key = {"enabled": True, **GUILD_CONFIG["B"], "youtubeApiKey": ""}
     store_config(
         {
-            "config": {},
+            "config": {"youtube": {"youtubeApiUrl": API}},
             "servers": {"A": {"moduleYoutube": blank_key}, "B": {"moduleYoutube": no_key}},
         }
     )

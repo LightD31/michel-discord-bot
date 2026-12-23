@@ -95,7 +95,7 @@ async def test_confirming_forgets_everywhere_and_says_what_was_kept(setup):
     (repo,) = Repo.instances
     assert repo.forgotten == (["1", "2"], True)
     text = button.origin_edits[-1]["content"]
-    assert "3 élément(s)" in text and "sanctions de modération" in text and "LLDAP" in text
+    assert "3 élément(s)" in text and "sanctions de modération" in text and "Hors de portée" in text
 
 
 async def test_cancelling_forgets_nothing(setup):

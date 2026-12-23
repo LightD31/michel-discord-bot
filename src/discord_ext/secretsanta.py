@@ -351,6 +351,8 @@ async def close_announcement(bot: Any, session: SecretSantaSession) -> None:
         if channel is None:
             return
         message = await channel.fetch_message(session.message_id)
+        if message is None:  # deleted: no button left to take off
+            return
         embed = card(
             "moduleSecretSanta",
             title="🎅 Session annulée",

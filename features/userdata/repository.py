@@ -3,23 +3,26 @@
 ``/mes-donnees`` lets a member see and delete what the bot keeps about them,
 on every server at once, instead of e-mailing the Operator (``Privacy.md`` §9);
 the same deletion runs for one server 30 days after they leave it
-(:mod:`features.userdata.departures`). What happens to each store:
+(:mod:`features.userdata.departures`). What happens to each field holding a
+member's id is declared in :data:`features.userdata.stores.STORES`; in short:
 
 * **deleted** — what is the member's alone: XP and its log, birthday,
-  reminders, ``!request`` reminders, "feur" counter and its dated events, badges, directory entry, AI quotas,
-  Secret Santa wish lists and gift marks, their entry in a giveaway, who
-  greeted them on arrival and their own greetings of others;
+  reminders, ``!request`` and vote reminders, "feur" counter and its dated events,
+  badges, directory entry, AI quotas, Secret Santa wish lists and gift marks,
+  their entry in a giveaway, who greeted them on arrival and their own
+  greetings of others;
 * **anonymised** — what other members share: their votes stay counted under a
-  key that names nobody, and where they are the author, creator, asker or
-  winner, the id becomes :data:`NOBODY` (polls, suggestions, Spotify, AI
-  comparisons, giveaways, starboard, role menus, book club drafts, XP season
-  podiums);
-* **kept** — moderation records (keeping servers safe: infractions, and the
-  reports aimed at the member's messages; a member who *reported* a message
+  key that names nobody, and where they are the author, creator, asker, host,
+  winner or who decided, the id becomes :data:`NOBODY` (polls, suggestions,
+  Spotify and its proposals, AI comparisons, giveaways, starboard, role menus,
+  book club drafts, XP season podiums);
+* **kept** — moderation records (keeping servers safe: infractions and reports,
+  whether the member received or handled them; a member who *reported* a message
   is anonymised there, their reason kept), Secret Santa draws
-  already made (other people's gifts), and Tricount while the member owes or is
+  already made (other people's gifts), a Secret Santa they organise until its
+  draw (nobody else could run it), and Tricount while the member owes or is
   owed money in a group (the others' balances depend on it). Once settled,
-  Tricount is anonymised too.
+  Tricount is anonymised too, and their recurring expenses stop.
 
 Ids are stored as strings in some collections and as integers in others; each
 store below names its own. A member id is only interpolated into a field path
@@ -100,16 +103,23 @@ def _personal_filters(uid: str) -> list[tuple[str, dict[str, Any]]]:
     ]
 
 
-# Shared stores whose author-like field becomes NOBODY: (collection, field, as int?).
-_AUTHOR_FIELDS: list[tuple[str, str, bool]] = [
-    ("polls", "author_id", False),
-    ("suggestions", "author_id", False),
-    ("playlistItemsFull", "added_by", False),
-    ("votes", "added_by", False),
-    ("ai_comparisons", "asker_id", False),
-    ("starboard", "author_id", False),
-    ("role_menus", "created_by", False),
-    ("confrerie_drafts", "submitter_id", True),
+# Being the author of a poll doesn't show the others' votes.
+_NO_VOTES: dict[str, Any] = {"votes": 0}
+# Shared stores whose author-like field becomes NOBODY:
+# (collection, field, as int?, what the export shows of the document).
+_AUTHOR_FIELDS: list[tuple[str, str, bool, dict[str, Any]]] = [
+    ("polls", "author_id", False, _NO_VOTES),
+    ("suggestions", "author_id", False, _NO_VOTES),
+    # What they decided, never whose suggestion it was.
+    ("suggestions", "decided_by", False, {"title": 1, "status": 1, "reason": 1, "decided_by": 1}),
+    ("playlistItemsFull", "added_by", False, _NO_VOTES),
+    ("votes", "added_by", False, _NO_VOTES),
+    ("addwithvotes", "author_id", True, _NO_VOTES),
+    ("ai_comparisons", "asker_id", False, _NO_VOTES),
+    ("starboard", "author_id", False, _NO_VOTES),
+    ("role_menus", "created_by", False, _NO_VOTES),
+    ("confrerie_drafts", "submitter_id", True, _NO_VOTES),
+    ("giveaways", "host_id", False, {"entrants": 0, "winners": 0}),
 ]
 # Shared stores with a ``votes`` map keyed by member id.
 _VOTE_MAPS = ["polls", "suggestions", "votes", "addwithvotes", "ai_comparisons"]
@@ -161,9 +171,8 @@ class UserDataRepository:
                 (name, query, None) for name, query in _personal_filters(uid)
             ]
             queries += [
-                # Being the author of a poll doesn't show the others' votes.
-                (name, {fld: int(uid) if as_int else uid}, {"votes": 0})
-                for name, fld, as_int in _AUTHOR_FIELDS
+                (name, {fld: int(uid) if as_int else uid}, shown)
+                for name, fld, as_int, shown in _AUTHOR_FIELDS
             ]
             queries += [
                 (name, {f"votes.{uid}": {"$exists": True}}, {f"votes.{uid}": 1})
@@ -174,6 +183,15 @@ class UserDataRepository:
                 # The giveaways they entered, never who else did.
                 ("giveaways", {"entrants": uid}, {"entrants": 0, "winners": 0}),
                 ("infractions", {"user_id": uid}, None),
+                # The sanctions they gave and the reports they handled, never against whom.
+                (
+                    "infractions",
+                    {"moderator_id": uid},
+                    {"id": 1, "type": 1, "created_at": 1, "moderator_id": 1},
+                ),
+                ("reports", {"handled_by": uid}, {"status": 1, "handled_by": 1, "handled_at": 1}),
+                # Their vote reminders: the times (``_id``), never who else has one.
+                ("reminders", {"user_ids": int(uid)}, {"_id": 1}),
                 # Season podiums: the member's own line.
                 (
                     "xp_seasons",
@@ -199,7 +217,17 @@ class UserDataRepository:
                     {"$or": [{"payer": int(uid)}, {"participants": int(uid)}]},
                     None,
                 ),
-                ("secret_santa_sessions", {"participants": int(uid)}, {"participants": 0}),
+                (
+                    "tricount_groups",
+                    {"creator": int(uid), "members": {"$ne": int(uid)}},
+                    {"name": 1, "is_active": 1, "creator": 1},
+                ),
+                (
+                    "tricount_recurring",
+                    {"$or": [{"payer": int(uid)}, {"added_by": int(uid)}]},
+                    None,
+                ),
+                ("secret_santa_sessions", self._my_santa_sessions(), {"participants": 0}),
                 # The newcomers they greeted: the message, never who else did.
                 ("welcome_greetings", {"greeters": uid}, {"expires_at": 1}),
             ]
@@ -210,6 +238,9 @@ class UserDataRepository:
             draws = await self._own_draws(db)
             if draws:
                 found["secret_santa_draw_results"] = draws
+            zunivers = await self._own_zunivers(db)
+            if zunivers:
+                found["coloc_reminders"] = [zunivers]
             if found:
                 guilds[guild_id] = found
         global_db = self._db(None)
@@ -219,7 +250,7 @@ class UserDataRepository:
             global_found["ai_usage"] = usage
         dm_sessions = (
             await global_db["secret_santa_sessions"]
-            .find({"participants": int(uid)}, {"participants": 0})
+            .find(self._my_santa_sessions(), {"participants": 0})
             .to_list()
         )
         if dm_sessions:
@@ -231,6 +262,10 @@ class UserDataRepository:
             global_found["secret_santa_participants"] = dm_entries
         return {"user_id": uid, "guilds": guilds, "global": global_found}
 
+    def _my_santa_sessions(self) -> dict[str, Any]:
+        """The Secret Santa sessions they take part in or organise."""
+        return {"$or": [{"participants": int(self.uid)}, {"created_by": int(self.uid)}]}
+
     async def _own_draws(self, db: Any) -> list[dict]:
         """The member's own pairs of each draw (who they give to, who gives to them)."""
         uid = int(self.uid)
@@ -239,6 +274,24 @@ class UserDataRepository:
             {**doc, "results": [pair for pair in doc.get("results", []) if uid in pair]}
             for doc in docs
         ]
+
+    async def _own_zunivers(self, db: Any) -> dict[str, Any] | None:
+        """The member's ZUnivers reminders and Ninja settings, out of the server's one document."""
+        doc = await db["coloc_reminders"].find_one({"_id": "current"}) or {}
+        mine: dict[str, Any] = {}
+        times = {
+            at: kinds
+            for at, by_kind in (doc.get("data") or {}).items()
+            if (kinds := [kind for kind, ids in by_kind.items() if self.uid in ids])
+        }
+        if times:
+            mine["reminders"] = times
+        if self.uid in (doc.get("ninja_users") or []):
+            mine["ninja_link"] = True
+        strategy = (doc.get("ninja_strategies") or {}).get(self.uid)
+        if strategy:
+            mine["ninja_strategy"] = strategy
+        return mine or None
 
     # --- Forget ---------------------------------------------------------------
 
@@ -260,7 +313,7 @@ class UserDataRepository:
         for name, query in _personal_filters(uid):
             result = await db[name].delete_many(query)
             report.add(report.deleted, f"{where}.{name}", result.deleted_count)
-        for name, fld, as_int in _AUTHOR_FIELDS:
+        for name, fld, as_int, _ in _AUTHOR_FIELDS:
             mine, nobody = (int(uid), NOBODY_INT) if as_int else (uid, NOBODY)
             result = await db[name].update_many({fld: mine}, {"$set": {fld: nobody}})
             report.add(report.anonymised, f"{where}.{name}", result.modified_count)
@@ -277,7 +330,14 @@ class UserDataRepository:
         # Entering is theirs alone: they are withdrawn (a drawn giveaway keeps its winners).
         result = await db["giveaways"].update_many({"entrants": uid}, {"$pull": {"entrants": uid}})
         report.add(report.deleted, f"{where}.giveaways.entrants", result.modified_count)
-        if await db["infractions"].count_documents({"user_id": uid}, limit=1):
+        # Vote reminders: their time stays for the others who chose it.
+        result = await db["reminders"].update_many(
+            {"user_ids": int(uid)}, {"$pull": {"user_ids": int(uid)}}
+        )
+        report.add(report.deleted, f"{where}.reminders", result.modified_count)
+        await db["reminders"].delete_many({"user_ids": []})
+        sanctions = {"$or": [{"user_id": uid}, {"moderator_id": uid}]}
+        if await db["infractions"].count_documents(sanctions, limit=1):
             report.kept.append(f"{where}.infractions")
         result = await db["xp_seasons"].update_many(
             {"top.user_id": uid},
@@ -291,7 +351,8 @@ class UserDataRepository:
             array_filters=[{"me.user_id": uid}],
         )
         report.add(report.anonymised, f"{where}.reports", result.modified_count)
-        if await db["reports"].count_documents({"author_id": uid}, limit=1):
+        reports = {"$or": [{"author_id": uid}, {"handled_by": uid}]}
+        if await db["reports"].count_documents(reports, limit=1):
             report.kept.append(f"{where}.reports")
         # Greeting someone is theirs alone: they leave the count.
         result = await db["welcome_greetings"].update_many(
@@ -307,6 +368,13 @@ class UserDataRepository:
             {"participants": uid, "is_drawn": {"$ne": True}}, {"$pull": {"participants": uid}}
         )
         report.add(report.deleted, f"{where}.secret_santa_sessions", result.modified_count)
+        # The organiser runs the session until the draw: nobody else could but an admin.
+        result = await db["secret_santa_sessions"].update_many(
+            {"created_by": uid, "is_drawn": True}, {"$set": {"created_by": NOBODY_INT}}
+        )
+        report.add(report.anonymised, f"{where}.secret_santa_sessions", result.modified_count)
+        if await db["secret_santa_sessions"].count_documents({"created_by": uid}, limit=1):
+            report.kept.append(f"{where}.secret_santa_sessions")
         drawn = [
             doc["_id"]
             async for doc in db["secret_santa_sessions"].find({"is_drawn": True}, {"_id": 1})
@@ -322,26 +390,29 @@ class UserDataRepository:
     async def _forget_tricount(self, db: Any, where: str, report: Report) -> None:
         """Anonymised once every balance of the member is zero, kept while one isn't."""
         uid = int(self.uid)
-        groups = await db["tricount_groups"].find({"members": uid}, {"_id": 1}).to_list()
-        group_ids = [g["_id"] for g in groups]
         involved = {"$or": [{"payer": uid}, {"participants": uid}, {"added_by": uid}]}
-        expense_groups = await db["tricount_expenses"].distinct("group_id", involved)
-        all_groups = list(dict.fromkeys([*group_ids, *expense_groups]))
-        for group_id in all_groups:
+        for group_id in await db["tricount_expenses"].distinct("group_id", involved):
             expenses = await db["tricount_expenses"].find({"group_id": group_id}).to_list()
             if compute_balances(expenses, []).get(uid, 0) != 0:
                 report.kept.append(f"{where}.tricount")
                 return
-        if not all_groups:
-            return
+        # Their recurring expenses first: one due now would name them again.
+        await db["tricount_recurring"].update_many(
+            {"active": True, "$or": [{"payer": uid}, {"added_by": uid}]},
+            {"$set": {"active": False}},
+        )
         result = await db["tricount_groups"].update_many(
             {"members": uid}, {"$pull": {"members": uid}}
         )
         count = result.modified_count
-        for fld in ("payer", "added_by"):
-            result = await db["tricount_expenses"].update_many(
-                {fld: uid}, {"$set": {fld: NOBODY_INT}}
-            )
+        for name, fld in (
+            ("tricount_groups", "creator"),
+            ("tricount_recurring", "payer"),
+            ("tricount_recurring", "added_by"),
+            ("tricount_expenses", "payer"),
+            ("tricount_expenses", "added_by"),
+        ):
+            result = await db[name].update_many({fld: uid}, {"$set": {fld: NOBODY_INT}})
             count += result.modified_count
         result = await db["tricount_expenses"].update_many(
             {"participants": uid},
@@ -363,6 +434,7 @@ class UserDataRepository:
 
 __all__ = [
     "NOBODY",
+    "NOBODY_INT",
     "Report",
     "UserDataRepository",
     "anonymous_key",

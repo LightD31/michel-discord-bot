@@ -3,6 +3,7 @@
 from features.userdata.departures import PURGE_DELAY, DeparturesRepository
 from features.userdata.repository import (
     NOBODY,
+    NOBODY_INT,
     Report,
     UserDataRepository,
     anonymous_key,
@@ -14,6 +15,7 @@ from features.userdata.repository import (
 
 __all__ = [
     "NOBODY",
+    "NOBODY_INT",
     "PURGE_DELAY",
     "DeparturesRepository",
     "Report",

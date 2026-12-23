@@ -21,16 +21,15 @@ export function addNameMapEntry(btn) {
     if (search) search.focus();
 }
 
-// One row of a ``keyvaluemap``: a role picker on the side that names a
-// role (``role_use``, the keys with ``role_keys``), a member picker for
-// keys that are members (``member_keys``), a text input otherwise.
-export function keyValueEntryHtml(roleUse, roleKeys, memberKeys, keyLabel, valueLabel, mapKey, mapValue) {
+// One row of a ``keyvaluemap``: a role picker for values that name a role
+// (``role_use``), a member picker for keys that are members (``member_keys``),
+// a text input otherwise.
+export function keyValueEntryHtml(roleUse, memberKeys, keyLabel, valueLabel, mapKey, mapValue) {
     const text = (side, label, val) => html`<input type="text" data-kvmap-field="${side}" value="${val}" placeholder="ex: ${String(label).toLowerCase()}">`;
     let keyCell = text('key', keyLabel, mapKey);
     let valueCell = text('value', valueLabel, mapValue);
     if (memberKeys) keyCell = raw(memberPickerHtml(mapKey, 'data-kvmap-field="key"'));
-    if (roleUse && roleKeys) keyCell = raw(rolePickerHtml(mapKey, 'data-kvmap-field="key"', roleUse));
-    if (roleUse && !roleKeys) valueCell = raw(rolePickerHtml(mapValue, 'data-kvmap-field="value"', roleUse));
+    if (roleUse) valueCell = raw(rolePickerHtml(mapValue, 'data-kvmap-field="value"', roleUse));
     return html`
             <div class="keyvaluemap-entry">
                 ${keyCell}
@@ -74,10 +73,10 @@ export const keyValueMapField = {
         const valueLabel = field.valueLabel || 'Valeur';
         return html`
             <div class="keyvaluemap-list" data-field="${key}" data-type="keyvaluemap" data-key-label="${keyLabel}" data-value-label="${valueLabel}"
-                data-role-use="${field.roleUse || ''}" data-role-keys="${field.roleKeys ? '1' : ''}" data-member-keys="${field.memberKeys ? '1' : ''}">
+                data-role-use="${field.roleUse || ''}" data-member-keys="${field.memberKeys ? '1' : ''}">
                 <div class="keyvaluemap-header"><span>${keyLabel}</span><span>${valueLabel}</span><span></span></div>
                 ${Object.entries(asMap(value)).map(([mapKey, mapValue]) => keyValueEntryHtml(field.roleUse || '',
-                    !!field.roleKeys, !!field.memberKeys, keyLabel, valueLabel, mapKey, String(mapValue)))}
+                    !!field.memberKeys, keyLabel, valueLabel, mapKey, String(mapValue)))}
             </div>
             <button type="button" class="btn-add-entry" data-click="addKeyValueMapEntry" data-click-args="${actionArgs(EL)}">+ Ajouter une entrée</button>`;
     },
@@ -95,7 +94,7 @@ export const keyValueMapField = {
 export function addKeyValueMapEntry(btn) {
     const list = btn.previousElementSibling;
     const d = list.dataset;
-    list.insertAdjacentHTML('beforeend', String(keyValueEntryHtml(d.roleUse || '', !!d.roleKeys, !!d.memberKeys,
+    list.insertAdjacentHTML('beforeend', String(keyValueEntryHtml(d.roleUse || '', !!d.memberKeys,
         d.keyLabel || 'Clé', d.valueLabel || 'Valeur', '', '')));
     const entry = list.lastElementChild;
     populateRolePickers(entry);

@@ -18,7 +18,7 @@ from collections.abc import Collection, Mapping
 from datetime import datetime
 from typing import Any
 
-from pymongo import ReturnDocument, UpdateOne
+from pymongo import DeleteMany, ReturnDocument, UpdateOne
 
 from src.core.db import GuildRepository, translates_db_errors
 
@@ -70,12 +70,21 @@ class SpotifyRepository(GuildRepository):
         return [doc async for doc in self._col(REMINDERS_COLLECTION).find()]
 
     @translates_db_errors
-    async def replace_reminders(self, docs: list[dict[str, Any]]) -> None:
-        """Wipe the reminders collection and insert the given documents."""
-        col = self._col(REMINDERS_COLLECTION)
-        await col.delete_many({})
-        for doc in docs:
-            await col.insert_one(doc)
+    async def save_reminders(self, changed: dict[str, list[int]], gone: list[str]) -> None:
+        """Set who is reminded at each time of *changed*, and drop the times *gone*.
+
+        In that order: stopped halfway, a member moved to the next day is
+        reminded twice, never forgotten.
+        """
+        await self._col(REMINDERS_COLLECTION).bulk_write(
+            [
+                *(
+                    UpdateOne({"_id": at}, {"$set": {"user_ids": ids}}, upsert=True)
+                    for at, ids in changed.items()
+                ),
+                DeleteMany({"_id": {"$in": gone}}),
+            ]
+        )
 
     # --- playlistItemsFull -------------------------------------------------
 
@@ -151,6 +160,26 @@ class SpotifyRepository(GuildRepository):
                 UpdateOne({"_id": song_id, "image": {"$exists": False}}, {"$set": {"image": url}})
                 for song_id, url in images.items()
             ]
+        )
+
+    @translates_db_errors
+    async def set_french_ids(self, french: Mapping[str, str | None]) -> None:
+        """Keep each song's id in France, or forget it (``None``: it is the song's own)."""
+        await self._col(PLAYLIST_COLLECTION).bulk_write(
+            [
+                UpdateOne(
+                    {"_id": song_id},
+                    {"$set": {"id_fr": id_fr}} if id_fr else {"$unset": {"id_fr": ""}},
+                )
+                for song_id, id_fr in french.items()
+            ]
+        )
+
+    @translates_db_errors
+    async def song_known_as(self, track_id: str) -> dict[str, Any] | None:
+        """The playlist's song with this Spotify id, its own or its French one."""
+        return await self._col(PLAYLIST_COLLECTION).find_one(
+            {"$or": [{"_id": track_id}, {"id_fr": track_id}]}
         )
 
     @translates_db_errors
