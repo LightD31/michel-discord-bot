@@ -21,6 +21,7 @@ from interactions.client.utils import timestamp_converter
 
 from features.spotify import MIN_VOTES, should_send_low_vote_reminder
 from features.spotify.songs import credit
+from features.spotify.streak import VoteStreak, member_streak_line, streak_line, streak_over_line
 from features.spotify.votes import (
     daily_outcome,
     pick_vote_track,
@@ -222,6 +223,10 @@ class DailyVoteMixin(SpotifyBase):
         tally = tally_daily_votes(votes["votes"], server.discord2name)
         outcome = daily_outcome(tally)
         total_votes = tally.total
+        streak = VoteStreak.of(server.vote_infos)
+        today = clock.local_now().strftime("%Y-%m-%d")
+        extensions = int(server.vote_infos.get("extensions") or 0)
+        tonight = streak.after(today, in_time=outcome != "extend" and not extensions)
         if outcome == "extend":
             new_time = self._next_vote_time()
             embed_original = copy_embed(message.embeds[0])
@@ -232,21 +237,29 @@ class DailyVoteMixin(SpotifyBase):
             embed_original.timestamp = Timestamp.fromdatetime(new_time)
             # Posted without its extract (Spotify had none to give then): try again.
             preview_file = await add_missing_preview(embed_original, track_id)
+            content = (
+                f"Pas assez de votes ({total_votes}/{MIN_VOTES}), "
+                f"le vote est prolongé de 24h !\n"
+                f"On **conserve** cette chanson dans la playlist ? "
+                f"(poke {credit(song['added_by'])})"
+            )
+            if server.shows_streak and (line := streak_over_line(streak, tonight)):
+                content += f"\n{line}"
             await edit_message_if_changed(
                 message,
-                content=(
-                    f"Pas assez de votes ({total_votes}/{MIN_VOTES}), "
-                    f"le vote est prolongé de 24h !\n"
-                    f"On **conserve** cette chanson dans la playlist ? "
-                    f"(poke {credit(song['added_by'])})"
-                ),
+                content=content,
                 embeds=[embed_original],
                 files=[preview_file] if preview_file else None,
                 logger=logger,
             )
             logger.info(f"Vote prolongé de 24h car seulement {total_votes} votes")
-            extensions = int(server.vote_infos.get("extensions") or 0) + 1
-            server.vote_infos["extensions"] = extensions
+            # Not for a vote opened today (``/nextvote``): its first day isn't over.
+            if server.shows_member_streaks and not extensions and votes.get("date") != today:
+                await server.repo.keep_first_voters(track_id)
+            extensions += 1
+            # A streak that ends does so once its end is said: had the edit failed,
+            # the run tried again would still have it to announce.
+            server.vote_infos.update({"extensions": extensions, **tonight.fields()})
             await self.save_voteinfos(server)
             if should_send_low_vote_reminder(extensions, server.vote_reminder_every_days):
                 await self._send_low_vote_reminder(
@@ -258,6 +271,9 @@ class DailyVoteMixin(SpotifyBase):
             "keep : %s\nremove : %s\nmenfou : %s", tally.conserver, tally.supprimer, tally.menfou
         )
 
+        # Counted before the closing, saved with it: if the closing fails half-way
+        # (the song already gone), the run tried again finds the evening counted.
+        server.vote_infos.update(tonight.fields())
         await self._unpin_daily_vote(server, message)
         await self._delete_low_vote_reminder(server, channel)
         await self._close_daily_vote(server, message, track_id, song, track, tally, outcome)
@@ -430,11 +446,14 @@ class DailyVoteMixin(SpotifyBase):
             time=self._next_vote_time(),
             guild_id=server.guild_id,
         )
+        content = (
+            f"On **conserve** cette chanson dans la playlist ? (poke {credit(song['added_by'])})"
+        )
+        line = streak_line(VoteStreak.of(server.vote_infos))
+        if line and server.shows_streak:
+            content += f"\n{line}"
         message = await channel.send(
-            content=(
-                f"On **conserve** cette chanson dans la playlist ? "
-                f"(poke {credit(song['added_by'])})"
-            ),
+            content=content,
             embeds=[embed],
             components=daily_vote_buttons(),
             files=[file] if file else None,
@@ -508,10 +527,11 @@ class DailyVoteMixin(SpotifyBase):
         if choice == "annuler":
             await ctx.send("Ton vote a bien été annulé ! 🗳️", ephemeral=True)
         else:
-            await ctx.send(
-                f"Ton vote pour **{choice}** cette musique a bien été pris en compte ! 🗳️",
-                ephemeral=True,
-            )
+            answer = f"Ton vote pour **{choice}** cette musique a bien été pris en compte ! 🗳️"
+            if server.shows_member_streaks:
+                line = member_streak_line(await server.repo.votes_in_a_row(user_id))
+                answer += f"\n{line}" if line else ""
+            await ctx.send(answer, ephemeral=True)
 
     async def upgrade_daily_vote_buttons(self, server: ServerData) -> bool:
         """Give the open poll the prefixed buttons, once (P48); whether it was edited.

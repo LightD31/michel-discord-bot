@@ -17,6 +17,7 @@ from features.spotify.votes import (
     tally_add_votes,
     tally_daily_votes,
 )
+from src.core import clock
 
 NAMES = {"1": "Jean"}
 
@@ -171,6 +172,12 @@ async def test_closing_the_daily_vote(votes_mod, monkeypatch, outcome, state):
 CLOSED = {"message_id": None, "track_id": None, "extensions": 0, "reminder_message_id": None}
 
 
+def counted(streak, best=None):
+    """The streak's fields in ``vote_infos`` after tonight's run."""
+    today = clock.local_now().strftime("%Y-%m-%d")
+    return {"streak": streak, "best_streak": best or streak, "streak_day": today}
+
+
 def daily_harness(
     votes_mod,
     *,
@@ -182,6 +189,8 @@ def daily_harness(
     votes=None,
     embeds=(),
     message_gone=False,
+    extensions=2,
+    opened="2026-12-01",
 ):
     """A DailyVoteMixin stand-in around one guild whose daily vote is due (B07)."""
     events: list = []
@@ -207,7 +216,10 @@ def daily_harness(
 
     class Repo:
         async def get_votes_doc(self, track_id):
-            return {"votes": votes}
+            return {"votes": votes, "date": opened}
+
+        async def keep_first_voters(self, track_id):
+            events.append("first voters")
 
         async def get_playlist_item(self, track_id):
             return song
@@ -251,8 +263,10 @@ def daily_harness(
         spotify=spotify,
         connected=spotify is not None,
         discord2name={},
-        vote_infos={"message_id": "9", "track_id": "t", "extensions": 2},
+        vote_infos={"message_id": "9", "track_id": "t", "extensions": extensions},
         daily_vote=daily_vote,
+        shows_streak=True,
+        shows_member_streaks=True,
         vote_reminder_every_days=0,
     )
     return harness, server, events
@@ -274,7 +288,7 @@ async def test_a_failed_opening_leaves_no_closed_vote_behind(votes_mod):
     with pytest.raises(RuntimeError):
         await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
 
-    assert events == ["unpin", "close", ("saved", CLOSED), "start"]
+    assert events == ["unpin", "close", ("saved", CLOSED | counted(0)), "start"]
 
 
 async def test_a_deleted_poll_gives_way_to_the_next_vote(votes_mod):
@@ -301,7 +315,7 @@ async def test_a_failed_unpin_still_closes_the_vote(votes_mod):
 
     await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
 
-    assert events == ["unpin", "close", ("saved", CLOSED), "start"]
+    assert events == ["unpin", "close", ("saved", CLOSED | counted(0)), "start"]
 
 
 def retry_harness(votes_mod, *, outcomes):
@@ -516,3 +530,161 @@ async def test_an_extended_vote_gets_the_extract_it_was_posted_without(
     assert field.value.count("Écouter un extrait") == 1
     assert ("https://p/2" in field.value) == fetched
     assert server.vote_infos["extensions"] == 3
+
+
+@pytest.fixture
+def extended(votes_mod, monkeypatch):
+    """Run the daily vote for a poll short of votes, in a streak of 23."""
+
+    async def fake_edit(message, **kwargs):
+        edits.append(kwargs["content"])
+
+    async def no_preview(embed, track_id):
+        return None
+
+    async def track(track_id, market):
+        return {}
+
+    edits: list = []
+    monkeypatch.setattr(votes_mod, "edit_message_if_changed", fake_edit)
+    monkeypatch.setattr(votes_mod, "add_missing_preview", no_preview)
+
+    def make(**kwargs):
+        harness, server, events = daily_harness(
+            votes_mod,
+            song={"_id": "t", "added_by": "1"},
+            spotify=SimpleNamespace(track=track),
+            votes={"1": "conserver"},
+            embeds=[poll_embed("BANG!!!")],
+            extensions=0,
+            **kwargs,
+        )
+        server.vote_infos.update({"streak": 23, "best_streak": 41, "streak_day": "2026-01-01"})
+        run = lambda: votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)  # noqa: E731
+        return run, server, events
+
+    return make, edits
+
+
+async def test_an_extension_ends_the_streak_and_says_so_once(extended):
+    make, edits = extended
+    run, server, _ = make()
+    await run()
+    server.vote_infos["streak_day"] = "2026-01-02"  # the evening after, short of votes again
+    await run()
+    assert server.vote_infos.items() >= counted(0, 41).items()
+    assert "La série s'arrête à 23." in edits[0]
+    assert "série" not in edits[1]
+
+
+async def test_who_voted_in_time_is_kept_at_the_first_extension_alone(extended):
+    make, _ = extended
+    run, server, events = make()
+    await run()
+    await run()
+    assert events.count("first voters") == 1
+
+
+async def test_a_vote_opened_the_same_day_costs_no_member_their_streak(extended):
+    """``/nextvote`` run twice: the vote it opened is extended before anyone could vote."""
+    make, _ = extended
+    run, _, events = make(opened=clock.local_now().strftime("%Y-%m-%d"))
+    await run()
+    assert "first voters" not in events
+
+
+@pytest.mark.parametrize(("server_wide", "members"), [(True, False), (False, True)])
+async def test_each_streak_has_its_own_switch(extended, server_wide, members):
+    make, edits = extended
+    run, server, events = make()
+    server.shows_streak, server.shows_member_streaks = server_wide, members
+    await run()
+    assert ("La série" in edits[0]) is server_wide
+    assert ("first voters" in events) is members
+
+
+async def test_a_closing_tried_again_counts_the_evening_once(votes_mod):
+    async def track(track_id, market):
+        return {}
+
+    harness, server, events = daily_harness(
+        votes_mod,
+        song={"_id": "t", "added_by": "1"},
+        spotify=SimpleNamespace(track=track),
+        extensions=0,
+    )
+    server.vote_infos.update({"streak": 4, "best_streak": 4, "streak_day": "2026-01-01"})
+    close = harness._close_daily_vote
+
+    async def outage(*args):
+        raise ConnectionResetError(104, "Connection reset by peer")
+
+    harness._close_daily_vote = outage
+    with pytest.raises(ConnectionResetError):
+        await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
+    harness._close_daily_vote = close
+    await votes_mod.DailyVoteMixin._randomvote_for_server(harness, server)
+
+    assert events[-2:] == [("saved", CLOSED | counted(5)), "start"]
+
+
+@pytest.mark.parametrize(
+    ("streak", "switched_on", "shown"), [(2, True, False), (23, True, True), (23, False, False)]
+)
+async def test_a_new_vote_shows_the_streak(votes_mod, monkeypatch, streak, switched_on, shown):
+    sent: list = []
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    async def fake_embed_song(**kwargs):
+        return "embed", None
+
+    async def track_of(server, song):
+        return {"name": "BANG!!!", "artists": [{"name": "AJR"}]}
+
+    class Channel:
+        async def send(self, **kwargs):
+            sent.append(kwargs["content"])
+            return SimpleNamespace(id=10, pin=nothing)
+
+        purge = nothing
+
+    async def fetch_guild_channel(*args):
+        return Channel()
+
+    class Repo:
+        async def playlist_track_ids(self):
+            return ["t"]
+
+        async def voted_track_ids(self):
+            return []
+
+        async def get_playlist_item(self, track_id):
+            return {"_id": "t", "added_by": "1"}
+
+        init_vote_doc = nothing
+
+    monkeypatch.setattr(votes_mod, "embed_song", fake_embed_song)
+    monkeypatch.setattr(votes_mod, "track_of", track_of)
+    monkeypatch.setattr(votes_mod, "fetch_guild_channel", fetch_guild_channel)
+    kept = {"streak": streak, "best_streak": 41, "streak_day": "2026-12-01"}
+    server = SimpleNamespace(
+        guild_id="1",
+        channel_id="5",
+        repo=Repo(),
+        vote_infos=dict(kept),
+        daily_vote=True,
+        shows_streak=switched_on,
+    )
+    harness = SimpleNamespace(
+        bot=None,
+        save_voteinfos=nothing,
+        _next_vote_time=lambda: datetime(2026, 12, 2, 19, tzinfo=UTC),
+    )
+
+    await votes_mod.DailyVoteMixin._start_new_vote(harness, server)
+
+    assert ("🔥 **23 votes d'affilée**" in sent[0]) is shown
+    assert server.vote_infos["message_id"] == "10"
+    assert server.vote_infos.items() >= kept.items()

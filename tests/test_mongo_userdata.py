@@ -238,7 +238,7 @@ NAMED: dict[str, dict] = {
     "polls": {"author_id": ME, "votes": {ME: [0]}},
     "suggestions": {"author_id": ME, "decided_by": ME, "votes": {ME: "up"}},
     "playlistItemsFull": {"_id": "t", "added_by": ME},
-    "votes": {"_id": "t", "added_by": ME, "votes": {ME: "conserver"}},
+    "votes": {"_id": "t", "added_by": ME, "votes": {ME: "conserver"}, "first_voters": [ME]},
     "addwithvotes": {"_id": "t", "author_id": int(ME), "votes": {ME: "yes"}},
     "ai_comparisons": {"asker_id": ME, "votes": {ME: "gpt"}},
     "starboard": {"_id": "m", "author_id": ME},

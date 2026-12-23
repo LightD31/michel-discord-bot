@@ -316,6 +316,8 @@
                 "spotifyClientId": "",
                 "spotifyClientSecret": "",
                 "voteEnabled": false,
+                "voteStreakEnabled": false,
+                "voteMemberStreakEnabled": false,
                 "voteReminderEveryDays": 0,
                 "voteReminderRoleId": "",
                 "spotifyChannelId": "",

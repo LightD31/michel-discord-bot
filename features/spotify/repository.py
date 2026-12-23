@@ -6,7 +6,8 @@ extension. Collections live in each guild's database:
 - ``playlistItemsFull`` — the playlist itself (``songs.py``); every service copies it.
 - ``playlist_removed``  — when each song that left the playlist did.
 - ``votes``             — daily keep/remove poll archive (one doc per track).
-- ``vote_infos``        — pointer to the current poll (single ``current`` doc).
+- ``vote_infos``        — pointer to the current poll, and the server's streak of votes
+  in a row (``streak.py``; single ``current`` doc).
 - ``snapshot``          — the playlist's total duration / length, as the recap last showed them.
 - ``reminders``         — vote reminder times and subscribed user ids.
 - ``addwithvotes``      — pending add-with-vote polls.
@@ -18,7 +19,7 @@ from collections.abc import Collection, Mapping
 from datetime import datetime
 from typing import Any
 
-from pymongo import DeleteMany, ReturnDocument, UpdateOne
+from pymongo import DESCENDING, DeleteMany, ReturnDocument, UpdateOne
 
 from src.core.db import GuildRepository, translates_db_errors
 
@@ -232,6 +233,41 @@ class SpotifyRepository(GuildRepository):
     async def find_vote_docs(self, query: dict[str, Any]) -> dict[str, dict[str, Any]]:
         """Return vote documents matching ``query``, keyed by ``_id``."""
         return {item["_id"]: item async for item in self._col(VOTES_COLLECTION).find(query)}
+
+    @translates_db_errors
+    async def keep_first_voters(self, track_id: str) -> None:
+        """Note who voted before the vote's first extension; a second call changes nothing."""
+        voters = {"$map": {"input": {"$objectToArray": "$votes"}, "in": "$$this.k"}}
+        await self._col(VOTES_COLLECTION).update_one(
+            {"_id": track_id, "first_voters": {"$exists": False}},
+            [{"$set": {"first_voters": voters}}],
+        )
+
+    @translates_db_errors
+    async def votes_in_a_row(self, user_id: str) -> int:
+        """How many of the latest daily votes *user_id* took part in, in time.
+
+        An extended vote counts for those who voted by its first evening
+        (``first_voters``) and stops the count of anyone else, even if they
+        voted since. A vote never extended nor closed (still open, or its song
+        left the playlist) isn't held against those who didn't vote.
+        """
+        if not user_id.isdigit():
+            raise ValueError(f"not a Discord id: {user_id!r}")
+        cursor = (
+            self._col(VOTES_COLLECTION)
+            .find({}, {"state": 1, "first_voters": 1, f"votes.{user_id}": 1})
+            .sort("date", DESCENDING)
+        )
+        streak = 0
+        async for doc in cursor:
+            first_voters = doc.get("first_voters")
+            voted = bool((doc.get("votes") or {}).get(user_id))
+            if voted and (first_voters is None or user_id in first_voters):
+                streak += 1
+            elif doc.get("state") or first_voters is not None:
+                break
+        return streak
 
     @translates_db_errors
     async def init_vote_doc(self, track_id: str, fields: dict[str, Any]) -> None:
