@@ -45,7 +45,7 @@ STORES: dict[str, dict[str, str]] = {
         "votes.*": "anonymised",
     },
     "playlistItemsFull": {"added_by": "anonymised"},
-    "votes": {"added_by": "anonymised", "votes.*": "anonymised"},
+    "votes": {"added_by": "anonymised", "votes.*": "anonymised", "first_voters": "deleted"},
     "addwithvotes": {"author_id": "anonymised", "votes.*": "anonymised"},
     "ai_comparisons": {"asker_id": "anonymised", "votes.*": "anonymised"},
     "starboard": {"author_id": "anonymised"},

@@ -1,18 +1,18 @@
 """La série: how many daily votes in a row, for the server and for each member.
 
-The server's streak grows when a vote closes
-with :data:`~features.spotify.vote_reminder.MIN_VOTES` votes or more, holds while
-a vote is extended but somebody voted on it (whoever voted on the first day did
-their part), and ends the evening a vote has no vote at all. An evening with
-nothing to close (every song voted on, the daily vote off, the song gone)
-changes nothing.
+Two streaks, each with its own switch on the dashboard:
 
-Kept with the open poll, in ``vote_infos``.
+* the server's grows when a vote closes on its first evening, with
+  :data:`~features.spotify.vote_reminder.MIN_VOTES` votes or more. A vote
+  extended for lack of them ends it, and doesn't start the next one. Kept with
+  the open poll, in ``vote_infos``;
+* a member's is the votes they took part in, in time, without missing one. When
+  a vote is extended, whoever hadn't voted by its first evening loses theirs;
+  those who had keep it. Counted from the votes already stored
+  (``SpotifyRepository.votes_in_a_row``) and shown to them alone.
 
-A member's streak is the votes they took part in without missing one, counted
-from the votes already stored (``SpotifyRepository.votes_in_a_row``) and shown to
-them alone. A vote extended over several evenings is one vote: what the others
-do never breaks it.
+An evening with nothing to close (every song voted on, the daily vote off, the
+song gone) changes neither.
 """
 
 from __future__ import annotations
@@ -20,8 +20,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
-
-from features.spotify.vote_reminder import MIN_VOTES
 
 #: The streak is shown from this many votes on: before that, it isn't one yet.
 SHOWN_FROM = 3
@@ -48,20 +46,20 @@ class VoteStreak:
         """What ``vote_infos`` keeps of it."""
         return {"streak": self.current, "best_streak": self.best, "streak_day": self.day}
 
-    def after(self, day: str, votes: int) -> VoteStreak:
-        """The streak once the vote of the evening of *day* got *votes* votes.
+    def after(self, day: str, *, in_time: bool) -> VoteStreak:
+        """The streak after the evening of *day*: its vote closed *in_time*, or was extended.
 
         An evening changes it once: a run tried again after an outage, or a
         second vote closed by hand the same day, leaves it as it is.
         """
-        if day == self.day or 0 < votes < MIN_VOTES:
+        if day == self.day:
             return self
-        current = self.current + 1 if votes else 0
+        current = self.current + 1 if in_time else 0
         return VoteStreak(current=current, best=max(self.best, current), day=day)
 
 
 def streak_line(streak: VoteStreak) -> str | None:
-    """The line under the open vote, ``None`` while the streak is too short to show."""
+    """The line under a new vote, ``None`` while the streak is too short to show."""
     if streak.current < SHOWN_FROM:
         return None
     record = (
@@ -69,17 +67,14 @@ def streak_line(streak: VoteStreak) -> str | None:
         if streak.best > streak.current
         else "On n'a jamais fait mieux."
     )
-    return f"🔥 **{streak.current} votes d'affilée** sans un soir vide. {record}"
+    return f"🔥 **{streak.current} votes d'affilée** sans prolongation. {record}"
 
 
 def streak_over_line(before: VoteStreak, after: VoteStreak) -> str | None:
-    """The line under a vote nobody voted on, when it ended a streak that was shown."""
+    """The line under a vote whose extension ended a streak that was shown."""
     if after.current or before.current < SHOWN_FROM:
         return None
-    return (
-        f"💔 Personne n'a voté : la série s'arrête à {before.current}. "
-        "On repart de zéro, sans rancune."
-    )
+    return f"💔 La série s'arrête à {before.current}. On repart de zéro, sans rancune."
 
 
 def member_streak_line(votes: int) -> str | None:

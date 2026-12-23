@@ -182,6 +182,12 @@ class UserDataRepository:
                 ("giveaways", {"winners": uid}, {"winners": 0}),
                 # The giveaways they entered, never who else did.
                 ("giveaways", {"entrants": uid}, {"entrants": 0, "winners": 0}),
+                # The extended votes they had voted on in time, never who else had.
+                (
+                    "votes",
+                    {"first_voters": uid},
+                    {"first_voters": {"$elemMatch": {"$eq": uid}}},
+                ),
                 ("infractions", {"user_id": uid}, None),
                 # The sanctions they gave and the reports they handled, never against whom.
                 (
@@ -330,6 +336,10 @@ class UserDataRepository:
         # Entering is theirs alone: they are withdrawn (a drawn giveaway keeps its winners).
         result = await db["giveaways"].update_many({"entrants": uid}, {"$pull": {"entrants": uid}})
         report.add(report.deleted, f"{where}.giveaways.entrants", result.modified_count)
+        result = await db["votes"].update_many(
+            {"first_voters": uid}, {"$pull": {"first_voters": uid}}
+        )
+        report.add(report.deleted, f"{where}.votes.first_voters", result.modified_count)
         # Vote reminders: their time stays for the others who chose it.
         result = await db["reminders"].update_many(
             {"user_ids": int(uid)}, {"$pull": {"user_ids": int(uid)}}

@@ -224,7 +224,9 @@ class DailyVoteMixin(SpotifyBase):
         outcome = daily_outcome(tally)
         total_votes = tally.total
         streak = VoteStreak.of(server.vote_infos)
-        tonight = streak.after(clock.local_now().strftime("%Y-%m-%d"), total_votes)
+        today = clock.local_now().strftime("%Y-%m-%d")
+        extensions = int(server.vote_infos.get("extensions") or 0)
+        tonight = streak.after(today, in_time=outcome != "extend" and not extensions)
         if outcome == "extend":
             new_time = self._next_vote_time()
             embed_original = copy_embed(message.embeds[0])
@@ -241,7 +243,7 @@ class DailyVoteMixin(SpotifyBase):
                 f"On **conserve** cette chanson dans la playlist ? "
                 f"(poke {credit(song['added_by'])})"
             )
-            if line := streak_over_line(streak, tonight) or streak_line(tonight):
+            if server.shows_streak and (line := streak_over_line(streak, tonight)):
                 content += f"\n{line}"
             await edit_message_if_changed(
                 message,
@@ -251,7 +253,10 @@ class DailyVoteMixin(SpotifyBase):
                 logger=logger,
             )
             logger.info(f"Vote prolongé de 24h car seulement {total_votes} votes")
-            extensions = int(server.vote_infos.get("extensions") or 0) + 1
+            # Not for a vote opened today (``/nextvote``): its first day isn't over.
+            if server.shows_member_streaks and not extensions and votes.get("date") != today:
+                await server.repo.keep_first_voters(track_id)
+            extensions += 1
             # A streak that ends does so once its end is said: had the edit failed,
             # the run tried again would still have it to announce.
             server.vote_infos.update({"extensions": extensions, **tonight.fields()})
@@ -444,7 +449,8 @@ class DailyVoteMixin(SpotifyBase):
         content = (
             f"On **conserve** cette chanson dans la playlist ? (poke {credit(song['added_by'])})"
         )
-        if line := streak_line(VoteStreak.of(server.vote_infos)):
+        line = streak_line(VoteStreak.of(server.vote_infos))
+        if line and server.shows_streak:
             content += f"\n{line}"
         message = await channel.send(
             content=content,
@@ -522,8 +528,9 @@ class DailyVoteMixin(SpotifyBase):
             await ctx.send("Ton vote a bien été annulé ! 🗳️", ephemeral=True)
         else:
             answer = f"Ton vote pour **{choice}** cette musique a bien été pris en compte ! 🗳️"
-            if line := member_streak_line(await server.repo.votes_in_a_row(user_id)):
-                answer += f"\n{line}"
+            if server.shows_member_streaks:
+                line = member_streak_line(await server.repo.votes_in_a_row(user_id))
+                answer += f"\n{line}" if line else ""
             await ctx.send(answer, ephemeral=True)
 
     async def upgrade_daily_vote_buttons(self, server: ServerData) -> bool:

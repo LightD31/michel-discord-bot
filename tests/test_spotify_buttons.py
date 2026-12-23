@@ -106,6 +106,7 @@ def daily(spotify, monkeypatch):
         repo=repo,
         vote_infos={"message_id": "9", "track_id": "t"},
         discord2name={"7": "Alice", "8": "Bob"},
+        shows_member_streaks=True,
     )
 
     async def ensure_state(s):
@@ -124,7 +125,9 @@ def daily(spotify, monkeypatch):
         await spotify.daily.DailyVoteMixin.on_daily_vote.callback(harness, ctx)
         return ctx
 
-    return SimpleNamespace(click=click, poll=poll, repo=repo, cooldown=cooldown, harness=harness)
+    return SimpleNamespace(
+        click=click, poll=poll, repo=repo, cooldown=cooldown, harness=harness, server=server
+    )
 
 
 async def test_a_vote_is_recorded_and_counted_on_the_poll(daily):
@@ -148,6 +151,9 @@ async def test_a_voter_alone_sees_their_streak(daily):
     assert "Ta série : **12 votes d'affilée**" in ctx.replies[0]["content"]
     assert ctx.replies[0]["ephemeral"]
     ctx = await daily.click("annuler")
+    assert "série" not in ctx.replies[0]["content"]
+    daily.server.shows_member_streaks = False
+    ctx = await daily.click("conserver")
     assert "série" not in ctx.replies[0]["content"]
 
 

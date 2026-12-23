@@ -118,6 +118,25 @@ class SpotifyConfig(SchemaBase):
             "autre ne s'ouvre ; `/musique proposer` n'en dépend pas."
         ),
     )
+    voteStreakEnabled: bool = ui(
+        "Série du serveur",
+        "boolean",
+        default=False,
+        description=(
+            "Sous le vote du jour, le nombre de votes d'affilée bouclés dès le premier soir, "
+            "et le record. Un vote prolongé remet la série à zéro."
+        ),
+    )
+    voteMemberStreakEnabled: bool = ui(
+        "Série de chaque membre",
+        "boolean",
+        default=False,
+        description=(
+            "Dans la réponse privée à son vote, chaque membre voit sa série de votes d'affilée. "
+            "Quand un vote est prolongé, seuls les membres qui avaient voté le premier jour "
+            "gardent leur série."
+        ),
+    )
     voteReminderEveryDays: int = ui(
         "Rappel si pas assez de votes (jours)",
         "number",
@@ -536,6 +555,16 @@ class ServerData:
     def daily_vote(self) -> bool:
         """Whether the server holds the daily keep-or-remove vote (``voteEnabled``)."""
         return self._config.get("voteEnabled") is True
+
+    @property
+    def shows_streak(self) -> bool:
+        """Whether the vote shows the server's streak (``voteStreakEnabled``)."""
+        return self._config.get("voteStreakEnabled") is True
+
+    @property
+    def shows_member_streaks(self) -> bool:
+        """Whether a voter sees their own streak (``voteMemberStreakEnabled``)."""
+        return self._config.get("voteMemberStreakEnabled") is True
 
     @property
     def channel_id(self) -> str | None:

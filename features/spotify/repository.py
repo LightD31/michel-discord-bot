@@ -235,25 +235,37 @@ class SpotifyRepository(GuildRepository):
         return {item["_id"]: item async for item in self._col(VOTES_COLLECTION).find(query)}
 
     @translates_db_errors
-    async def votes_in_a_row(self, user_id: str) -> int:
-        """How many of the latest daily votes *user_id* took part in without missing one.
+    async def keep_first_voters(self, track_id: str) -> None:
+        """Note who voted before the vote's first extension; a second call changes nothing."""
+        voters = {"$map": {"input": {"$objectToArray": "$votes"}, "in": "$$this.k"}}
+        await self._col(VOTES_COLLECTION).update_one(
+            {"_id": track_id, "first_voters": {"$exists": False}},
+            [{"$set": {"first_voters": voters}}],
+        )
 
-        A vote extended over several evenings is one document, so one vote. One
-        that never closed (still open, or its song left the playlist) is counted
-        when they voted on it and never held against them.
+    @translates_db_errors
+    async def votes_in_a_row(self, user_id: str) -> int:
+        """How many of the latest daily votes *user_id* took part in, in time.
+
+        An extended vote counts for those who voted by its first evening
+        (``first_voters``) and stops the count of anyone else, even if they
+        voted since. A vote never extended nor closed (still open, or its song
+        left the playlist) isn't held against those who didn't vote.
         """
         if not user_id.isdigit():
             raise ValueError(f"not a Discord id: {user_id!r}")
         cursor = (
             self._col(VOTES_COLLECTION)
-            .find({}, {"state": 1, f"votes.{user_id}": 1})
+            .find({}, {"state": 1, "first_voters": 1, f"votes.{user_id}": 1})
             .sort("date", DESCENDING)
         )
         streak = 0
         async for doc in cursor:
-            if (doc.get("votes") or {}).get(user_id):
+            first_voters = doc.get("first_voters")
+            voted = bool((doc.get("votes") or {}).get(user_id))
+            if voted and (first_voters is None or user_id in first_voters):
                 streak += 1
-            elif doc.get("state"):
+            elif doc.get("state") or first_voters is not None:
                 break
         return streak
 
