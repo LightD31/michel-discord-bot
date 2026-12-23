@@ -45,17 +45,15 @@ from src.webui.auth import configured_developer_ids
 from ._base import SpotifyBase
 from ._common import (
     DEV_GUILD,
-    SERVERS,
     TOO_FAST,
-    EmbedType,
     ServerData,
-    add_missing_preview,
-    embed_message_vote,
-    embed_song,
+    active_servers,
     has_legacy_ids,
+    is_active,
     track_of,
     vote_cooldown,
 )
+from ._embeds import EmbedType, add_missing_preview, embed_message_vote, embed_song
 
 logger = logutil.init_logger(__name__)
 
@@ -107,7 +105,7 @@ class DailyVoteMixin(SpotifyBase):
     @Task.create(TimeTrigger(hour=20, minute=0, utc=False))
     async def randomvote(self):
         """Daily keep/remove poll — closes the previous one and opens the next."""
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 await self._run_daily_vote(server)
 
@@ -149,6 +147,8 @@ class DailyVoteMixin(SpotifyBase):
         """
         for attempt, delay in enumerate(DAILY_RETRY_DELAYS, start=1):
             await asyncio.sleep(delay)
+            if not is_active(server):
+                return  # switched off, or its data deleted, since the run failed
             with log_context.scope(guild_id=server.guild_id):
                 state = daily_vote_state(server)
                 if due is not None and state != due and state[0] is not None:
@@ -191,6 +191,18 @@ class DailyVoteMixin(SpotifyBase):
         if channel is None:
             raise LookupError(f"salon {server.channel_id} introuvable")
         message = await channel.fetch_message(message_id)
+        if message is None:
+            # Deleted, or left in the channel used before: nobody can vote on it any
+            # more, and reading it failed at every run. The next vote opens.
+            logger.warning(
+                "Serveur %s : le message du vote en cours (%s) n'existe plus, nouveau vote",
+                server.guild_id,
+                message_id,
+            )
+            await self._delete_low_vote_reminder(server, channel)
+            await self._forget_daily_vote(server)
+            await self._start_new_vote(server)
+            return
         logger.debug("message : %s", str(message.id))
         votes = await server.repo.get_votes_doc(track_id)
         song = await server.repo.get_playlist_item(track_id)

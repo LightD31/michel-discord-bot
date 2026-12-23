@@ -6,10 +6,11 @@ empty stats, then a second live message at the real start. The match page
 settles it: a countdown there means the match hasn't started.
 """
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from discord_fakes import FakeMessage
+from discord_fakes import FakeBot, FakeChannel, FakeGuild, FakeMessage
 
 from extensions.vlrgg import VlrggExtension
 from extensions.vlrgg import notifications as vlrgg_notifications
@@ -254,3 +255,34 @@ async def test_a_delayed_match_listed_live_is_not_announced(monkeypatch) -> None
 
     assert data["live"] == []
     assert [m["match_id"] for m in data["upcoming"]] == ["794461"]
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+async def test_a_live_match_whose_message_was_deleted_is_not_restored(monkeypatch, deleted):
+    """Kept with no message, it was neither edited nor posted again."""
+    guild = FakeGuild(1)
+    channel = guild.add_channel(FakeChannel(10))
+    if not deleted:
+        channel.messages[20] = FakeMessage(20, channel=channel)
+    harness = Harness(monkeypatch)
+    harness.ext.bot = FakeBot(guild)
+    harness.team.live_messages.clear()
+    harness.team.ongoing_matches.clear()
+
+    class Repo:
+        async def load_all(self):
+            return [
+                {
+                    "_id": MATCH_ID,
+                    "team_name": "Mandatory",
+                    "channel_id": "10",
+                    "message_id": "20",
+                    "match_data": SEGMENT,
+                }
+            ]
+
+    harness.ext._live_repo = lambda server_id: Repo()
+    await harness.ext._restore_live_state("1", SimpleNamespace(teams={"Mandatory": harness.team}))
+    assert harness.deleted_docs == ([MATCH_ID] if deleted else [])
+    assert (MATCH_ID in harness.team.live_messages) is not deleted
+    assert (MATCH_ID in harness.team.ongoing_matches) is not deleted

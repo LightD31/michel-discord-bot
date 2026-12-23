@@ -430,7 +430,7 @@ class BirthdayExtension(Extension):
             log_failure(logger, "Critical error in anniversaire_check task: %s", e)
 
     async def _process_birthday(self, entry: BirthdayEntry, guild_id: int) -> None:
-        now_tz = datetime.now(ZoneInfo(entry.timezone))
+        now_tz = clock.fired_for().astimezone(ZoneInfo(entry.timezone))
         if is_birthday(entry, now_tz.date()):
             await self._handle_birthday_celebration(entry, guild_id, now_tz)
         else:

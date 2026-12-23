@@ -10,11 +10,17 @@ first copy was.
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 
-def plan_duplicate_removal(track_ids: Sequence[str | None]) -> list[tuple[str, int]]:
+def plan_duplicate_removal(
+    track_ids: Sequence[str | None], known: Collection[str]
+) -> list[tuple[str, int]]:
     """Return the ``(track_id, position)`` re-insertions that dedupe *track_ids*.
+
+    Only the tracks in *known*, the songs of the bot's own playlist, are deduped:
+    if Spotify fails between the removal and the re-insertion, the next run puts
+    them back. Another one would be lost; it is deduped once it has joined.
 
     Apply them in order: remove every occurrence of ``track_id``, then insert
     it back at ``position``. Each position accounts for the operations before
@@ -26,7 +32,7 @@ def plan_duplicate_removal(track_ids: Sequence[str | None]) -> list[tuple[str, i
     ids = list(track_ids)
     plan: list[tuple[str, int]] = []
     for track_id in dict.fromkeys(track_ids):
-        if track_id is None or counts[track_id] < 2:
+        if track_id is None or track_id not in known or counts[track_id] < 2:
             continue
         first = ids.index(track_id)
         ids = [i for i in ids if i != track_id]

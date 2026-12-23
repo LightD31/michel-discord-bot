@@ -22,6 +22,7 @@ Recognised widget types (``type=`` on ``ui()``):
     member (a member, picked by name), account / accountlist (Discord accounts
     by id, named back: the global settings' owner and developers), channellist, rolelist (several
     channels / roles, picked by name), choice (one of ``choices``, a list),
+    guildlist (servers of the bot, ticked in a list: a global setting),
     list, list:number, dict, messagelist, embedlist, commandlist, keyvaluemap,
     spotifymap, streamermap, youtubechannelmap, rssfeedmap, teams,
     discord2name, models, text (multi-line string), aimodel (configured AI model key).
@@ -584,12 +585,14 @@ EXTENSION_SECTIONS: dict[str, str] = {
     "NanoGPT": "compareai",
     "OpenRouter": "compareai",
     "backup": "backup",
+    "deezer": "spotify",
     "metrics": "metrics",
     "olympics": "olympics",
     "raiderio": "mdi",
     "rss": "rss",
     "uptimeKuma": "uptime",
     "vlrgg": "vlrgg",
+    "youtube": "youtube",
     "zevent": "zevent",
     "zunivers": "zunivers",
     "zuniversNinja": "zunivers",
@@ -706,6 +709,25 @@ class ErrorReportingSection(SchemaBase):
         "string",
         default="production",
         description="Nom de l'environnement affiché sur chaque erreur remontée.",
+    )
+
+
+@register_section("network")
+class NetworkSection(SchemaBase):
+    """Read by ``src/core/private_network.py``."""
+
+    __label__ = "Réseau privé"
+    __icon__ = "🏠"
+
+    privateNetworkServers: list[str] = ui(
+        "Serveurs autorisés",
+        "guildlist",
+        description=(
+            "Les serveurs dont le Shlink, l'Uptime Kuma, le Minecraft ou le Satisfactory peut "
+            "être à une adresse privée (192.168.…, 10.…, un nom Docker) : le bot les joint "
+            "depuis sa machine. Tous les administrateurs d'un serveur coché ont ce droit : "
+            "ne coche que les tiens. Les autres n'ont droit qu'à des adresses publiques."
+        ),
     )
 
 

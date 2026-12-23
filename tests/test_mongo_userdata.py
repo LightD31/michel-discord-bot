@@ -14,6 +14,8 @@ from features.userdata import (
     unregister_forget_hook,
     user_id_of,
 )
+from features.userdata.stores import STORES
+from features.userdata.summary import summary
 from src.core import db
 
 pytestmark = pytest.mark.mongo
@@ -214,3 +216,206 @@ async def test_entering_a_giveaway_is_exported_and_withdrawn(mongo):
     await UserDataRepository(ME).forget([mongo.guild_id])
     assert (await g("giveaways").find_one({"_id": "open"}))["entrants"] == [OTHER]
     assert (await g("giveaways").find_one({"_id": "other"}))["entrants"] == [OTHER]
+
+
+# ── Every declared field, against a real deletion (P53) ─────────────────
+
+# One document per collection naming ME in each field STORES declares, in the
+# types the bot stores. Tricount is settled, and one Secret Santa is drawn.
+NAMED: dict[str, dict] = {
+    "xp": {"_id": ME},
+    "xp_events": {"user_id": ME},
+    "xp_monthly": {"_id": {"month": "2025-01", "user_id": ME}},
+    "birthday": {"user": int(ME)},
+    "task_reminders": {"user_id": ME},
+    "zerator247_reminders": {"_id": ME},
+    "reminders": {"_id": "2026-12-22 20:00:00", "user_ids": [int(OTHER), int(ME)]},
+    "feur_stats": {"_id": f"user_{ME}"},
+    "feur_events": {"user_id": ME},
+    "users": {"_id": ME},
+    "achievements": {"_id": f"{ME}:star", "user_id": ME},
+    "welcome_greetings": {"_id": "g", "member_id": ME},
+    "polls": {"author_id": ME, "votes": {ME: [0]}},
+    "suggestions": {"author_id": ME, "decided_by": ME, "votes": {ME: "up"}},
+    "playlistItemsFull": {"_id": "t", "added_by": ME},
+    "votes": {"_id": "t", "added_by": ME, "votes": {ME: "conserver"}},
+    "addwithvotes": {"_id": "t", "author_id": int(ME), "votes": {ME: "yes"}},
+    "ai_comparisons": {"asker_id": ME, "votes": {ME: "gpt"}},
+    "starboard": {"_id": "m", "author_id": ME},
+    "role_menus": {"created_by": ME},
+    "confrerie_drafts": {"_id": "d", "submitter_id": int(ME)},
+    "giveaways": {"host_id": ME, "winners": [ME], "entrants": [ME, OTHER]},
+    "xp_seasons": {"top": [{"user_id": ME, "xp": 3}]},
+    "tricount_groups": {"_id": "grp", "members": [int(ME), int(OTHER)], "creator": int(ME)},
+    "tricount_expenses": {
+        "group_id": "grp",
+        "amount": 0,
+        "payer": int(ME),
+        "added_by": int(ME),
+        "participants": [int(ME)],
+    },
+    "tricount_recurring": {
+        "group_id": "grp",
+        "payer": int(ME),
+        "added_by": int(ME),
+        "active": True,
+    },
+    "secret_santa_sessions": {
+        "_id": "drawn",
+        "participants": [int(ME)],
+        "created_by": int(ME),
+        "is_drawn": True,
+    },
+    "secret_santa_participants": {"_id": f"drawn:{ME}", "user_id": int(ME)},
+    "secret_santa_banned_pairs": {"_id": "drawn", "pairs": [[int(ME), 3]]},
+    "secret_santa_draw_results": {"_id": "drawn", "results": [[int(ME), 3], [3, int(ME)]]},
+    "infractions": {"user_id": ME, "moderator_id": ME},
+    "reports": {"author_id": ME, "handled_by": ME, "reporters": [{"user_id": ME}]},
+}
+# Not a guild's to seed here: another database, or data a hook deletes.
+ELSEWHERE = {
+    "ai_usage",
+    "coloc_reminders",
+    "member_purges",
+    "spotify_vote_cooldowns",
+    "dashboard_audit",
+    "webui_sessions",
+    "config_history",
+}
+
+
+def paths_naming(member: str, value, path: str = "") -> set[str]:
+    """Where *value* names *member*, as STORES writes it: lists skipped, ``votes.*`` for a key."""
+    if isinstance(value, dict):
+        found = set()
+        for key, inner in value.items():
+            if member in key:
+                found.add(f"{path}.*")
+            found |= paths_naming(member, inner, f"{path}.{key}" if path else key)
+        return found
+    if isinstance(value, list):
+        return set().union(*(paths_naming(member, inner, path) for inner in value))
+    return {path} if member in str(value) else set()
+
+
+async def fields_naming(mongo, member: str) -> set[tuple[str, str]]:
+    guild_db = mongo.manager.get_guild_db(mongo.guild_id)
+    return {
+        (name, path)
+        for name in await guild_db.list_collection_names()
+        for doc in await guild_db[name].find().to_list()
+        for path in paths_naming(member, doc)
+    }
+
+
+async def test_only_what_is_declared_kept_still_names_the_member(mongo):
+    for name, doc in NAMED.items():
+        await mongo.guild_collection(name).insert_one(dict(doc))
+    await mongo.guild_collection("welcome_greetings").insert_one({"_id": "h", "greeters": [ME]})
+
+    declared = {(name, path) for name in STORES if name not in ELSEWHERE for path in STORES[name]}
+    assert await fields_naming(mongo, ME) == declared  # the seed covers the whole table
+
+    report = await UserDataRepository(ME).forget([mongo.guild_id])
+    left = await fields_naming(mongo, ME)
+    assert left == {
+        ("infractions", "user_id"),
+        ("infractions", "moderator_id"),
+        ("reports", "author_id"),
+        ("reports", "handled_by"),
+        ("secret_santa_sessions", "participants"),
+        ("secret_santa_banned_pairs", "pairs"),
+        ("secret_santa_draw_results", "results"),
+    }
+    assert all("kept" in STORES[name][path] for name, path in left)
+    # Said to the member in words: no collection's name in the answer.
+    assert "_" not in summary(report) and "reports" not in summary(report)
+
+    g = mongo.guild_collection
+    assert (await g("giveaways").find_one())["host_id"] == NOBODY
+    assert (await g("suggestions").find_one())["decided_by"] == NOBODY
+    assert (await g("addwithvotes").find_one())["author_id"] == 0
+    recurring = await g("tricount_recurring").find_one()
+    assert (recurring["payer"], recurring["added_by"], recurring["active"]) == (0, 0, False)
+    # The others keep theirs.
+    assert (await g("reminders").find_one())["user_ids"] == [int(OTHER)]
+
+
+async def test_a_vote_reminder_time_goes_with_its_last_member(mongo):
+    reminders = mongo.guild_collection("reminders")
+    await reminders.insert_one({"_id": "2026-12-22 20:00:00", "user_ids": [int(ME)]})
+    report = await UserDataRepository(ME).forget([mongo.guild_id])
+    assert await reminders.count_documents({}) == 0
+    assert report.deleted[f"guild_{mongo.guild_id}.reminders"] == 1
+
+
+async def test_a_secret_santa_keeps_its_organiser_until_the_draw(mongo):
+    sessions = mongo.guild_collection("secret_santa_sessions")
+    await sessions.insert_one({"_id": "open", "participants": [], "created_by": int(ME)})
+    report = await UserDataRepository(ME).forget([mongo.guild_id])
+    assert (await sessions.find_one())["created_by"] == int(ME)
+    assert report.kept == [f"guild_{mongo.guild_id}.secret_santa_sessions"]
+    assert "que tu organises" in summary(report)
+
+    await sessions.update_one({"_id": "open"}, {"$set": {"is_drawn": True}})
+    report = await UserDataRepository(ME).forget([mongo.guild_id])
+    assert (await sessions.find_one())["created_by"] == 0
+    assert not report.kept
+
+
+async def test_an_open_balance_keeps_the_recurring_expenses_too(mongo):
+    g, me, other = mongo.guild_collection, int(ME), int(OTHER)
+    await g("tricount_groups").insert_one({"_id": "grp", "members": [me, other], "creator": me})
+    await g("tricount_expenses").insert_one(
+        {"group_id": "grp", "amount": 10, "payer": me, "participants": [me, other], "added_by": me}
+    )
+    await g("tricount_recurring").insert_one({"payer": me, "added_by": me, "active": True})
+    await UserDataRepository(ME).forget([mongo.guild_id])
+    recurring = await g("tricount_recurring").find_one()
+    assert recurring["active"] and recurring["payer"] == me
+    assert (await g("tricount_groups").find_one())["creator"] == me
+
+
+async def test_the_export_shows_the_new_fields_and_nobody_else(mongo):
+    g = mongo.guild_collection
+    await g("reminders").insert_one({"_id": "20:00", "user_ids": [int(OTHER), int(ME)]})
+    await g("addwithvotes").insert_one({"_id": "t", "author_id": int(ME), "votes": {OTHER: "yes"}})
+    await g("giveaways").insert_one(
+        {"host_id": ME, "prize": "Un jeu", "entrants": [OTHER], "winners": [OTHER]}
+    )
+    await g("suggestions").insert_one(
+        {"author_id": OTHER, "title": "Un bot", "decided_by": ME, "votes": {OTHER: "up"}}
+    )
+    await g("tricount_recurring").insert_one({"payer": int(ME), "added_by": int(ME)})
+    await g("tricount_groups").insert_one({"name": "coloc", "creator": int(ME), "members": []})
+    await g("secret_santa_sessions").insert_one(
+        {"_id": "s", "created_by": int(ME), "participants": [int(OTHER)]}
+    )
+    await g("infractions").insert_one({"id": 1, "user_id": OTHER, "moderator_id": ME})
+    await g("reports").insert_one({"author_id": OTHER, "handled_by": ME, "status": "warned"})
+    await g("coloc_reminders").insert_one(
+        {
+            "_id": "current",
+            "data": {"2026-12-22 20:00:00": {"NORMAL": [OTHER, ME], "HARDCORE": [OTHER]}},
+            "ninja_users": [ME, OTHER],
+            "ninja_strategies": {OTHER: "eco"},
+        }
+    )
+    data = await UserDataRepository(ME).export([mongo.guild_id])
+    mine = data["guilds"][mongo.guild_id]
+    assert set(mine) == {
+        "reminders",
+        "addwithvotes",
+        "giveaways",
+        "suggestions",
+        "tricount_recurring",
+        "tricount_groups",
+        "secret_santa_sessions",
+        "infractions",
+        "reports",
+        "coloc_reminders",
+    }
+    assert mine["coloc_reminders"] == [
+        {"reminders": {"2026-12-22 20:00:00": ["NORMAL"]}, "ninja_link": True}
+    ]
+    assert OTHER not in export_json(data).decode()

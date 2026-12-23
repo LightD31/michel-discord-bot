@@ -7,8 +7,9 @@ and ``/metrics`` can stay reachable while an authenticating reverse proxy
 guards the dashboard. The other endpoint is ``/api/push/<token>``, the push
 monitor that tracks the bot's own liveness.
 
-Settings live in the global ``uptimeKuma`` config section and are read on
-every call, so a dashboard edit takes effect without a restart.
+Each server's settings are its own (``moduleUptime``), except the push: the bot's
+own heartbeat, in the global ``uptimeKuma`` section. They are read on every call,
+so a dashboard edit takes effect without a restart.
 ``uptimeKumaUrl`` may be a full URL or a bare host, which is assumed to speak
 HTTPS.
 """
@@ -28,7 +29,7 @@ from prometheus_client.parser import text_string_to_metric_families
 from src.core import logging as logutil
 from src.core.config import config_store
 from src.core.errors import IntegrationError
-from src.core.http import http_client
+from src.core.http import guild_request, http_client
 
 logger = logutil.init_logger(__name__)
 
@@ -174,20 +175,23 @@ class UptimeKumaSettings:
         return bool(self.base_url and self.push_token)
 
 
-async def fetch_monitor_states(settings: UptimeKumaSettings) -> dict[int, MonitorState]:
-    """Read every monitor's state from ``/metrics``.
+async def fetch_monitor_states(
+    settings: UptimeKumaSettings, guild_id: object
+) -> dict[int, MonitorState]:
+    """Read every monitor's state from ``/metrics``, for the server *guild_id*.
 
     Kuma ignores the Basic-auth username and checks the password as an API
     key. Redirects are not followed: one means a proxy wants a login first.
+    An address *guild_id* may not use raises ``PrivateAddressError``.
     """
     if not settings.metrics_configured:
         raise UptimeKumaError("URL or API key not configured")
-    session = await http_client.session()
     try:
-        async with session.get(
+        async with guild_request(
+            guild_id,
+            "GET",
             f"{settings.base_url}/metrics",
             headers={"Authorization": encode_basic_auth("", settings.api_key)},
-            allow_redirects=False,
         ) as response:
             if response.status in (301, 302, 303, 307, 308):
                 raise UptimeKumaError(

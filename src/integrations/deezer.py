@@ -2,13 +2,13 @@
 
 Deezer gives no new developer applications, so a server's copy of its
 playlist is written the way Deezer's own web player does: through its
-gateway (``moduleSpotify.deezerGatewayUrl``), logged in by the ``arl`` cookie
+gateway (global ``deezer.deezerGatewayUrl``), logged in by the ``arl`` cookie
 of the account that owns the copy (``deezerArl``, a module secret bound to that
 URL). It isn't a public API: Deezer can change it, and its terms don't provide
 for it. The server's admins chose it knowing that.
 
 Finding a track needs no account: Deezer's public API
-(``moduleSpotify.deezerApiUrl``) looks a track up by its ISRC, and searches by
+(global ``deezer.deezerApiUrl``) looks a track up by its ISRC, and searches by
 artist and title for the rest.
 
 A :class:`DeezerSession` has its own cookies (the ``arl``, and the session
@@ -26,7 +26,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, CookieJar
 from yarl import URL
 
 from src.core import logging as logutil
-from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, url_or_default
+from src.core.default_urls import DEEZER_API, DEEZER_GATEWAY, global_url
 from src.core.errors import IntegrationError, NotConnected, register_expected_failure
 from src.core.http import fetch
 
@@ -70,13 +70,14 @@ def arl(settings: Settings) -> str:
     return str(settings.get("deezerArl") or "").strip()
 
 
-def gateway_url(settings: Settings) -> str:
-    return url_or_default(settings, "deezerGatewayUrl", DEEZER_GATEWAY)
+def gateway_url() -> str:
+    """The site's gateway (global ``deezer``)."""
+    return global_url("deezer", "deezerGatewayUrl", DEEZER_GATEWAY)
 
 
-def api_url(settings: Settings) -> str:
-    """Deezer's public API, without a trailing slash."""
-    return url_or_default(settings, "deezerApiUrl", DEEZER_API).rstrip("/")
+def api_url() -> str:
+    """Deezer's public API (global ``deezer``), without a trailing slash."""
+    return global_url("deezer", "deezerApiUrl", DEEZER_API).rstrip("/")
 
 
 def configured(settings: Settings) -> bool:

@@ -1,5 +1,6 @@
 """Playlist-centric slash commands, autocompletes, and periodic sync tasks."""
 
+import logging
 import random
 import re
 from datetime import datetime
@@ -32,6 +33,7 @@ from features.spotify.songs import added_time, credit, in_order
 from features.spotify.votes import tally_daily_votes
 from src.core import clock, log_context
 from src.core import logging as logutil
+from src.core.errors import RateLimited
 from src.core.logging import log_failure
 from src.core.text import milliseconds_to_string
 from src.discord_ext.channels import fetch_guild_channel
@@ -49,20 +51,18 @@ from src.integrations.spotify import SPOTIFY_UNAVAILABLE, cover_url, spotifymong
 
 from ._base import SpotifyBase
 from ._common import (
-    SERVERS,
     SPOTIFY,
     SPOTIFY_ERRORS,
-    EmbedType,
     ServerData,
+    active_servers,
     autocomplete_track_choices,
-    embed_message_vote,
-    embed_song,
     find_song,
     recap_buttons,
     recap_card,
     song_url,
     track_of,
 )
+from ._embeds import EmbedType, embed_message_vote, embed_song
 
 logger = logutil.init_logger(__name__)
 
@@ -146,7 +146,7 @@ class PlaylistMixin(SpotifyBase):
     @Task.create(IntervalTrigger(minutes=1, seconds=0))
     async def check_playlist_changes(self):
         """Keep the Spotify playlist in line with the server's, and the recap with both."""
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 try:
                     await self._check_playlist_changes_for_server(server)
@@ -169,8 +169,10 @@ class PlaylistMixin(SpotifyBase):
                 async with server.sync_lock:
                     await self._sync_spotify(server, channel)
             except SPOTIFY_UNAVAILABLE as e:
-                # The playlist and the votes go on: Spotify catches up later.
-                logger.error("Spotify API Error : %s", e)
+                # The playlist and the votes go on: Spotify catches up later. A limit is
+                # logged when it starts, not at each run until it ends.
+                level = logging.DEBUG if isinstance(e, RateLimited) else logging.ERROR
+                logger.log(level, "Spotify API Error : %s", e)
                 await server.repo.record_mirror_error(ON_SPOTIFY, str(e), clock.now())
 
         length, duration = await server.repo.playlist_totals()
@@ -185,7 +187,7 @@ class PlaylistMixin(SpotifyBase):
         playlist = await server.repo.find_playlist_items({})
         report = await sync_mirror(
             server.repo,
-            SpotifyTarget(server.spotify),
+            SpotifyTarget(server.spotify, playlist.keys()),
             [MirrorTrack.from_playlist_item(song) for song in in_order(playlist.values())],
             now=clock.now(),
             playlist_id=server.playlist_id,
@@ -197,16 +199,18 @@ class PlaylistMixin(SpotifyBase):
         if report.added or report.removed:
             logger.info("Copie Spotify : %s ajouté(s), %s retiré(s)", report.added, report.removed)
         await self._keep_covers(server, playlist, report.present)
-        if not playlist and report.new:
-            logger.warning(
-                "Initial playlist sync for server %s: %d tracks – skipping notifications",
-                server.guild_id,
-                len(report.new),
-            )
+        await self._keep_french_ids(server, playlist, report.present)
+        imported = 0
         for item in report.new:
             song = spotifymongoformat(item.data, spotify2discord=server.spotify2discord)
-            if await server.repo.add_playlist_item(song) and playlist:
+            if not await server.repo.add_playlist_item(song):
+                continue
+            if report.first_sync:
+                imported += 1
+            else:
                 await self._announce_added(server, channel, song)
+        if imported:
+            await self._tell_imported(channel, imported)
         if report.put_back:
             await self._tell_put_back(channel, [playlist[song_id] for song_id in report.put_back])
 
@@ -223,6 +227,20 @@ class PlaylistMixin(SpotifyBase):
         }
         if covers:
             await server.repo.set_playlist_images(covers)
+
+    async def _keep_french_ids(
+        self, server: ServerData, playlist: dict[str, dict], present: list[PresentItem]
+    ) -> None:
+        """The songs' ids in France, by which ``find_song`` recognises them."""
+        french = {
+            item.target_id: id_fr
+            for item in present
+            if item.data
+            and item.target_id in playlist
+            and (id_fr := item.data["track"].get("id_fr")) != playlist[item.target_id].get("id_fr")
+        }
+        if french:
+            await server.repo.set_french_ids(french)
 
     async def _announce_added(self, server: ServerData, channel: Any, song: dict[str, Any]) -> None:
         """Tell the channel about a song someone added on Spotify."""
@@ -245,6 +263,12 @@ class PlaylistMixin(SpotifyBase):
             files=[file] if file else None,
         )
         logger.info("%s ajouté par %s", track["name"], added_by)
+
+    async def _tell_imported(self, channel: Any, count: int) -> None:
+        """A whole Spotify playlist joined the server's: one line, not one card per song."""
+        songs = f"{count} chansons importées" if count > 1 else "1 chanson importée"
+        await channel.send(f"📥 {songs} de la playlist Spotify.")
+        logger.info("%s chanson(s) importée(s) de la playlist Spotify", count)
 
     async def _tell_put_back(self, channel: Any, songs: list[dict[str, Any]]) -> None:
         """Someone deleted songs in Spotify: say they are back, and how to remove one."""
@@ -493,7 +517,7 @@ class PlaylistMixin(SpotifyBase):
     @Task.create(TimeTrigger(hour=4, minute=30, utc=False))
     async def new_titles_playlist(self):
         """Rebuild the ‘découvertes’ playlist: 100 most-recent distinct-artist tracks."""
-        for server in SERVERS.values():
+        for server in active_servers():
             if not server.connected:
                 continue  # no Spotify account connected here yet (P36)
             with log_context.scope(guild_id=server.guild_id):

@@ -137,7 +137,7 @@ def test_the_route_is_for_the_guilds_admins_and_finds_a_reference(monkeypatch):
 # ── Every task looping over guilds says which guild it is on (P24) ────────
 
 GUILD_LOOP = re.compile(
-    r"([A-Z_]+\.(items|guild_ids)\(\)|\bguilds\b|_guilds\(\)|SERVERS\.values\(\)|_servers\.items\(\))"
+    r"([A-Z_]+\.(items|guild_ids)\(\)|\bguilds\b|_guilds\(\)|SERVERS\.values\(\)|active_servers\(\)|_servers\.items\(\))"
 )
 # Loops whose items aren't one guild's: a streamer or a vote watched by several
 # guilds, guilds being purged after the bot left, paginators being dropped.

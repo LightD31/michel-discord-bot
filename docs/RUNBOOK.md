@@ -7,6 +7,11 @@ directory that holds `config/` and `data/`). The bot logs to stdout only:
 `docker compose logs discord_bot`, rotated by Docker (5 files of 20 MB, see the
 compose file's `logging:`).
 
+**The container runs on Paris time**, `TZ: Europe/Paris` in the compose file. The
+daily tasks follow the system's clock, while the bot reads the hours it is given in
+Paris time: on another clock, the daily vote doesn't open at 20:00 and the backup
+isn't made at the hour the dashboard shows. Outside Docker, set `TZ` the same way.
+
 ## Backups
 
 **What is backed up.** Every database the bot owns (`global` and each
@@ -165,6 +170,18 @@ Unknown keys are removed from the dashboard with *Nettoyer la configuration*.
 **Someone must lose dashboard access now.** Permissions are re-checked against
 Discord every minute, so removing their role is enough. To log every session
 out at once, empty `global.webui_sessions` in MongoDB and restart the bot.
+
+## A server's own service is refused: « réseau privé »
+
+The bot reaches a server's Shlink, Uptime Kuma, Minecraft or Satisfactory at a
+public address only. If yours is at a private one (`192.168.…`, `10.…`, a Docker
+name, `localhost`), tick your server under **Configuration globale → Réseau
+privé** (`network.privateNetworkServers` in `config/config.json`, a list of
+server ids). It applies at once, to every admin of that server: tick only the
+servers whose admins you trust with your network.
+
+A service in the bot's own network at a public name (a reverse proxy) can still
+be refused, when your DNS gives that name a private address inside the network.
 
 ## Rotating a secret
 

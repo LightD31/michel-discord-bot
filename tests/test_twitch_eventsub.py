@@ -17,6 +17,7 @@ from twitchAPI.type import EventSubSubscriptionConflict
 from extensions.twitch import TwitchExtension
 from extensions.twitch import eventsub as eventsub_module
 from extensions.twitch._common import StreamerInfo
+from src.integrations.twitch_auth import TwitchNotConnected
 
 GUILD_ID = 809125340280520724
 NOTIF_CHANNEL_ID = "809134370510209054"
@@ -42,6 +43,12 @@ class FakeTwitch:
 
     def __init__(self, live: bool = False) -> None:
         self.live = live
+        self.login_error: Exception | None = None
+
+    async def get_refreshed_user_auth_token(self):
+        if self.login_error is not None:
+            raise self.login_error
+        return "tok"
 
     def get_users(self, user_ids=None, logins=None, **kwargs):
         login = (logins or ["zerator"])[0]
@@ -204,6 +211,21 @@ async def test_watchdog_leaves_a_healthy_socket_alone():
     assert restarts == []
 
 
+@pytest.mark.parametrize(
+    ("error", "restarted"),
+    [(TwitchNotConnected(ended=True), [True]), (ConnectionError("down"), [])],
+)
+async def test_watchdog_notices_an_ended_login_behind_an_open_socket(error, restarted):
+    """run() then stops EventSub and tells the owner; an outage leaves the socket alone."""
+    ext = make_extension()
+    ext.eventsub = _fake_socket(receive_done=False)
+    ext.twitch.login_error = error
+    restarts = _record_restarts(ext)
+
+    await TwitchExtension.eventsub_watchdog.callback(ext)
+    assert restarts == restarted
+
+
 # --------------------------------------------------------------------------
 # Subscription registration
 # --------------------------------------------------------------------------
@@ -255,7 +277,7 @@ async def test_start_eventsub_subscribes_a_shared_streamer_once(monkeypatch):
 
     socket.purge_stale_subscriptions = purge
     monkeypatch.setattr(eventsub_module, "BoundedEventSubWebsocket", lambda *a, **kw: socket)
-    monkeypatch.setattr(eventsub_module, "Twitch", _fake_twitch_factory())
+    monkeypatch.setattr(eventsub_module, "BotTwitch", _fake_twitch_factory())
     monkeypatch.setattr(eventsub_module, "bind_account", _noop)
     ext.update = _noop
     ext.client_id = "test-client-id"

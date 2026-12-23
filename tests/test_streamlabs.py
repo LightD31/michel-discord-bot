@@ -16,6 +16,7 @@ from extensions.streamlabs import (
     campaign_api_url,
     members_api_url,
 )
+from src.integrations.twitch_auth import TwitchNotConnected
 
 TEAM = "https://streamlabscharity.com/teams/@les-copains/zevent"
 
@@ -111,6 +112,31 @@ async def test_the_members_are_read_across_pages_and_their_lives_marked(api):
     }
     assert not members["zoé"]["is_live"]
     assert twitch.asked == [["léa_tv", "hugo", "zoé"]]  # one call per 100 logins
+
+
+async def test_an_ended_login_shows_everyone_offline_and_tells_the_owner(api, monkeypatch):
+    class Ended:
+        closed = False
+
+        async def get_streams(self, user_login):
+            raise TwitchNotConnected(ended=True)
+            yield
+
+        async def close(self):
+            self.closed = True
+
+    told = []
+
+    async def tell(bot):
+        told.append(bot)
+
+    monkeypatch.setattr(streamlabs, "tell_twitch_login_ended", tell)
+    twitch = Ended()
+    ext = extension(twitch)
+    ext.bot = "bot"
+    _, members = await ext.fetch_team(TEAM)
+    assert not any(m["is_live"] for m in members.values())
+    assert twitch.closed and ext.twitch is None and told == ["bot"]
 
 
 async def test_without_twitch_everyone_shows_offline(api):

@@ -13,6 +13,9 @@ file says so (``ended_at``): the account then counts as not connected, and the
 bot's owner is told once (``src/discord_ext/twitch_login.py``). Connecting again
 writes a new file.
 
+The bot's Twitch clients are :class:`BotTwitch`: twitchAPI's own waits for ever
+once a token refresh has failed.
+
 Twitch's endpoints come from twitchAPI (``TWITCH_AUTH_BASE_URL``). The client
 secret only travels in a POST body, never in a URL.
 """
@@ -20,13 +23,13 @@ secret only travels in a POST body, never in a URL.
 from __future__ import annotations
 
 import json
-import os
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlencode
 
 from twitchAPI.helper import TWITCH_AUTH_BASE_URL
+from twitchAPI.twitch import Twitch
 from twitchAPI.type import (
     AuthScope,
     InvalidRefreshTokenException,
@@ -36,13 +39,10 @@ from twitchAPI.type import (
 )
 
 from src.core import logging as logutil
-from src.core.backup_format import make_private_dir, open_private
+from src.core.backup_format import write_private_json
 from src.core.config import global_config
 from src.core.errors import IntegrationError
 from src.core.http import http_client
-
-if TYPE_CHECKING:
-    from twitchAPI.twitch import Twitch
 
 logger = logutil.init_logger(__name__)
 
@@ -111,15 +111,7 @@ async def exchange_code(
 
 def save_tokens(token: str, refresh: str, path: Path | None = None) -> None:
     """Write the tokens :func:`bind_account` reads, ``0600``."""
-    _write({"token": token, "refresh": refresh}, path or TOKEN_PATH)
-
-
-def _write(data: dict[str, Any], path: Path) -> None:
-    make_private_dir(path.parent)
-    tmp = path.with_suffix(".tmp")
-    with open_private(tmp, "w") as f:
-        json.dump(data, f)
-    os.replace(tmp, path)
+    write_private_json(path or TOKEN_PATH, {"token": token, "refresh": refresh})
 
 
 def _read(path: Path | None = None) -> dict[str, Any] | None:
@@ -137,6 +129,64 @@ def stored_tokens(path: Path | None = None) -> dict[str, str] | None:
     """The stored ``{"token", "refresh"}``, or ``None`` when there is no usable file."""
     data = _read(path)
     return {"token": str(data["token"]), "refresh": str(data["refresh"])} if data else None
+
+
+def _refused(error: Exception, used: str) -> TwitchNotConnected | None:
+    """What Twitch refusing the refresh token *used* means, remembered when the login ended.
+
+    ``None`` when another extension, or the dashboard, has just replaced it.
+    """
+    latest = _read()
+    if latest is not None and latest["refresh"] != used:
+        return None
+    if (
+        isinstance(error, InvalidRefreshTokenException)
+        and "refresh token" not in str(error).lower()
+    ):
+        return TwitchNotConnected()  # the application's credentials, not the login
+    if latest is not None and not latest.get("ended_at"):
+        write_private_json(TOKEN_PATH, {**latest, "ended_at": int(time.time())})
+        logger.warning("Twitch ended the bot's login: %s", error)
+    return TwitchNotConnected(ended=True)
+
+
+class BotTwitch(Twitch):
+    """twitchAPI's client, whose token refreshes may fail without blocking it.
+
+    The library takes a flag before a refresh and only clears it on success: after
+    one failure, an outage included, every call needing a refresh waits for ever.
+    Relies on its private state, pinned by ``uv.lock``. EventSub's thread shares
+    the client, so the flag stays rather than an ``asyncio.Lock``.
+    """
+
+    async def refresh_used_token(self) -> None:
+        """Raises :class:`TwitchNotConnected` when Twitch refuses the stored login."""
+        if not self._has_user_auth or self._user_token_refresh_lock:
+            await super().refresh_used_token()
+            return
+        used = str(self._user_auth_refresh_token)
+        try:
+            await super().refresh_used_token()
+        except (InvalidRefreshTokenException, UnauthorizedException) as e:
+            refused = _refused(e, used)
+            if refused is not None:
+                raise refused from e
+            latest = stored_tokens()
+            if latest is None:
+                raise
+            self._user_auth_token = latest["token"]
+            self._user_auth_refresh_token = latest["refresh"]
+        finally:
+            self._user_token_refresh_lock = False
+
+    async def _refresh_app_token(self) -> None:
+        if self._app_token_refresh_lock:
+            await super()._refresh_app_token()
+            return
+        try:
+            await super()._refresh_app_token()
+        finally:
+            self._app_token_refresh_lock = False
 
 
 async def bind_account(twitch: Twitch) -> None:
@@ -160,18 +210,9 @@ async def bind_account(twitch: Twitch) -> None:
         except (InvalidTokenException, MissingScopeException) as e:
             raise TwitchNotConnected() from e
         except (InvalidRefreshTokenException, UnauthorizedException) as e:
-            latest = _read()
-            if latest is not None and latest["refresh"] != data["refresh"]:
-                continue  # another extension, or the dashboard, has just replaced it
-            if (
-                isinstance(e, InvalidRefreshTokenException)
-                and "refresh token" not in str(e).lower()
-            ):
-                raise TwitchNotConnected() from e  # the application's credentials, not the login
-            if latest is not None:
-                _write({**latest, "ended_at": int(time.time())}, TOKEN_PATH)
-            logger.warning("Twitch ended the bot's login: %s", e)
-            raise TwitchNotConnected(ended=True) from e
+            refused = _refused(e, data["refresh"])
+            if refused is not None:
+                raise refused from e
     raise TwitchNotConnected()
 
 
@@ -180,7 +221,7 @@ def claim_end_notice() -> bool:
     data = _read()
     if data is None or not data.get("ended_at") or data.get("told"):
         return False
-    _write({**data, "told": True}, TOKEN_PATH)
+    write_private_json(TOKEN_PATH, {**data, "told": True})
     return True
 
 
@@ -188,7 +229,7 @@ def release_end_notice() -> None:
     """The notice couldn't be sent: the next :func:`claim_end_notice` gets it."""
     data = _read()
     if data is not None and data.get("ended_at"):
-        _write({**data, "told": False}, TOKEN_PATH)
+        write_private_json(TOKEN_PATH, {**data, "told": False})
 
 
 async def account_status(path: Path | None = None) -> dict[str, Any]:
@@ -222,6 +263,7 @@ async def account_status(path: Path | None = None) -> dict[str, Any]:
 __all__ = [
     "SCOPES",
     "TOKEN_PATH",
+    "BotTwitch",
     "TwitchAuthError",
     "TwitchNotConnected",
     "account_status",

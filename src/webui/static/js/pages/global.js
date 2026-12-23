@@ -8,8 +8,9 @@ import { state } from '../core/state.js';
 import { renderBackupsPanel } from '../features/backups.js';
 import { renderTwitchAuthPanel } from '../features/twitch-auth.js';
 import { _memberCache, getDiscord2NameMap } from '../forms/pickers/members.js';
-import { collectFormValues, renderSchemaForm } from '../forms/schema-form.js';
+import { mergeFormValues, renderSchemaForm } from '../forms/schema-form.js';
 import { populateAccountNames } from '../forms/widgets/accounts.js';
+import { guildName } from '../forms/widgets/guilds.js';
 import { _aiGuildModelsCache, refreshAiModelSelects } from '../forms/widgets/models.js';
 import { askConfirm } from '../ui/confirm.js';
 import { onModalSave, openModal, showModal } from '../ui/modal.js';
@@ -192,6 +193,7 @@ export function renderSchemaPreview(schema, values) {
         if (hasVal) {
             if (field.secret) shown = '••••••••';
             else if (typeof val === 'boolean') shown = val ? '✅ Oui' : '❌ Non';
+            else if (type === 'guildlist' && Array.isArray(val)) shown = val.map(guildName).join(', ');
             else if (Array.isArray(val)) shown = val.join(', ');
             else if (typeof val === 'object') shown = JSON.stringify(val);
             else shown = String(val);
@@ -242,8 +244,7 @@ export async function editGlobalSection(section) {
         const errEl = document.getElementById('json-error');
         if (errEl) errEl.textContent = '';
         onModalSave(async () => {
-            const values = collectFormValues(formId);
-            const merged = { ...sectionData, ...values };
+            const merged = mergeFormValues(formId, sectionData);
             await api(`/api/global-config/${section}`, {
                 method: 'PUT',
                 body: JSON.stringify({ section, config: merged }),

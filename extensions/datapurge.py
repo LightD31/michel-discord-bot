@@ -26,6 +26,7 @@ from src.core import logging as logutil
 from src.core.config import config_store
 from src.core.db import mongo_manager
 from src.core.errors import DatabaseError
+from src.core.logging import log_failure
 from src.integrations import spotify, youtube_playlists
 
 logger = logutil.init_logger(os.path.basename(__file__))
@@ -110,15 +111,22 @@ class DataPurgeExtension(Extension):
             if guild_id in present:  # back without an event we saw
                 await self.repo.cancel([guild_id])
                 continue
-            # The settings first, so that no task refreshes a login after its deletion;
-            # the database last, with the pending purge: a failure before it is retried.
-            drop_guild_settings(guild_id)
-            forget_logins(guild_id)
-            await self.repo.purge(guild_id)
-            await DeparturesRepository().cancel_guild(guild_id)  # nothing left to forget there
-            logger.info(
-                "Guild %s: data, settings and logins deleted, 30 days after leaving", guild_id
-            )
+            # One try per guild: a failure keeps its purge pending, and the next ones run.
+            try:
+                await self._purge(guild_id)
+            except Exception as e:
+                log_failure(logger, "Data of guild %s not deleted yet: %s", guild_id, e)
+
+    async def _purge(self, guild_id: str) -> None:
+        """Delete everything kept for *guild_id*."""
+        # The settings first, so that no task refreshes a login after its deletion, nor
+        # writes to the database once it is gone; the database last, with the pending
+        # purge: a failure before it is retried.
+        drop_guild_settings(guild_id)
+        forget_logins(guild_id)
+        await self.repo.purge(guild_id)
+        await DeparturesRepository().cancel_guild(guild_id)  # nothing left to forget there
+        logger.info("Guild %s: data, settings and logins deleted, 30 days after leaving", guild_id)
 
 
 def setup(bot: Client) -> None:

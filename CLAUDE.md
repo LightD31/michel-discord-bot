@@ -31,7 +31,7 @@ uv run pre-commit run mypy --hook-stage manual   # same check via the opt-in hoo
 uv run pytest
 uv run pytest tests/test_rss_parser.py::test_parse_rss_extracts_two_entries   # single test
 uv run pytest --cov --cov-report=term   # with coverage over src, features, extensions, scripts (CI)
-uv run coverage report --include='src/*,features/*' --fail-under=82 --format=total  # CI's second floor
+uv run coverage report --include='src/*,features/*' --fail-under=84 --format=total  # CI's second floor
 
 # Browser smoke test of the dashboard (tests/test_spa_smoke.py, test_spa_pickers.py):
 # skipped without a Chromium. CI runs `uv run playwright install --with-deps chromium` first.
@@ -104,7 +104,7 @@ Config and dashboard (`config.md`, `dashboard-security.md`, `dashboard-frontend.
 
 Async and I/O (`async-io.md`)
 - Never block the loop: blocking SDKs and CPU work go through a thread, with a timeout — `tests/test_spotify_async.py`, `async-io.md`
-- URLs someone else chose go through `fetch_untrusted()`; credentials never in a URL — `async-io.md`
+- URLs someone else chose go through `fetch_untrusted()`, a server's own service through `guild_request()` / `connect_host()`; credentials never in a URL — `tests/test_private_network.py`, `async-io.md`
 - Background work goes through `spawn()`, never a bare `create_task` — `async-io.md`
 - No URL literals; config fields instead, a public API's default in `src/core/default_urls.py` — `tests/test_no_hardcoded_urls.py`
 
@@ -119,7 +119,7 @@ Discord messages (`discord-messages.md`)
 Data (`data-and-retention.md`)
 - Dates are aware UTC (`clock.now()`), wall times on `clock.LOCAL_TZ` — `tests/test_datetimes.py`
 - Change stored state in one conditional update, with a `mongo` test — `data-and-retention.md`
-- A collection holding a member id gets its line in `features/userdata/repository.py` and in `Privacy.md` — `tests/test_mongo_userdata.py`
+- A collection is declared in `features/userdata/stores.py`; one holding a member id is handled in `repository.py` there and in `Privacy.md` — `tests/test_userdata_stores.py`, `tests/test_mongo_userdata.py`
 - Retention in `Privacy.md` §7 matches the code — `data-and-retention.md`
 - Backups change only with the restore script — `tests/test_backup_restore.py`
 

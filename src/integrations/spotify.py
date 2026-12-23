@@ -13,18 +13,21 @@ refused the login (the server then counts as not connected, and Spotify isn't
 asked again) and which notices were sent about it
 (``extensions/spotify/account.py``). Connecting again starts afresh.
 
-spotipy is synchronous: every call is a blocking ``requests`` round trip, with
-retries and — on a 429 — a ``time.sleep`` for as long as Spotify asks. Called
+spotipy is synchronous: every call is a blocking ``requests`` round trip. Called
 from a coroutine, that freezes the whole bot: no gateway heartbeat, no
 interaction, no task, until the watchdog restarts the process. So coroutines
 use :func:`spotify_for` (``await spotify_for(guild_id).track(...)``), which
 runs each call on a dedicated worker thread. :func:`blocking_client`, the
 underlying synchronous client, is for code that already runs on that thread.
+
+That thread is every server's, so a call never waits on it: spotipy's retries,
+which on a 429 sleep for as long as Spotify asks, are off. A limited server gets
+:class:`SpotifyLimited` at once, and again without a request until its wait is
+over; the others go on.
 """
 
 import asyncio
 import json
-import os
 import threading
 import time
 from collections.abc import Callable
@@ -39,9 +42,9 @@ import spotipy
 from spotipy.exceptions import SpotifyOauthError
 
 from src.core import logging as logutil
-from src.core.backup_format import make_private_dir, open_private
+from src.core.backup_format import write_private_json
 from src.core.config import ModuleConfig, config_store
-from src.core.errors import NotConnected, register_expected_failure
+from src.core.errors import NotConnected, RateLimited, register_expected_failure
 
 logger = logutil.init_logger(__name__)
 
@@ -58,6 +61,10 @@ LOGIN_LIFETIME = timedelta(days=180)
 LOGIN_NOTICE = timedelta(days=14)
 NOTICE_EXPIRING = "expiring"
 NOTICE_REJECTED = "rejected"
+# Seconds a request may take, for a token as for a call: they hold the only worker.
+REQUEST_TIMEOUT = 10
+# How long a limited server waits when Spotify doesn't say (it counts over 30 s).
+DEFAULT_PAUSE = 30.0
 # What the bot adds to spotipy's token, kept when spotipy refreshes it.
 _LOGIN_FIELDS = ("authorized_at", "rejected_at", "notices")
 
@@ -67,6 +74,14 @@ class SpotifyNotConnected(NotConnected):
 
     def __init__(self) -> None:
         super().__init__("Spotify")
+
+
+class SpotifyLimited(RateLimited, spotipy.SpotifyException):
+    """The server's Spotify app made too many calls: none until *retry_in* seconds from now."""
+
+    def __init__(self, retry_in: float) -> None:
+        spotipy.SpotifyException.__init__(self, 429, -1, "rate limited")
+        RateLimited.__init__(self, "Spotify", retry_in)
 
 
 def token_path(guild_id: object) -> Path:
@@ -118,21 +133,13 @@ class _AccountFile(spotipy.CacheHandler):
         else:
             known = self.stored() or {}
             login = {name: known[name] for name in _LOGIN_FIELDS if name in known}
-        self._write({**token_info, **login})
+        write_private_json(self.path, {**token_info, **login})
 
     def update(self, **fields: Any) -> None:
         """Change *fields* of the stored login; nothing while there is none."""
         token = self.stored()
         if token is not None:
-            self._write({**token, **fields})
-
-    def _write(self, token: dict[str, Any]) -> None:
-        # Replaced in one go: the bot and the dashboard read it at any time.
-        make_private_dir(self.path.parent)
-        tmp = self.path.with_suffix(".tmp")
-        with open_private(tmp, "w") as f:
-            json.dump(token, f)
-        os.replace(tmp, self.path)
+            write_private_json(self.path, {**token, **fields})
 
 
 def callback_uri() -> str:
@@ -155,6 +162,7 @@ def build_oauth(guild_id: object, *, new_login: bool = False) -> spotipy.Spotify
         redirect_uri=callback_uri(),
         scope=SPOTIFY_SCOPE,
         open_browser=False,
+        requests_timeout=REQUEST_TIMEOUT,
         cache_handler=_AccountFile(token_path(guild_id), new_login=new_login),
     )
 
@@ -226,7 +234,14 @@ def blocking_client(guild_id: object) -> spotipy.Spotify:
         if client is None:
             for old in [k for k in _clients if k[0] == guild]:
                 del _clients[old]
-            client = spotipy.Spotify(auth_manager=build_oauth(guild), language="fr")
+            client = spotipy.Spotify(
+                auth_manager=build_oauth(guild),
+                language="fr",
+                requests_timeout=REQUEST_TIMEOUT,
+                # Its own session retries, and sleeps, on the worker. Setting its counts
+                # to 0 isn't enough: every 5xx then reads as a 429, without its headers.
+                requests_session=requests.Session(),
+            )
             _clients[key] = client
         return client
 
@@ -251,15 +266,42 @@ async def run_spotify[T](func: Callable[..., T], *args: Any, **kwargs: Any) -> T
     return await loop.run_in_executor(_SPOTIFY_EXECUTOR, lambda: func(*args, **kwargs))
 
 
+# When each limited app may call again (``time.monotonic``), by client id: Spotify
+# counts by app. Only the worker touches it.
+_limited_until: dict[str, float] = {}
+
+
+def _pause(error: spotipy.SpotifyException) -> float:
+    """The seconds a 429 asks to wait (``Retry-After``)."""
+    try:
+        return max(float((error.headers or {}).get("Retry-After") or DEFAULT_PAUSE), 1.0)
+    except ValueError:
+        return DEFAULT_PAUSE
+
+
 def _call(guild_id: str, method: str, *args: Any, **kwargs: Any) -> Any:
     """One call of the server's client, on the Spotify worker.
+
+    While the server's app is limited, nothing is sent: :class:`SpotifyLimited`.
 
     Spotify answering that the login is over (``invalid_grant``: six months
     passed, or it was revoked) is recorded, and raised as the server not being
     connected: no retry can bring it back.
     """
+    client = blocking_client(guild_id)
+    client_id, _ = app_credentials(guild_id)
+    left = _limited_until.get(client_id, 0.0) - time.monotonic()
+    if left > 0:
+        raise SpotifyLimited(left)
     try:
-        return getattr(blocking_client(guild_id), method)(*args, **kwargs)
+        return getattr(client, method)(*args, **kwargs)
+    except spotipy.SpotifyException as e:
+        if e.http_status != 429:
+            raise
+        pause = _pause(e)
+        _limited_until[client_id] = time.monotonic() + pause
+        logger.warning("Spotify limits server %s: no call for %.0f s", guild_id, pause)
+        raise SpotifyLimited(pause) from e
     except SpotifyOauthError as e:
         if e.error != "invalid_grant":
             raise
@@ -359,45 +401,33 @@ def spotifymongoformat(track, user=None, spotify2discord=None):
     otherwise ``spotify2discord`` is used to map the Spotify uploader to a
     Discord user id.
     """
-    now_iso = datetime.now(UTC)
-    if track.get("track", None):
-        inner = track["track"]
-        return {
-            "_id": str(inner.get("id", None)),
-            "added_by": str(
-                user
-                if user
-                else spotify2discord.get(track["added_by"]["id"], track["added_by"]["id"])
-            ),
-            "added_at": track.get("added_at", now_iso),
-            "duration_ms": inner["duration_ms"],
-            "name": inner["name"],
-            "artists": [artist.get("name") for artist in inner["artists"]],
-            "album": inner["album"].get("name"),
-            **_details(inner),
-        }
-
+    inner = track.get("track") or track
+    if not user:
+        uploader = track["added_by"]["id"]
+        user = spotify2discord.get(uploader, uploader)
     return {
-        "_id": str(track.get("id", None)),
-        "added_by": str(
-            user if user else spotify2discord.get(track["added_by"]["id"], track["added_by"]["id"])
-        ),
-        "added_at": track.get("added_at", now_iso),
-        "duration_ms": track["duration_ms"],
-        "name": track["name"],
-        "artists": [artist.get("name") for artist in track["artists"]],
-        "album": track["album"].get("name"),
-        **_details(track),
+        "_id": str(inner.get("id")),
+        "added_by": str(user),
+        "added_at": track.get("added_at", datetime.now(UTC)),
+        "duration_ms": inner["duration_ms"],
+        "name": inner["name"],
+        "artists": [artist.get("name") for artist in inner["artists"]],
+        "album": inner["album"].get("name"),
+        **_details(inner),
     }
 
 
 def _details(track: dict[str, Any]) -> dict[str, str]:
-    """``{"isrc": …, "image": …}``: the track's id on every service, and its cover."""
+    """``{"isrc": …, "image": …, "id_fr": …}``: its id on every service, its cover, its French id.
+
+    ``id_fr`` only when it isn't the track's own (``SpotifyTarget.list_items``).
+    """
     isrc = (track.get("external_ids") or {}).get("isrc")
     image = cover_url(track)
     return {
         **({"isrc": str(isrc).upper()} if isrc else {}),
         **({"image": image} if image else {}),
+        **({"id_fr": track["id_fr"]} if track.get("id_fr") else {}),
     }
 
 

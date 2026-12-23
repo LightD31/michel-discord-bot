@@ -130,6 +130,17 @@ async def test_a_login_that_cannot_be_deleted_keeps_the_purge_pending(ext, monke
 
     monkeypatch.setattr(datapurge, "forget_logins", refuse)
     ext.repo.pending = {"2": datetime(2026, 1, 1, tzinfo=UTC)}
-    with pytest.raises(PermissionError):
-        await datapurge.DataPurgeExtension.purge_left_guilds.callback(ext)
+    await datapurge.DataPurgeExtension.purge_left_guilds.callback(ext)
     assert "2" in ext.repo.pending and ext.repo.purged == []
+
+
+async def test_a_guild_that_fails_doesnt_keep_the_next_ones_data(ext, monkeypatch, caplog):
+    def refuse_the_first(guild_id):
+        if guild_id == "2":
+            raise PermissionError("read-only")
+
+    monkeypatch.setattr(datapurge, "forget_logins", refuse_the_first)
+    long_ago = datetime(2026, 1, 1, tzinfo=UTC)
+    ext.repo.pending = {"2": long_ago, "3": long_ago}
+    await datapurge.DataPurgeExtension.purge_left_guilds.callback(ext)
+    assert ext.repo.purged == ["3"] and set(ext.repo.pending) == {"2"}

@@ -12,20 +12,22 @@ from twitchAPI.object.eventsub import (
     StreamOfflineEvent,
     StreamOnlineEvent,
 )
-from twitchAPI.twitch import Twitch
 from twitchAPI.type import EventSubSubscriptionConflict
 
 from src.core import logging as logutil
 from src.core.logging import log_failure
 from src.core.tasks import spawn
 from src.discord_ext.twitch_login import tell_twitch_login_ended
-from src.integrations.twitch_auth import TwitchNotConnected, bind_account
+from src.integrations.twitch_auth import BotTwitch, TwitchNotConnected, bind_account
 from src.integrations.twitch_eventsub import BoundedEventSubWebsocket
 
 from ._base import TwitchBase
 from ._common import ensure_utc
 
 logger = logutil.init_logger(__name__)
+
+# How long the watchdog waits for Twitch to answer about the login, in seconds.
+LOGIN_CHECK_TIMEOUT = 30
 
 # EventSub topics subscribed for every tracked broadcaster, as
 # (EventSubWebsocket method, handler attribute) pairs.
@@ -110,7 +112,7 @@ class EventSubMixin(TwitchBase):
         """(Re)create the Twitch client + websocket and subscribe every streamer."""
         await self._shutdown_eventsub()
 
-        self.twitch = await Twitch(self.client_id, self.client_secret)
+        self.twitch = await BotTwitch(self.client_id, self.client_secret)
         # The account a developer connected in the dashboard (P29).
         await bind_account(self.twitch)
 
@@ -188,16 +190,30 @@ class EventSubMixin(TwitchBase):
 
     @Task.create(IntervalTrigger(minutes=5))
     async def eventsub_watchdog(self):
-        """Restart EventSub when its websocket has silently gone deaf.
+        """Restart EventSub when its websocket has silently gone deaf, or its login ended.
 
         Without this, a dropped connection ends notifications until someone
         restarts the bot — the scheduled ``update`` task keeps refreshing the
         planning message and Discord event by polling, so nothing else looks
-        broken.
+        broken. Twitch can also end the login while the websocket stays open:
+        the token is checked (and refreshed when it expired), and ``run()``
+        then stops EventSub and tells the owner.
         """
-        if self.stop or self._run_lock.locked() or self.eventsub_is_alive():
+        if self.stop or self._run_lock.locked():
             return
-        logger.warning("EventSub websocket is no longer receiving events, restarting it")
+        if self.eventsub_is_alive():
+            try:
+                async with asyncio.timeout(LOGIN_CHECK_TIMEOUT):
+                    await self._api().get_refreshed_user_auth_token()
+                return
+            except TwitchNotConnected as e:
+                logger.warning("Twitch login refused, stopping EventSub: %s", e)
+            except Exception as e:
+                # An outage: the login is still good, the next check tells.
+                logger.warning("Twitch login not checked: %s", e or type(e).__name__)
+                return
+        else:
+            logger.warning("EventSub websocket is no longer receiving events, restarting it")
         await self.run()
 
     async def on_revocation(self, data):

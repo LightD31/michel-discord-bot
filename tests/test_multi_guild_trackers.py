@@ -44,8 +44,10 @@ PIN = "AB:" * 31 + "AB"  # as openssl prints it
 async def test_satisfactory_refreshes_each_guild_from_its_own_server(store_config, monkeypatch):
     import extensions.satisfactory as sat
 
+    listed = {"network": {"privateNetworkServers": ["1", "2"]}}  # their hosts aren't resolved
     store_config(
-        _servers(
+        {"config": listed}
+        | _servers(
             "moduleSatisfactory",
             **{
                 "1": {
@@ -346,30 +348,38 @@ async def test_minecraft_status_runs_for_each_guild_with_a_server(store_config):
     assert ext._events_recovered == set()
 
 
-async def test_minecraft_server_lookup_runs_off_the_loop(monkeypatch):
-    import extensions.minecraft.status as status
+async def test_minecraft_server_lookup_runs_off_the_loop(monkeypatch, store_config):
+    import features.minecraft.java_server as java_server
     from features.minecraft import MinecraftSettings
 
+    store_config({"config": {"network": {"privateNetworkServers": ["1"]}}})
     calls: list[tuple] = []
 
     class FakeServer:
         def __init__(self, host, port):
             calls.append(("direct", host, port))
+            self.address = SimpleNamespace(host=host, port=port)
 
         @staticmethod
         def lookup(address):
             calls.append(("lookup", address, _on_main_thread()))
             raise OSError("no SRV record")
 
-    monkeypatch.setattr(status, "JavaServer", FakeServer)
+    monkeypatch.setattr(java_server, "JavaServer", FakeServer)
     settings = MinecraftSettings.from_config(
         {"minecraftUrl": "a.ex", "minecraftIp": "10.0.0.1", "minecraftPort": "25565"}
     )
 
-    server = await status.StatusMixin._server(object(), settings)
+    server = await java_server.find_java_server("1", settings)
 
     assert isinstance(server, FakeServer)
     assert calls == [("lookup", "a.ex", False), ("direct", "10.0.0.1", 25565)]
+
+    # Without an IP to fall back on, the lookup's own failure is what shows.
+    with pytest.raises(OSError, match="no SRV record"):
+        await java_server.find_java_server(
+            "1", MinecraftSettings.from_config({"minecraftUrl": "a.ex"})
+        )
 
 
 @pytest.mark.parametrize(

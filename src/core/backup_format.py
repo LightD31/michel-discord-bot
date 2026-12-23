@@ -21,6 +21,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import secrets
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
@@ -67,6 +68,23 @@ def open_private(path: Path, mode: str = "wb") -> IO[Any]:
     if "b" in mode:
         return os.fdopen(fd, mode)
     return os.fdopen(fd, mode, encoding="utf-8")
+
+
+def write_private_json(path: Path, data: Any) -> None:
+    """Replace *path* with *data* in one go, ``0600``: a reader never sees half of it.
+
+    Each write has its own temporary file: with one name for all, two writers at
+    once would mix theirs.
+    """
+    make_private_dir(path.parent)
+    tmp = path.with_name(f".{path.stem}-{secrets.token_hex(4)}.tmp")
+    try:
+        with open_private(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def is_backup_folder(path: Path) -> bool:

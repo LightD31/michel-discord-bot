@@ -1,4 +1,4 @@
-"""The 30-second extract under a Spotify poll (extensions/spotify/_common.py).
+"""The 30-second extract under a Spotify poll (extensions/spotify/_embeds.py).
 
 Spotify now and then serves the embed page without it: a daily vote opened
 right after an outage went out without its extract and said nothing about it.
@@ -48,11 +48,11 @@ class _Session:
 
 
 @pytest.fixture
-def common(store_config, monkeypatch):
+def embeds(store_config, monkeypatch):
     store_config({"config": {}, "servers": {}})
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
         sys.modules.pop(name)
-    module = importlib.import_module("extensions.spotify._common")
+    module = importlib.import_module("extensions.spotify._embeds")
     monkeypatch.setattr(module, "PREVIEW_RETRY_DELAY", 0)
     yield module
     for name in [m for m in sys.modules if m.startswith("extensions.spotify")]:
@@ -60,13 +60,13 @@ def common(store_config, monkeypatch):
 
 
 @pytest.fixture
-def session(common, monkeypatch):
+def session(embeds, monkeypatch):
     holder = {}
 
     async def fake_session():
         return holder["session"]
 
-    monkeypatch.setattr(common.http_client, "session", fake_session)
+    monkeypatch.setattr(embeds.http_client, "session", fake_session)
 
     def use(*outcomes):
         holder["session"] = _Session(outcomes)
@@ -75,10 +75,10 @@ def session(common, monkeypatch):
     return use
 
 
-async def test_a_page_without_the_extract_is_asked_again(common, session):
+async def test_a_page_without_the_extract_is_asked_again(embeds, session):
     fake = session(_Response(200, "no preview here"), _Response(200, PAGE), _Response(200, "mp3"))
 
-    url, file = await common.fetch_audio_preview("t")
+    url, file = await embeds.fetch_audio_preview("t")
 
     assert url == "https://p.scdn.co/mp3-preview/abc"
     assert file is not None and file.file_name == "preview.mp3"
@@ -89,39 +89,39 @@ async def test_a_page_without_the_extract_is_asked_again(common, session):
     ]
 
 
-async def test_no_extract_after_every_attempt_is_logged(common, session, caplog):
-    fake = session(*[_Response(429, "slow down")] * common.PREVIEW_ATTEMPTS)
-    caplog.set_level(logging.INFO, logger=common.logger.name)
+async def test_no_extract_after_every_attempt_is_logged(embeds, session, caplog):
+    fake = session(*[_Response(429, "slow down")] * embeds.PREVIEW_ATTEMPTS)
+    caplog.set_level(logging.INFO, logger=embeds.logger.name)
 
-    assert await common.fetch_audio_preview("t") == (None, None)
+    assert await embeds.fetch_audio_preview("t") == (None, None)
 
-    assert len(fake.urls) == common.PREVIEW_ATTEMPTS
+    assert len(fake.urls) == embeds.PREVIEW_ATTEMPTS
     assert any("HTTP 429" in r.getMessage() for r in caplog.records)
     (warning,) = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert "t" in warning.getMessage()
 
 
-async def test_an_outage_costs_the_extract_not_the_post(common, session):
+async def test_an_outage_costs_the_extract_not_the_post(embeds, session):
     """It used to raise, and the whole poll with it."""
-    session(*[aiohttp.ClientConnectionError("reset")] * common.PREVIEW_ATTEMPTS)
+    session(*[aiohttp.ClientConnectionError("reset")] * embeds.PREVIEW_ATTEMPTS)
 
-    assert await common.fetch_audio_preview("t") == (None, None)
+    assert await embeds.fetch_audio_preview("t") == (None, None)
 
 
-async def test_a_bug_still_raises(common, session):
+async def test_a_bug_still_raises(embeds, session):
     session(ValueError("bug"))
 
     with pytest.raises(ValueError):
-        await common.fetch_audio_preview("t")
+        await embeds.fetch_audio_preview("t")
 
 
-async def test_a_failed_download_keeps_the_link(common, session):
-    session(*[_Response(200, PAGE), _Response(404, "")] * common.PREVIEW_ATTEMPTS)
+async def test_a_failed_download_keeps_the_link(embeds, session):
+    session(*[_Response(200, PAGE), _Response(404, "")] * embeds.PREVIEW_ATTEMPTS)
 
-    assert await common.fetch_audio_preview("t") == ("https://p.scdn.co/mp3-preview/abc", None)
+    assert await embeds.fetch_audio_preview("t") == ("https://p.scdn.co/mp3-preview/abc", None)
 
 
-async def test_the_poll_embed_carries_the_extract(common, session):
+async def test_the_poll_embed_carries_the_extract(embeds, session):
     from datetime import UTC, datetime
 
     session(_Response(200, PAGE), _Response(200, "mp3"))
@@ -137,10 +137,10 @@ async def test_the_poll_embed_carries_the_extract(common, session):
         },
     }
 
-    embed, file = await common.embed_song(
+    embed, file = await embeds.embed_song(
         song={"added_by": "1"},
         track=track,
-        embedtype=common.EmbedType.VOTE,
+        embedtype=embeds.EmbedType.VOTE,
         time=datetime(2026, 12, 1, 19, tzinfo=UTC),
     )
 

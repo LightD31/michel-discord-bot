@@ -1004,10 +1004,10 @@ def _feed(page) -> None:
 
 
 def _accounts(page) -> None:
-    # The Discord section in edit mode: the bot, owner and developer ids named (P17).
+    # The Discord section in edit mode: the owner named (P17).
     section = page.locator(".card", has=page.locator(".card-title", has_text="Discord"))
     section.get_by_role("button", name="✏️ Éditer").first.click()
-    page.locator(".account-chip:not(.account-unknown)").nth(1).wait_for()
+    page.locator(".account-chip:not(.account-unknown)").first.wait_for()
     page.wait_for_timeout(400)
 
 

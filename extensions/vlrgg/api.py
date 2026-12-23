@@ -191,6 +191,8 @@ class ApiMixin(VlrggBase):
                 if not channel or not hasattr(channel, "fetch_message"):
                     raise ValueError(f"Canal {channel_id} invalide ou sans fetch_message")
                 message = await channel.fetch_message(message_id)
+                if message is None:  # deleted: forgotten, so the match is posted again
+                    raise LookupError("message supprimé")
                 team_state.live_messages[match_id] = message
                 team_state.ongoing_matches[match_id] = match_data
                 logger.info(f"Serveur {server_id}: match live {match_id} restauré pour {team_name}")

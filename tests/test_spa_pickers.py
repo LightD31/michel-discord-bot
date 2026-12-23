@@ -229,6 +229,65 @@ def test_a_long_page_has_an_index_of_its_sections(page, dashboard):
     assert index.bounding_box()["y"] < 120  # still on screen, under the header
 
 
+def test_a_developer_ticks_the_servers_allowed_on_the_private_network(browser, dashboard):
+    """Servers are listed by name; one the bot has left stays there to be unticked."""
+    path = dashboard["config"]
+
+    def listed():
+        return json.loads(path.read_text(encoding="utf-8"))["config"]["network"]
+
+    def change(data):
+        data["config"]["webui"]["developerUserIds"] = [ADMIN]
+        data["config"]["network"] = {"privateNetworkServers": ["111111111111111111"]}
+
+    config_store.mutate(change)
+    token = dashboard["session"].session_token
+    with logged_in_page(browser, dashboard["base"], token) as page:
+        page.goto(f"{dashboard['base']}/#/global")
+        card = page.locator(".card", has=page.get_by_text("Réseau privé"))
+        assert "Serveur inconnu (111111111111111111)" in card.inner_text()
+        card.get_by_role("button", name="Éditer").click()
+        choices = page.locator('[data-field="privateNetworkServers"]')
+        page.get_by_role("group", name="Serveurs").wait_for()
+        assert GA not in choices.inner_text()
+        choices.get_by_label("Serveur inconnu").uncheck()
+        choices.get_by_label("Les Copains d'abord").check()
+        page.locator("#modal-save-btn").click()
+        page.wait_for_selector("#modal-overlay.active", state="detached")
+        card.get_by_text("Les Copains d'abord").wait_for()
+        assert listed() == {"privateNetworkServers": [GA]}
+
+        # None ticked: nobody is allowed.
+        card.get_by_role("button", name="Éditer").click()
+        choices.get_by_label("Les Copains d'abord").uncheck()
+        page.locator("#modal-save-btn").click()
+        page.wait_for_selector("#modal-overlay.active", state="detached")
+        assert listed() == {"privateNetworkServers": []}
+
+
+def test_a_global_field_left_empty_is_cleared(browser, dashboard):
+    def section():
+        return json.loads(dashboard["config"].read_text(encoding="utf-8"))["config"]["webui"]
+
+    def change(data):
+        data["config"]["webui"] |= {"developerUserIds": [ADMIN], "trustedProxies": ["10.9.8.7"]}
+
+    config_store.mutate(change)
+    before = section()
+    token = dashboard["session"].session_token
+    with logged_in_page(browser, dashboard["base"], token) as page:
+        page.goto(f"{dashboard['base']}/#/global")
+        card = page.locator(".card", has=page.locator(".card-title", has_text="Dashboard Web"))
+        card.get_by_role("button", name="Éditer").click()
+        page.locator('[data-field="trustedProxies"]').fill("")
+        page.locator("#modal-save-btn").click()
+        page.wait_for_selector("#modal-overlay.active", state="detached")
+    after = section()
+    assert not after.get("trustedProxies")
+    assert after["clientSecret"] == before["clientSecret"]  # still the stored one, not the mask
+    assert after["developerUserIds"] == [ADMIN]
+
+
 def test_the_login_page_says_what_michel_is(browser, dashboard):
     context = browser.new_context()
     page = context.new_page()

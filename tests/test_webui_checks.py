@@ -83,6 +83,12 @@ def test_a_feed_that_cant_be_read_says_why_without_the_driver_text(monkeypatch, 
     assert says in refused.value.detail and "secret" not in refused.value.detail
 
 
+@pytest.fixture(autouse=True)
+def listed(store_config):
+    """Server 1 may name any address: no name is resolved here (tests/test_private_network.py)."""
+    store_config({"config": {"network": {"privateNetworkServers": ["1"]}}})
+
+
 def check(ctx, module):
     post = endpoint(ctx, "POST", "/api/servers/{server_id}/modules/{module_name}/check")
     return json.loads(asyncio.run(post(None, "1", module)).body)
@@ -152,7 +158,7 @@ def test_satisfactory_without_a_fingerprint_never_sends_the_token(monkeypatch):
 
 
 def test_minecraft_answers_with_its_players(monkeypatch):
-    import mcstatus
+    import features.minecraft.java_server as java_server
 
     status = SimpleNamespace(
         players=SimpleNamespace(online=2, max=20), version=SimpleNamespace(name="1.21")
@@ -160,6 +166,8 @@ def test_minecraft_answers_with_its_players(monkeypatch):
     looked_up = []
 
     class Server:
+        address = SimpleNamespace(host="mc.example.com", port=25565)
+
         @staticmethod
         def lookup(address):
             looked_up.append(address)
@@ -168,7 +176,7 @@ def test_minecraft_answers_with_its_players(monkeypatch):
         def status(self):
             return status
 
-    monkeypatch.setattr(mcstatus, "JavaServer", Server)
+    monkeypatch.setattr(java_server, "JavaServer", Server)
     settings = {
         "enabled": True,
         "minecraftUrl": "mc.example.com",
@@ -190,7 +198,7 @@ def test_uptime_kuma_reads_the_servers_own_instance(monkeypatch, store_config):
         check(Ctx({"moduleUptime": {"enabled": True}}), "moduleUptime")
     assert unset.value.status_code == 422
 
-    async def states(settings):
+    async def states(settings, guild_id):
         assert (settings.base_url, settings.api_key) == ("https://kuma.ici", "k")
         return {1: object(), 2: object()}
 
@@ -215,7 +223,6 @@ def test_youtube_names_each_channel_s_latest_video(monkeypatch):
     settings = {
         "enabled": True,
         "youtubeApiKey": "k",
-        "youtubeApiUrl": "https://yt/v3",
         "youtubeChannelList": {"@chaine": {}, "@perdu": {}},
     }
     out = check(Ctx({"moduleYoutube": settings}), "moduleYoutube")

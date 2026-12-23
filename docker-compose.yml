@@ -10,6 +10,9 @@ services:
       # on the same Docker network and scrapes discord_bot:9108 directly.
       # - "127.0.0.1:9108:9108"
     environment:
+      # The daily tasks (the vote at 20:00, the backup…) run on the machine's clock, and
+      # the bot reads and writes hours in Paris time: they must be the same.
+      TZ: Europe/Paris
       # Toggle extra debug logging (file/line in log records). Default off.
       MICHEL_DEBUG: "${MICHEL_DEBUG:-false}"
       # "json" writes one JSON object per log line (Loki, Elastic, jq…) instead of
@@ -24,7 +27,6 @@ services:
     volumes:
       - ./data:/app/data
       - ./config:/app/config
-      - "/etc/localtime:/etc/localtime:ro"
     # The container can write only to its volumes and a small /tmp (the
     # heartbeat file), holds no Linux capability and can't gain privileges
     # (setuid binaries). The bot needs none of them: it only opens outbound

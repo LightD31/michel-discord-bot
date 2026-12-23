@@ -18,6 +18,7 @@ from features.minecraft.table import build_stats_table
 from src.core import log_context
 from src.core.images import create_dynamic_image
 from src.core.logging import log_failure
+from src.core.private_network import connect_host
 from src.discord_ext.look import card, embeds_to_v2
 from src.discord_ext.messages import GuildMessages, edit_message_if_changed
 
@@ -55,7 +56,7 @@ class StatsMixin:
             return
         embed1 = message.embeds[0] if message.embeds else card("moduleMinecraft", title="Minecraft")
 
-        player_stats = await self._get_player_stats(settings)
+        player_stats = await self._get_player_stats(guild_id, settings)
         table = build_stats_table(
             player_stats,
             max_players=get_mc_config("max_players_displayed", 15),
@@ -98,7 +99,7 @@ class StatsMixin:
         )
         logger.debug("Guild %s: new stats image posted", guild_id)
 
-    async def _get_player_stats(self, settings: MinecraftSettings):
+    async def _get_player_stats(self, guild_id: str, settings: MinecraftSettings):
         """Retrieve player statistics from the guild's Minecraft server."""
         from features.minecraft import get_minecraft_stats_with_retry
 
@@ -115,7 +116,7 @@ class StatsMixin:
                 settings.sftp_username,
             )
             player_stats = await get_minecraft_stats_with_retry(
-                host=settings.sftp_host,
+                host=await connect_host(guild_id, settings.sftp_host, settings.sftp_port),
                 port=settings.sftp_port,
                 username=settings.sftp_username,
                 password=settings.sftp_password,

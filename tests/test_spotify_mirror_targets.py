@@ -309,7 +309,7 @@ class SpotifyApi:
     async def playlist(self, playlist_id, fields):
         return {"snapshot_id": "s1"}
 
-    async def playlist_tracks(self, playlist_id, limit, offset):
+    async def playlist_tracks(self, playlist_id, limit, offset, market):
         return {"items": self.rows[:2], "next": len(self.rows) > 2}
 
     async def next(self, page):
@@ -328,7 +328,7 @@ async def test_spotify_lists_tracks_once_and_leaves_out_what_isnt_one():
     api = SpotifyApi(
         row("a"), row("b"), row("a"), row(None), row("ep", type="episode"), {"track": None}
     )
-    target = SpotifyTarget(api)
+    target = SpotifyTarget(api, {"a", "b"})
     assert await target.version("p") == "s1"
     listed = await target.list_items("p")
     assert [i.target_id for i in listed] == ["a", "b"]
@@ -337,9 +337,18 @@ async def test_spotify_lists_tracks_once_and_leaves_out_what_isnt_one():
     assert api.calls == [("remove", ["a"]), ("add", ["a"], 0)]
 
 
+async def test_a_track_keeps_the_playlists_id_beside_its_french_one():
+    api = SpotifyApi(row("fr", linked_from={"id": "own"}), row("own"), row("b"))
+    listed = await SpotifyTarget(api, {"own"}).list_items("p")
+    assert [i.target_id for i in listed] == ["own", "b"]
+    assert listed[0].data["track"]["id"] == "own" and listed[0].data["track"]["id_fr"] == "fr"
+    assert "id_fr" not in listed[1].data["track"]
+    assert api.calls == [("remove", ["own"]), ("add", ["own"], 0)]
+
+
 async def test_one_track_spotify_doesnt_know_refuses_only_itself():
     api = SpotifyApi(unknown={"bad"})
-    assert await SpotifyTarget(api).add("p", ["a", "bad", "b"]) == ["bad"]
+    assert await SpotifyTarget(api, ()).add("p", ["a", "bad", "b"]) == ["bad"]
     assert [c[1] for c in api.calls] == [["a"], ["b"]]
-    await SpotifyTarget(api).remove("p", [PresentItem("a", "a"), PresentItem("a", "a")])
+    await SpotifyTarget(api, ()).remove("p", [PresentItem("a", "a"), PresentItem("a", "a")])
     assert api.calls[-1] == ("remove", ["a"])

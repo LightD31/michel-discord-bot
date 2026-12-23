@@ -40,7 +40,7 @@ from src.integrations.spotify import (
 from src.webui.public_links import module_page_url
 
 from ._base import SpotifyBase
-from ._common import SERVERS, ServerData, global_config
+from ._common import ServerData, active_servers, global_config
 
 logger = logutil.init_logger(__name__)
 
@@ -130,7 +130,7 @@ class AccountMixin(SpotifyBase):
 
     @Task.create(IntervalTrigger(minutes=10))
     async def check_login(self):
-        for server in SERVERS.values():
+        for server in active_servers():
             with log_context.scope(guild_id=server.guild_id):
                 try:
                     await self._tell_about_login(server)
