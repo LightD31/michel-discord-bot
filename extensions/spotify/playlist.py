@@ -3,7 +3,7 @@
 import logging
 import random
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from interactions import (
@@ -26,7 +26,7 @@ from interactions.client.utils import timestamp_converter
 
 from features.links import shorten_keyed
 from features.messages import finishList, startList
-from features.spotify.mirror import MirrorTrack, PresentItem, sync_mirror
+from features.spotify.mirror import MirrorTrack, PresentItem, sync_mirror, tracks_digest
 from features.spotify.mirror_targets import SpotifyTarget
 from features.spotify.songs import SPOTIFY as ON_SPOTIFY
 from features.spotify.songs import added_time, credit, in_order
@@ -68,6 +68,9 @@ logger = logutil.init_logger(__name__)
 
 # Songs named in the message that says they were put back.
 MAX_NAMED = 5
+# How often Spotify is asked whether someone changed its playlist, once it matches the
+# server's. A little under 5 minutes: the task runs each minute, never quite on time.
+SPOTIFY_LOOK_EVERY = timedelta(minutes=4, seconds=30)
 
 
 class PlaylistMixin(SpotifyBase):
@@ -141,7 +144,11 @@ class PlaylistMixin(SpotifyBase):
 
     @addsong.autocomplete("titre")
     async def autocomplete_from_spotify(self, ctx: AutocompleteContext):
-        await ctx.send(choices=await autocomplete_track_choices(guild_id_of(ctx), ctx.input_text))
+        await ctx.send(
+            choices=await autocomplete_track_choices(
+                guild_id_of(ctx), ctx.input_text, str(ctx.author_id)
+            )
+        )
 
     @Task.create(IntervalTrigger(minutes=1, seconds=0))
     async def check_playlist_changes(self):
@@ -183,17 +190,32 @@ class PlaylistMixin(SpotifyBase):
             await self._refresh_recap(server)
 
     async def _sync_spotify(self, server: ServerData, channel: Any) -> None:
-        """One run of the Spotify copy; what someone added there joins the playlist."""
+        """One run of the Spotify copy; what someone added there joins the playlist.
+
+        The server's own changes go there at once. While it has none, Spotify is only
+        asked every :data:`SPOTIFY_LOOK_EVERY`: each call counts towards its limit.
+        """
         playlist = await server.repo.find_playlist_items({})
+        songs = in_order(playlist.values())
+        now = clock.now()
+        playlist_id = str(server.playlist_id)
+        digest = tracks_digest([str(song["_id"]) for song in songs])
+        if server.in_step is not None:
+            *seen, at = server.in_step
+            if seen == [playlist_id, digest] and now - at < SPOTIFY_LOOK_EVERY:
+                return
+        server.in_step = None
         report = await sync_mirror(
             server.repo,
             SpotifyTarget(server.spotify, playlist.keys()),
-            [MirrorTrack.from_playlist_item(song) for song in in_order(playlist.values())],
-            now=clock.now(),
-            playlist_id=server.playlist_id,
+            [MirrorTrack.from_playlist_item(song) for song in songs],
+            now=now,
+            playlist_id=playlist_id,
         )
         if report.skipped:
-            if report.skipped != "à jour":
+            if report.skipped == "à jour":
+                server.in_step = (playlist_id, digest, now)
+            else:
                 logger.warning("Copie Spotify : %s", report.skipped)
             return
         if report.added or report.removed:

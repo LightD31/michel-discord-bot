@@ -229,7 +229,11 @@ class ProposalsMixin(SpotifyBase):
 
     @addwithvote.autocomplete("titre")
     async def autocomplete_from_spotify_addwithvote(self, ctx: AutocompleteContext):
-        await ctx.send(choices=await autocomplete_track_choices(guild_id_of(ctx), ctx.input_text))
+        await ctx.send(
+            choices=await autocomplete_track_choices(
+                guild_id_of(ctx), ctx.input_text, str(ctx.author_id)
+            )
+        )
 
     async def endvote(self, song_id: str, server: ServerData) -> bool:
         """Close an add-with-vote poll once its deadline is reached.

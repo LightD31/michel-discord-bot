@@ -66,6 +66,15 @@ def health_families(snapshot: HealthSnapshot) -> list[Metric]:
     for (host, outcome), count in sorted(snapshot.http_requests.items()):
         http.add_metric([host, outcome], count)
 
+    spotify = CounterMetricFamily(
+        "michel_spotify_calls",
+        "Calls sent to Spotify's API, per server, method and outcome (2xx…5xx, limited for a "
+        "429, or error when no response arrived).",
+        labels=("guild_id", "call", "outcome"),
+    )
+    for (guild_id, call, outcome), count in sorted(snapshot.spotify_calls.items()):
+        spotify.add_metric([guild_id, call, outcome], count)
+
     background = CounterMetricFamily(
         "michel_background_task_failures",
         "Background tasks (spawn()) that ended with an exception.",
@@ -81,7 +90,7 @@ def health_families(snapshot: HealthSnapshot) -> list[Metric]:
     if snapshot.last_backup is not None:
         backup.add_metric([], snapshot.last_backup)
 
-    return [runs, last_success, last_failure, duration, http, background, backup]
+    return [runs, last_success, last_failure, duration, http, spotify, background, backup]
 
 
 class HealthCollector(Collector):

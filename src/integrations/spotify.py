@@ -45,6 +45,7 @@ from src.core import logging as logutil
 from src.core.backup_format import write_private_json
 from src.core.config import ModuleConfig, config_store
 from src.core.errors import NotConnected, RateLimited, register_expected_failure
+from src.core.health import health, http_outcome
 
 logger = logutil.init_logger(__name__)
 
@@ -279,6 +280,23 @@ def _pause(error: spotipy.SpotifyException) -> float:
         return DEFAULT_PAUSE
 
 
+def _send(client: spotipy.Spotify, guild_id: str, method: str, *args: Any, **kwargs: Any) -> Any:
+    """One call, counted by what came of it (``michel_spotify_calls_total``)."""
+    try:
+        answer = getattr(client, method)(*args, **kwargs)
+    except spotipy.SpotifyException as e:
+        limited = e.http_status == 429
+        health.record_spotify(
+            guild_id, method, "limited" if limited else http_outcome(e.http_status)
+        )
+        raise
+    except requests.exceptions.RequestException:
+        health.record_spotify(guild_id, method, http_outcome(None))
+        raise
+    health.record_spotify(guild_id, method, http_outcome(200))
+    return answer
+
+
 def _call(guild_id: str, method: str, *args: Any, **kwargs: Any) -> Any:
     """One call of the server's client, on the Spotify worker.
 
@@ -294,7 +312,7 @@ def _call(guild_id: str, method: str, *args: Any, **kwargs: Any) -> Any:
     if left > 0:
         raise SpotifyLimited(left)
     try:
-        return getattr(client, method)(*args, **kwargs)
+        return _send(client, guild_id, method, *args, **kwargs)
     except spotipy.SpotifyException as e:
         if e.http_status != 429:
             raise
