@@ -39,7 +39,7 @@ global config (*Connecter Twitch*).
 
 **The playlist is the bot's own**: the `playlistItemsFull` collection of each
 guild's database. Spotify, YouTube and Deezer hold copies, so a song deleted in
-one of those apps comes back (within a minute on Spotify, a day elsewhere), and losing a login loses nothing: the copy catches
+one of those apps comes back (within five minutes on Spotify, a day elsewhere), and losing a login loses nothing: the copy catches
 up once connected again. To remove a song, use `/musique retirer`; emptying or
 changing the Spotify playlist in the settings doesn't empty the server's. A copy
 that loses more than ten songs (and a fifth) at once is read twice before they

@@ -7,7 +7,7 @@ import cycle through the package root. The songs' embeds are in ``_embeds.py``.
 import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 import interactions
@@ -27,6 +27,7 @@ from src.integrations.spotify import (
     SPOTIFY_ERRORS,
     SPOTIFY_UNAVAILABLE,
     SpotifyClient,
+    SpotifyLimited,
     SpotifyNotConnected,
     is_connected,
     is_spotify_outage,
@@ -311,16 +312,49 @@ def has_legacy_ids(message: Any, legacy: Callable[[str], bool] | frozenset[str])
 # module's page; until then a call raises ``SpotifyNotConnected``.
 
 
-# Discord drops an autocomplete answer after 3 s: give Spotify a little less.
-AUTOCOMPLETE_TIMEOUT_SECONDS = 2.5
+# Discord drops an autocomplete answer after 3 s: with the pause before it, a
+# search has a little less.
+AUTOCOMPLETE_TIMEOUT_SECONDS = 2.2
+# Discord asks as a member types: only what they stop on is searched.
+TYPING_PAUSE_SECONDS = 0.3
+
+recent_searches = track_search.RecentSearches()
+# Who is typing (server, member) → what their last request waits with.
+_typing: dict[tuple[str, str], object] = {}
+
+
+async def _still_typing(guild_id: str, user_id: str) -> bool:
+    """Wait for a pause; whether the member typed something else meanwhile."""
+    who, mine = (guild_id, user_id), object()
+    _typing[who] = mine
+    await asyncio.sleep(TYPING_PAUSE_SECONDS)
+    if _typing.get(who) is not mine:
+        return True
+    del _typing[who]
+    return False
 
 
 async def autocomplete_track_choices(
-    guild_id: str, query: str | None
+    guild_id: str, typed: str | None, user_id: str
 ) -> list[dict[str, str | int | float]]:
-    """Choices for a song picker; a slow or failing Spotify yields a message, not an error."""
+    """Choices for a song picker; a slow or failing Spotify yields a message, not an error.
+
+    Every search counts towards the limit of the server's Spotify app, which can
+    close it for hours: none for a few letters, one overtaken by the next, or one
+    already answered.
+    """
+    # Whatever comes next, the member's earlier request is overtaken.
+    _typing.pop((guild_id, user_id), None)
+    query = track_search.clean_query(typed)
     if not query:
         return track_search.placeholder(track_search.PROMPT)
+    if len(query) < track_search.MIN_QUERY:
+        return track_search.placeholder(track_search.TOO_SHORT)
+    known = recent_searches.search(guild_id, query)
+    if known is not None:
+        return track_search.track_choices(known)
+    if await _still_typing(guild_id, user_id):
+        return []  # Discord shows the answer to the last request only
     try:
         result = await asyncio.wait_for(
             spotify_for(guild_id).search(query, limit=10, type="track", market="FR"),
@@ -328,10 +362,16 @@ async def autocomplete_track_choices(
         )
     except SpotifyNotConnected:
         return track_search.placeholder(track_search.NOT_CONNECTED)
+    except SpotifyLimited as e:  # logged when it started
+        until = clock.now() + timedelta(seconds=e.retry_in)
+        at = until.astimezone(clock.LOCAL_TZ).strftime("%H:%M")
+        return track_search.placeholder(track_search.limited(at))
     except SEARCH_ERRORS as e:
         logger.warning("Spotify search failed for autocomplete: %s", e)
         return track_search.placeholder(track_search.UNAVAILABLE)
-    return track_search.track_choices(result["tracks"]["items"])
+    items = result["tracks"]["items"]
+    recent_searches.add(guild_id, query, items)
+    return track_search.track_choices(items)
 
 
 def song_url(song: dict[str, Any]) -> str:
@@ -371,13 +411,16 @@ async def find_song(
     """``(song, track)`` for what a member picked; ``None`` when there is no such song.
 
     A song the playlist has under another id (Spotify gives France its own) gets that one.
+    One picked from the choices was described by the search: Spotify isn't asked again.
     """
-    try:
-        track = await server.spotify.track(picked, market="FR")
-    except spotipy.SpotifyException as e:
-        if is_spotify_outage(e):  # it didn't say the song doesn't exist
-            raise
-        return None
+    track = recent_searches.track(server.guild_id, picked)
+    if track is None:
+        try:
+            track = await server.spotify.track(picked, market="FR")
+        except spotipy.SpotifyException as e:
+            if is_spotify_outage(e):  # it didn't say the song doesn't exist
+                raise
+            return None
     song = spotifymongoformat(track, added_by, spotify2discord=server.spotify2discord)
     known = await server.repo.song_known_as(song["_id"])
     if known is not None:
@@ -523,6 +566,8 @@ class ServerData:
         self.vote_manager = VoteManager(self.repo, guild_id)
         # One reading of the Spotify playlist at a time: two would both put a song there.
         self.sync_lock = asyncio.Lock()
+        # The last reading that found nothing to do: which playlist, its songs, when.
+        self.in_step: tuple[str, str, datetime] | None = None
 
     @property
     def _config(self) -> dict[str, Any]:

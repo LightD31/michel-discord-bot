@@ -3,6 +3,7 @@
 The bot loop records here as things happen:
 - every ``interactions`` ``Task`` run, by ``src.discord_ext.task_health``;
 - every request through the shared HTTP sessions (``src.core.http``);
+- every Spotify call sent (``src.integrations.spotify``, which has its own transport);
 - every :func:`src.core.tasks.spawn` task that died with an exception;
 - every finished backup (``MongoManager.backup_all``).
 
@@ -42,6 +43,9 @@ class TaskRecord:
 class HealthSnapshot:
     tasks: dict[str, TaskRecord] = field(default_factory=dict)
     http_requests: dict[tuple[str, str], int] = field(default_factory=dict)  # (host, outcome)
+    spotify_calls: dict[tuple[str, str, str], int] = field(
+        default_factory=dict
+    )  # (guild id, call, outcome)
     background_failures: dict[str, int] = field(default_factory=dict)
     last_backup: float | None = None  # epoch seconds
 
@@ -58,6 +62,7 @@ class HealthRegistry:
         self._lock = threading.Lock()
         self._tasks: dict[str, TaskRecord] = {}
         self._http: Counter[tuple[str, str]] = Counter()
+        self._spotify: Counter[tuple[str, str, str]] = Counter()
         self._background: Counter[str] = Counter()
         self._last_backup: float | None = None
 
@@ -84,6 +89,10 @@ class HealthRegistry:
         with self._lock:
             self._http[(host or "unknown", http_outcome(status))] += 1
 
+    def record_spotify(self, guild_id: str, call: str, outcome: str) -> None:
+        with self._lock:
+            self._spotify[(guild_id, call, outcome)] += 1
+
     def record_background_failure(self, name: str) -> None:
         with self._lock:
             self._background[name] += 1
@@ -100,6 +109,7 @@ class HealthRegistry:
             return HealthSnapshot(
                 tasks=dict(self._tasks),
                 http_requests=dict(self._http),
+                spotify_calls=dict(self._spotify),
                 background_failures=dict(self._background),
                 last_backup=self._last_backup,
             )
@@ -109,6 +119,7 @@ class HealthRegistry:
         with self._lock:
             self._tasks.clear()
             self._http.clear()
+            self._spotify.clear()
             self._background.clear()
             self._last_backup = None
 

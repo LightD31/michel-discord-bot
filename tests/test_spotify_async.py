@@ -10,6 +10,7 @@ import stat
 import sys
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -17,14 +18,19 @@ import requests
 import spotipy
 
 import src.integrations.spotify as spotify_module
+from features.metrics.health import health_families
 from features.spotify.search import (
     NO_RESULT,
     NO_TRACK,
     NOT_CONNECTED,
     PROMPT,
+    TOO_SHORT,
     UNAVAILABLE,
+    RecentSearches,
+    limited,
     track_choices,
 )
+from src.core.health import HealthRegistry
 from src.discord_ext.errors import is_expected, user_message
 from src.integrations.spotify import (
     SpotifyLimited,
@@ -135,10 +141,11 @@ def test_track_choices_formatting():
 
 
 @pytest.fixture
-def spotify_common(store_config):
+def spotify_common(store_config, monkeypatch):
     store_config({"config": {}, "servers": {}})
     sys.modules.pop("extensions.spotify._common", None)
     module = importlib.import_module("extensions.spotify._common")
+    monkeypatch.setattr(module, "TYPING_PAUSE_SECONDS", 0.01)
     yield module
     sys.modules.pop("extensions.spotify._common", None)
 
@@ -151,7 +158,7 @@ def test_autocomplete_answers_in_time_even_when_spotify_is_slow(spotify_common, 
 
     monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: SlowApi())
     monkeypatch.setattr(spotify_common, "AUTOCOMPLETE_TIMEOUT_SECONDS", 0.05)
-    choices = asyncio.run(spotify_common.autocomplete_track_choices("1", "late"))
+    choices = asyncio.run(spotify_common.autocomplete_track_choices("1", "late", "7"))
     assert choices == [{"name": UNAVAILABLE, "value": NO_TRACK}]
 
 
@@ -161,10 +168,10 @@ def test_autocomplete_results_and_prompt(spotify_common, monkeypatch):
             return {"tracks": {"items": [item(query)]}}
 
     monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: Api())
-    assert asyncio.run(spotify_common.autocomplete_track_choices("1", "")) == [
+    assert asyncio.run(spotify_common.autocomplete_track_choices("1", "", "7")) == [
         {"name": PROMPT, "value": NO_TRACK}
     ]
-    choices = asyncio.run(spotify_common.autocomplete_track_choices("1", "hit"))
+    choices = asyncio.run(spotify_common.autocomplete_track_choices("1", "hit", "7"))
     assert choices[0]["value"] == "spotify:track:hit"
 
 
@@ -174,8 +181,83 @@ def test_autocomplete_survives_spotify_errors(spotify_common, monkeypatch):
             raise requests.exceptions.ReadTimeout("slow")
 
     monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: BrokenApi())
-    choices = asyncio.run(spotify_common.autocomplete_track_choices("1", "x"))
+    choices = asyncio.run(spotify_common.autocomplete_track_choices("1", "song", "7"))
     assert choices == [{"name": UNAVAILABLE, "value": NO_TRACK}]
+
+
+class CountingApi:
+    """Answers every search with one song, and keeps what was asked."""
+
+    def __init__(self, error=None):
+        self.asked: list[str] = []
+        self.error = error
+
+    async def search(self, query, **kwargs):
+        self.asked.append(query)
+        if self.error:
+            raise self.error
+        return {"tracks": {"items": [{**item(query), "id": query}]}}
+
+
+async def test_only_what_a_member_stops_on_is_searched(spotify_common, monkeypatch):
+    api = CountingApi()
+    monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: api)
+    ask = spotify_common.autocomplete_track_choices
+    *overtaken, last, other = await asyncio.gather(
+        ask("1", "form", "7"),
+        ask("1", "formi", "7"),
+        ask("1", "formidable", "7"),
+        ask("1", "papaoutai", "8"),
+    )
+    assert overtaken == [[], []]
+    assert last[0]["value"] == "spotify:track:formidable"
+    assert other[0]["value"] == "spotify:track:papaoutai"
+    assert api.asked == ["formidable", "papaoutai"]
+    assert spotify_common._typing == {}
+
+
+async def test_erasing_the_text_drops_the_search_that_waited(spotify_common, monkeypatch):
+    api = CountingApi()
+    monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: api)
+    ask = spotify_common.autocomplete_track_choices
+    waited, erased = await asyncio.gather(ask("1", "form", "7"), ask("1", "", "7"))
+    assert waited == [] and erased[0]["name"] == PROMPT and api.asked == []
+
+
+async def test_a_search_isnt_sent_for_nothing_or_twice(spotify_common, monkeypatch):
+    api = CountingApi()
+    monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: api)
+    ask = spotify_common.autocomplete_track_choices
+    assert (await ask("1", " ", "7"))[0]["name"] == PROMPT  # Spotify answered 400
+    assert (await ask("1", "fo ", "7"))[0]["name"] == TOO_SHORT
+    assert api.asked == []
+    first = await ask("1", "Formidable", "7")
+    assert await ask("1", " formidable ", "8") == first and api.asked == ["Formidable"]
+    await ask("2", "formidable", "7")  # another server's account
+    assert len(api.asked) == 2
+
+
+async def test_a_limited_picker_says_until_when(spotify_common, monkeypatch, caplog):
+    api = CountingApi(SpotifyLimited(26350))
+    monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: api)
+    now = datetime(2026, 12, 28, 11, 40, 50, tzinfo=UTC)
+    monkeypatch.setattr(spotify_common.clock, "now", lambda: now)
+    [choice] = await spotify_common.autocomplete_track_choices("1", "song", "7")
+    assert choice == {"name": limited("20:00"), "value": NO_TRACK}
+    assert caplog.records == []
+
+
+def test_recent_searches_are_forgotten():
+    now = 0.0
+    recent = RecentSearches(ttl=timedelta(seconds=10), max_searches=2, now=lambda: now)
+    recent.add("1", "a", [{"id": "A"}])
+    assert recent.track("1", "spotify:track:A") == recent.track("1", "A") == {"id": "A"}
+    assert recent.track("2", "A") is None and recent.track("1", NO_TRACK) is None
+    recent.add("1", "b", [])
+    recent.add("1", "c", [{"id": "C"}])
+    assert recent.search("1", "a") is None and recent.search("1", "b") == []
+    now = 10.0
+    assert recent.search("1", "c") is None and recent.track("1", "C") is None
 
 
 BLOCKING_CLIENT = "src.integrations.spotify.blocking_client"
@@ -299,7 +381,7 @@ def test_autocomplete_says_the_server_isnt_connected(spotify_common, monkeypatch
             raise SpotifyNotConnected()
 
     monkeypatch.setattr(spotify_common, "spotify_for", lambda guild_id: Api())
-    choices = asyncio.run(spotify_common.autocomplete_track_choices("2", "x"))
+    choices = asyncio.run(spotify_common.autocomplete_track_choices("2", "song", "7"))
     assert choices == [{"name": NOT_CONNECTED, "value": NO_TRACK}]
 
 
@@ -389,6 +471,35 @@ async def test_a_spotify_failure_is_raised_at_once_as_what_it_is(api):
     api.answers.clear()
     assert await spotify_for("1").track("t") == {"id": "t"}  # no pause for that
     assert api.asked == ["server-1"] * 2
+
+
+async def test_calls_are_counted_by_what_came_of_them(api, monkeypatch):
+    counted = HealthRegistry()
+    monkeypatch.setattr(spotify_module, "health", counted)
+    await spotify_for("1").track("t")
+    api.answers["server-1"] = (503, {})
+    with pytest.raises(spotipy.SpotifyException):
+        await spotify_for("1").track("t")
+    api.answers["server-1"] = (429, {"Retry-After": "20"})
+    for _ in range(2):  # the second isn't sent
+        with pytest.raises(SpotifyLimited):
+            await spotify_for("1").track("t")
+    monkeypatch.setattr(blocking_client("2"), "prefix", "http://127.0.0.1:1/")
+    with pytest.raises(requests.exceptions.RequestException):
+        await spotify_for("2").track("t")
+    assert counted.snapshot().spotify_calls == {
+        ("1", "track", "2xx"): 1,
+        ("1", "track", "5xx"): 1,
+        ("1", "track", "limited"): 1,
+        ("2", "track", "error"): 1,
+    }
+    exported = {
+        tuple(sample.labels.values()): sample.value
+        for family in health_families(counted.snapshot())
+        for sample in family.samples
+        if sample.name == "michel_spotify_calls_total"
+    }
+    assert exported == counted.snapshot().spotify_calls
 
 
 def test_a_token_refresh_has_a_timeout(two_servers):

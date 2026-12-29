@@ -3,7 +3,7 @@
 import asyncio
 import importlib
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -321,6 +321,62 @@ async def test_a_song_spotify_cant_look_up_isnt_said_not_to_exist(world, error):
     with pytest.raises(type(error)):  # answered by extensions/errors.py
         await run(world.ext.addsong, world.ext, context, song="spotify:track:new")
     assert context.replies == []
+
+
+@pytest.mark.parametrize("command", ["addsong", "addwithvote"])
+async def test_a_picked_song_isnt_looked_up_again(world, command):
+    """A 429 on that look-up refused it, though the search had just described it."""
+    repo = world.setup(spotify=Spotify())  # its catalogue doesn't have it
+    repo.playlist_track_ids = lambda: asyncio.sleep(0, [])
+    polls = {}
+
+    async def open_poll(song_id, poll):
+        polls[song_id] = poll
+
+    world.server.vote_manager = SimpleNamespace(
+        load_data=lambda: asyncio.sleep(0, {}), open_poll=open_poll
+    )
+    world.common.recent_searches.add("1", "formidable", [spotify_track("new", isrc="FR1")])
+    context = ctx(world)
+    await run(getattr(world.ext, command), world.ext, context, song="spotify:track:new")
+    added = repo.songs["new"] if command == "addsong" else polls["new"]["song"]
+    assert added["name"] == "Formidable" and added["isrc"] == "FR1"
+
+
+async def test_a_playlist_in_step_is_read_every_five_minutes(world, monkeypatch):
+    spotify = Spotify("a")
+    repo = world.setup(song("a"), spotify=spotify)
+    now, asked = datetime(2026, 12, 29, 12, tzinfo=UTC), []
+    playlist_module = sys.modules["extensions.spotify.playlist"]
+    monkeypatch.setattr(playlist_module.clock, "now", lambda: now)
+    read = spotify.playlist
+
+    async def counted(playlist_id, fields):
+        asked.append(now)
+        return await read(playlist_id, fields)
+
+    spotify.playlist = counted
+
+    async def minutes(count):
+        nonlocal now
+        asked.clear()
+        for _ in range(count):
+            now += timedelta(minutes=1)
+            await sync(world)
+        return len(asked)
+
+    await minutes(2)  # the first reading, then nothing to do
+    assert await minutes(10) == 2
+    # A song from Discord goes at once, whenever the last reading was.
+    await minutes(1)
+    await repo.add_playlist_item(song("b"))
+    await minutes(1)
+    assert sorted(spotify.ids) == ["a", "b"]
+    # One added on Spotify is seen within five minutes.
+    await minutes(2)
+    spotify.rows.append(spotify.row("new"))
+    await minutes(5)
+    assert "new" in repo.songs
 
 
 async def test_the_decouvertes_come_from_the_playlist(world, monkeypatch):
